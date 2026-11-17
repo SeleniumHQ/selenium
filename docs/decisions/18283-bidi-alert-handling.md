@@ -16,7 +16,7 @@ BiDi makes backwards compatibility difficult for three reasons:
 2. BiDi commands hang when alerts are opened preventing synchronous handling
 3. BiDi supports different values of `unhandledPromptBehavior` with a different type (it wants a map when classic must be a string)
 
-BiDi also supports interacting with `beforeUnload` prompts (the alert that asks if you want to navigate away from a page), which classic does not.
+BiDi also supports interacting with `beforeunload` prompts (the alert that asks if you want to navigate away from a page), which classic does not.
 
 **Binding Status**
 * All bindings require users to set `unhandledPromptBehavior` to some value of "ignore" to work with alerts in a BiDi session at all, since the default (`dismiss and notify`) automatically dismisses *all* alerts as soon as they are opened (without the expected error).
@@ -26,26 +26,26 @@ BiDi also supports interacting with `beforeUnload` prompts (the alert that asks 
 
 ## Decisions
 
-1. **Alert handlers may be added or removed through `driver.alerts`.** Like `driver.network` ([17685](17685-network-handler-behavior.md)),
-the handlers live on a domain off the driver, and a registered handler applies to every window.
+1. **Alert handlers are added and removed through `driver.alerts`.** Like `driver.network` ([17685](17685-network-handler-behavior.md)),
+the handlers live on a domain off the driver. A registered handler applies to every window.
 `addHandler` returns a handle object; `removeHandler` takes that handle and unregisters exactly that handler.
 There is no clear alert handlers equivalent.
 
 2. **A handler is a callable that acts on the alert object.** Inside the async handler the user has access to an alert object
-that describes its type and the default value of a prompt, and can read text, send keys, accept or dismiss just like in the current Alert API.
-The alert object acts on the alert that triggered the handler, regardless of which window the driver is on.
+with a `type` and, for a prompt, a `defaultValue`, and can read text, send keys, accept or dismiss just like in the current Alert API.
+The alert object must act on the alert that triggered the handler, regardless of which window the driver is on.
 
 3. **Support existing synchronous Alert API.** A user must be able to wait for alerts and access open alerts regardless
 of how they were opened, with or without a registered handler. This is required for backwards compatibility with existing code.
 
 4. **Support classic Configuration.** All five classic values of `unhandledPromptBehavior` capability must be supported with their classic behavior
-and apply to `alert`, `confirm`, and `prompt` dialogs. The default for those dialogs will continue to be `dismiss and notify`.
-`beforeUnload` prompts must be accepted by default. Any support for users to set the BiDi version of `unhandledPromptBehavior` with the map
+and apply to `alert`, `confirm`, and `prompt` dialogs, the only prompt types the capability applies to. The default for those dialogs must remain `dismiss and notify`.
+`beforeunload` prompts must be accepted by default. Any support for users to set the BiDi version of `unhandledPromptBehavior` with the map
 must be deprecated and removed. The capabilities a session reports must show the `unhandledPromptBehavior` value the binding applies,
 not the value the binding sends to the remote end.
 
 5. **Registering an async handler replaces `unhandledPromptBehavior`.** When a user adds an alert handler (until it is removed), they are opting out of
-all support for `unhandledPromptBehavior` values, and the handler is called with every alert, including `beforeUnload` prompts.
+all support for `unhandledPromptBehavior` values, and the handler is called with every alert, including `beforeunload` prompts.
 An alert the handler leaves open is treated as under `ignore`: the command that opened it returns as it would in classic,
 the Alert API can act on it, and any other command errors.
 
@@ -55,7 +55,8 @@ Removing that handler makes the one added before it the handler that is called; 
 
 7. **Handlers must manage disposition and errors.** 
 An exception in the callable is not caught on behalf of the user, it is always surfaced.
-An alert must not be closed for the user after the callable is executed; a handler may pass the alert object to the main thread to act on later.
+An alert must not be closed for the user after the callable is executed; the alert object must keep working after the callable returns,
+so a handler can pass it to the main thread to act on later.
 
 
 ```ruby
@@ -128,9 +129,8 @@ driver.alerts().removeHandler(handle);
   - Sessions that completed only because BiDi has automatically dismissed alerts will now get the errors.
 - Handler Users:
   - A handler is chosen when the alert's opened event arrives, which can be after the command that opened the alert returns, so a handler removed right after that command may never be called
-- Bindings must do a lot of work to compensate for what the remote end used to do
-  - Always set `unhandledPromptBehavior` to `{"default": "ignore"}` to allow client to handle all prompts
-  - Track open alerts and associated contexts
-  - Check for alerts before sending commands
-  - Manage errors based on capability setting
-  - Track and interrupt pending BiDi commands when an alert is opened in that context
+- Bindings take over prompt handling from the remote end
+  - The remote end is told to leave every prompt open
+  - The binding knows which windows have an open alert
+  - A command sent while an alert is open gets the configured behavior, whether the binding finds the alert before sending or the remote end returns an error
+  - A BiDi command that is pending when an alert opens in its window stops waiting
