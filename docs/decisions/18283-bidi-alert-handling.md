@@ -27,7 +27,8 @@ BiDi also supports interacting with `beforeunload` prompts (the alert that asks 
 ## Decisions
 
 1. **Alert handlers are added and removed through `driver.alerts`.** Like `driver.network` ([17685](17685-network-handler-behavior.md)),
-the handlers live on a domain off the driver. A registered handler applies to every window.
+the handlers live on a domain off the driver. A handler added without a scope applies to every window;
+it can be limited to one window handle or one user context, passed when it is added as network handlers take them (17685 decision 11).
 `addHandler` returns a handle object; `removeHandler` takes that handle and unregisters exactly that handler.
 There is no clear alert handlers equivalent.
 
@@ -45,13 +46,14 @@ must be deprecated and removed. The capabilities a session reports must show the
 not the value the binding sends to the remote end.
 
 5. **Registering an async handler replaces `unhandledPromptBehavior`.** When a user adds an alert handler (until it is removed), they are opting out of
-all support for `unhandledPromptBehavior` values, and the handler is called with every alert, including `beforeunload` prompts.
+all support for `unhandledPromptBehavior` values in the windows it applies to, and the handler is called with every alert in those windows, including `beforeunload` prompts.
+Windows outside every handler's scope keep decision 4.
 An alert the handler leaves open is treated as under `ignore`: the command that opened it returns as it would in classic,
 the Alert API can act on it, and any other command errors.
 
-6. **Only the most recently added handler is called.** Unlike Network handlers, events are not passed along a chain, 
+6. **Only the most recently added handler that applies to the alert's window is called.** Unlike Network handlers, events are not passed along a chain, 
 any previously registered handlers are ignored so users can scope handlers to specific alert instances.
-Removing that handler makes the one added before it the handler that is called; removing the only handler restores decision 4.
+Removing that handler makes the one added before it the handler that is called; removing the last handler that applies to a window restores decision 4 there.
 
 7. **Handlers must manage disposition and errors.** 
 An exception in the callable is not caught on behalf of the user, it is always surfaced.
@@ -85,6 +87,8 @@ driver.alerts().removeHandler(handle);
     handler is a policy for every window; and the Java and .NET target locators are interfaces that third parties implement.
   - On a browsing context accessor.
     Rejected: that is the BiDi module name, which [17670](17670-bidi-implementation-boundaries.md) keeps internal.
+  - No scope, so every handler applies to every window. Rejected: handling alerts in one window
+    would take `unhandledPromptBehavior` away from all of them (decision 5).
   - Name the methods `addAlertHandler` and so on. Rejected: the `alerts` domain already says it.
   - Include `clearHandlers` like network handlers. Rejected: only the newest handler is called (decision 6),
     and users can and should manage this explicitly.
