@@ -40,6 +40,12 @@ module Selenium
 
         def cancel: () -> nil
 
+        def settled?: () -> bool
+
+        def settlement: () -> [Symbol, Hash[Symbol, untyped]]
+
+        def failure: () -> [Symbol, Hash[Symbol, untyped]]
+
         private
 
         attr_reader original: BiDi::Protocol::Network::AuthRequiredParameters

@@ -1,0 +1,82 @@
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+module Selenium
+  module WebDriver
+    class Network
+      class InterceptedResponse < InterceptedEvent
+        class IgnoredCredentials
+          attr_accessor username: String?
+
+          attr_accessor password: String?
+
+          def self.new: (String? username, String? password) -> IgnoredCredentials
+        end
+
+        @original: BiDi::Protocol::Network::ResponseStartedParameters
+
+        @status: Integer?
+
+        @reason: String?
+
+        @original_headers: Hash[String, untyped]
+
+        @credentials: IgnoredCredentials
+
+        attr_reader original: BiDi::Protocol::Network::ResponseStartedParameters
+
+        attr_writer status: Integer?
+
+        attr_writer reason: String?
+
+        def initialize: (BiDi::Protocol::Network::ResponseStartedParameters original) -> void
+
+        def url: () -> String
+
+        def status: () -> Integer
+
+        def reason: () -> String
+
+        def request: () -> Hash[String, untyped]
+
+        def credentials: (?username: String?, ?password: String?) -> IgnoredCredentials
+
+        def fail: () -> nil
+
+        def submit: (?content: untyped) -> nil
+
+        def continue: () -> nil
+
+        def provide_response: () -> nil
+
+        def changes: () -> Hash[Symbol, untyped]
+
+        private
+
+        def default_settlement: () -> [Symbol, Hash[Symbol, untyped]]
+
+        def response_settlement: (untyped content) -> [Symbol, Hash[Symbol, untyped]]
+
+        def original_headers: () -> Hash[String, untyped]
+
+        def cookies_replacement: () -> String
+
+        def wire_cookie: (Hash[Symbol, untyped] cookie) -> BiDi::Protocol::Network::SetCookieHeader
+      end
+    end
+  end
+end

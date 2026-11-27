@@ -25,7 +25,7 @@ module Selenium
     describe Network::HandlerRegistry do
       include NetworkSpecSupport
 
-      subject(:registry) { described_class.new(bridge) }
+      subject(:registry) { described_class.new(bridge, :auth_required, Network::AuthenticationChallenge) }
 
       let(:connection) { NetworkSpecSupport::RecordingConnection.new }
       let(:bridge) { NetworkSpecSupport::RecordingBridge.over(connection) }
@@ -317,6 +317,8 @@ module Selenium
           }.to have_error(:listener_error)
 
           expect { errors.check }.to raise_error(Error::UnknownError)
+          expect(connection.sent('network.continueWithAuth').map { |answer| answer[:params]['action'] })
+            .to eq(['default'])
         end
 
         it 'warns when the request is gone before the default answer reaches it' do
@@ -348,6 +350,206 @@ module Selenium
 
           expect(drain(log).map(&:first)).to eq([:first])
         end
+      end
+    end
+
+    describe Network::HandlerRegistry, 'for requests' do
+      include NetworkSpecSupport
+
+      subject(:registry) { described_class.new(bridge, :before_request_sent, Network::InterceptedRequest) }
+
+      let(:connection) { NetworkSpecSupport::RecordingConnection.new }
+      let(:bridge) { NetworkSpecSupport::RecordingBridge.over(connection) }
+      let(:errors) { bridge.listener_errors }
+      let(:log) { Queue.new }
+
+      def logging(name)
+        proc { |event| log << [name, event.url] }
+      end
+
+      def add(handler = proc {}, **)
+        registry.add(handler, **)
+      end
+
+      def emit_request(**)
+        connection.emit('network.beforeRequestSent', before_request_sent(**))
+      end
+
+      def settled(method, count: 1)
+        connection.await(method, count: count).map { |payload| payload[:params] }
+      end
+
+      def drain(queue)
+        Array.new(queue.size) { queue.pop }
+      end
+
+      # Nothing is sent after the error is stored, so there is no command to wait for
+      def stored(errors, timeout: 5)
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+        until Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+          errors.check
+          Thread.pass
+        end
+      end
+
+      it 'subscribes to and intercepts the requests phase' do
+        add
+
+        expect(connection.sent('session.subscribe').first[:params]).to eq('events' => ['network.beforeRequestSent'])
+        expect(connection.sent('network.addIntercept').first[:params]).to eq('phases' => ['beforeRequestSent'])
+      end
+
+      it 'passes staged changes on to the next handler and sends them when none settles' do
+        first = add(proc { |request| log << request.headers.to_h })
+        second = add(proc { |request| request.add_header('X-Test', 'yes') })
+
+        emit_request(headers: {}, intercepts: [registry.intercept(first), registry.intercept(second)])
+
+        expect(settled('network.continueRequest').first['headers'])
+          .to eq([{'name' => 'X-Test', 'value' => {'type' => 'string', 'value' => 'yes'}}])
+        expect(log.pop).to eq('X-Test' => 'yes')
+      end
+
+      it 'continues a request blocked by the intercept of a handler removed since' do
+        handle = add(logging(:first))
+        intercept = registry.intercept(handle)
+        registry.remove(handle)
+
+        emit_request(intercepts: [intercept])
+
+        expect(settled('network.continueRequest')).to eq([{'request' => 'request-1'}])
+        expect(log).to be_empty
+      end
+
+      it 'fails the request and stores the error when a handler raises, consulting no further handler' do
+        first = add(logging(:first))
+        second = add(proc { |request|
+          request.add_header('X-Test', 'yes')
+          raise ArgumentError, 'boom'
+        })
+
+        emit_request(intercepts: [registry.intercept(first), registry.intercept(second)])
+
+        expect(settled('network.failRequest')).to eq([{'request' => 'request-1'}])
+        expect(log).to be_empty
+        expect { errors.check }.to raise_error(ArgumentError, 'boom')
+      end
+
+      it 'fails the request and stores the error when a handler stages a value of the wrong type' do
+        handle = add(proc { |request| request.respond(status: '404') })
+
+        emit_request(intercepts: [registry.intercept(handle)])
+
+        expect(settled('network.failRequest')).to eq([{'request' => 'request-1'}])
+        expect { errors.check }.to raise_error(ArgumentError, /status_code expected integer/)
+      end
+
+      it 'fails the request when a handler raises after settling it, discarding how it settled' do
+        handle = add(proc { |request|
+          request.respond(content: 'mock')
+          raise ArgumentError, 'boom'
+        })
+
+        emit_request(intercepts: [registry.intercept(handle)])
+
+        expect(settled('network.failRequest')).to eq([{'request' => 'request-1'}])
+        expect(connection.sent('network.provideResponse')).to be_empty
+        expect { errors.check }.to raise_error(ArgumentError, 'boom')
+      end
+
+      it 'sends how a handler settled the request once it returns' do
+        handle = add(proc { |request|
+          request.fail
+          log << connection.sent('network.failRequest').size
+        })
+
+        emit_request(intercepts: [registry.intercept(handle)])
+
+        expect(settled('network.failRequest')).to eq([{'request' => 'request-1'}])
+        expect(log.pop).to eq(0)
+      end
+
+      it 'stores a submit the browser refuses, then fails the request' do
+        connection.errors['network.continueRequest'] = 'unsupported operation'
+        handle = add(proc(&:submit))
+
+        emit_request(intercepts: [registry.intercept(handle)])
+
+        expect(settled('network.failRequest')).to eq([{'request' => 'request-1'}])
+        expect { errors.check }
+          .to raise_error(Error::UnsupportedOperationError,
+                          %r{could not settle the network\.beforeRequestSent event for https://example\.com/: refused})
+      end
+
+      it 'fails the request and stores the error when what no handler settled cannot be sent' do
+        handle = add(proc { |request| request.method = 1 })
+
+        emit_request(intercepts: [registry.intercept(handle)])
+
+        expect(settled('network.failRequest')).to eq([{'request' => 'request-1'}])
+        expect { errors.check }.to raise_error(ArgumentError, /could not settle.*method_ expected string/m)
+      end
+
+      it 'fails the request and stores the error when sending how it settled raises' do
+        connection.raises['network.provideResponse'] = EncodingError.new('not text')
+        handle = add(proc(&:respond))
+
+        emit_request(intercepts: [registry.intercept(handle)])
+
+        expect(settled('network.failRequest')).to eq([{'request' => 'request-1'}])
+        expect { errors.check }.to raise_error(EncodingError, /could not settle.*not text/m)
+      end
+
+      it 'stores a default continue the browser refuses, leaving the outcome to the browser' do
+        connection.errors['network.continueRequest'] = 'unsupported operation'
+        handle = add
+
+        emit_request(intercepts: [registry.intercept(handle)])
+        settled('network.continueRequest')
+
+        expect { stored(errors) }.to raise_error(Error::UnsupportedOperationError, /could not settle/)
+        expect(connection.sent('network.failRequest')).to be_empty
+      end
+
+      it 'raises a browser that stopped answering at the next command, sending nothing more' do
+        connection.raises['network.continueRequest'] = Error::TimeoutError.new('timed out')
+        handle = add
+
+        emit_request(intercepts: [registry.intercept(handle)])
+        settled('network.continueRequest')
+
+        expect { stored(errors) }.to raise_error(Error::TimeoutError, /could not settle/)
+        expect(connection.sent('network.failRequest')).to be_empty
+      end
+
+      it 'only logs a request the browser no longer has, since a page may navigate while it is held' do
+        logged = Queue.new
+        allow(WebDriver.logger).to receive(:warn) { |message, **opts| logged << [message, opts[:id]] }
+        connection.errors['network.continueRequest'] = 'no such request'
+        handle = add
+
+        emit_request(intercepts: [registry.intercept(handle)])
+
+        expect(logged.pop(timeout: 5))
+          .to match([%r{request for https://example\.com/ is gone}, :network])
+        expect(connection.sent('network.failRequest')).to be_empty
+        expect { errors.check }.not_to raise_error
+      end
+    end
+
+    describe Network::HandlerRegistry, 'for responses' do
+      include NetworkSpecSupport
+
+      subject(:registry) { described_class.new(bridge, :response_started, Network::InterceptedResponse) }
+
+      let(:connection) { NetworkSpecSupport::RecordingConnection.new }
+      let(:bridge) { NetworkSpecSupport::RecordingBridge.over(connection) }
+
+      it 'subscribes to and intercepts the responses phase' do
+        registry.add(proc {})
+
+        expect(connection.sent('session.subscribe').first[:params]).to eq('events' => ['network.responseStarted'])
+        expect(connection.sent('network.addIntercept').first[:params]).to eq('phases' => ['responseStarted'])
       end
     end
   end
