@@ -1,4 +1,3 @@
-using Humanizer;
 using OpenQA.Selenium.DevToolsGenerator.ProtocolDefinition;
 using System;
 using System.Collections.Generic;
@@ -26,7 +25,7 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
 
             var eventGenerator = TemplatesManager.GetGeneratorForTemplate(Settings.DefinitionTemplates.EventTemplate);
 
-            var className = eventDefinition.Name.Dehumanize();
+            var className = eventDefinition.Name.ToIdentifier();
 
             string codeResult = eventGenerator(new
             {

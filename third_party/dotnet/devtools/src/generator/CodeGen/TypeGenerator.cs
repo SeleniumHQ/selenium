@@ -1,4 +1,3 @@
-using Humanizer;
 using OpenQA.Selenium.DevToolsGenerator.ProtocolDefinition;
 using System;
 using System.Collections.Generic;
@@ -63,7 +62,7 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
 
             var typeGenerator = TemplatesManager.GetGeneratorForTemplate(templateSettings);
 
-            var className = typeDefinition.Id.Dehumanize();
+            var className = typeDefinition.Id.ToIdentifier();
             var codeResult = typeGenerator(new
             {
                 type = typeDefinition,
