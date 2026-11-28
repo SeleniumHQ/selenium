@@ -35,8 +35,14 @@ module Selenium
         attr_writer :url, :method
 
         # @api private
-        def initialize(original)
-          super
+        # Whether the handler being consulted asked for the body with collect_body:
+        attr_writer :collects_body
+
+        # @api private
+        def initialize(original, body: nil)
+          super(original)
+          @collected_body = body
+          @collects_body = false
           @url = nil
           @method = nil
         end
@@ -85,6 +91,16 @@ module Selenium
         def delete_all_cookies
           staged_cookies.clear
           nil
+        end
+
+        # @return [String, Object, nil] the body staged to send, if any; otherwise the body the browser sent, when the
+        #   handler was added with collect_body: true and the browser had one. That one is frozen: stage a change
+        #   with #body=
+        def body
+          return @body unless @body.nil?
+          return unless @collects_body
+
+          @original_body ||= text(@collected_body).dup.freeze if @collected_body
         end
 
         # @deprecated Use #url, or #original for the rest of the request.

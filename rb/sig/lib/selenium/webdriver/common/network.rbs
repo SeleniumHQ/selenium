@@ -33,7 +33,7 @@ module Selenium
 
       def initialize: (untyped bridge) -> void
 
-      def add_request_handler: (*String filter, ?url_patterns: untyped, ?pattern_type: Symbol?, ?window_handle: String?, ?user_context: String?) ?{ (InterceptedRequest) -> untyped } -> Object
+      def add_request_handler: (*String filter, ?url_patterns: untyped, ?pattern_type: Symbol?, ?window_handle: String?, ?user_context: String?, ?collect_body: bool) ?{ (InterceptedRequest) -> untyped } -> Object
 
       def remove_request_handler: (Object handle) -> nil
 

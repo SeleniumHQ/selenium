@@ -526,6 +526,116 @@ module Selenium
         expect(connection.sent('network.failRequest')).to be_empty
         expect { errors.check }.not_to raise_error
       end
+
+      context 'when a handler collects the body' do
+        def collect(handler = proc {}, **)
+          add(handler, collect_body: true, **)
+        end
+
+        it 'adds a collector for request bodies up to 10 MB before the intercept' do
+          collect
+
+          expect(connection.sent.map { |payload| payload[:method] })
+            .to eq(%w[session.subscribe network.addDataCollector network.addIntercept])
+          expect(connection.sent('network.addDataCollector').first[:params])
+            .to eq('dataTypes' => ['request'], 'maxEncodedDataSize' => 10 * 1024 * 1024)
+        end
+
+        it 'scopes the collector like the handler' do
+          collect(window_handle: 'window-2')
+          collect(user_context: 'context-1')
+
+          expect(connection.sent('network.addDataCollector').map { |payload| payload[:params].except('dataTypes') })
+            .to eq([{'maxEncodedDataSize' => 10 * 1024 * 1024, 'contexts' => ['window-2']},
+                    {'maxEncodedDataSize' => 10 * 1024 * 1024, 'userContexts' => ['context-1']}])
+        end
+
+        it 'removes the collector with the handler' do
+          registry.remove(collect)
+
+          expect(connection.sent('network.removeDataCollector').map { |payload| payload[:params] })
+            .to eq([{'collector' => 'collector-2'}])
+        end
+
+        it 'removes the collector again when the intercept is refused' do
+          connection.errors['network.addIntercept'] = 'invalid argument'
+
+          expect { collect }.to raise_error(Error::InvalidArgumentError)
+          expect(connection.sent('network.removeDataCollector').map { |payload| payload[:params] })
+            .to eq([{'collector' => 'collector-2'}])
+          expect(connection.sent('session.unsubscribe').size).to eq(1)
+        end
+
+        it 'reads the body once, for the handlers that asked for it, and disowns it from the other collectors' do
+          connection.results['network.getData'] = {'bytes' => {'type' => 'string', 'value' => 'name=value'}}
+          first = collect(proc { |request| log << [:first, request.body] })
+          plain = add(proc { |request| log << [:plain, request.body] })
+          last = collect(proc { |request| log << [:last, request.body] })
+
+          emit_request(intercepts: [first, plain, last].map { |handle| registry.intercept(handle) })
+          settled('network.continueRequest')
+
+          expect(drain(log)).to eq([[:last, 'name=value'], [:plain, nil], [:first, 'name=value']])
+          expect(connection.sent('network.getData').map { |payload| payload[:params] })
+            .to eq([{'dataType' => 'request', 'collector' => 'collector-5', 'disown' => true,
+                     'request' => 'request-1'}])
+          expect(connection.sent('network.disownData').map { |payload| payload[:params] })
+            .to eq([{'dataType' => 'request', 'collector' => 'collector-2', 'request' => 'request-1'}])
+        end
+
+        it 'gives no body when the browser has none, and still settles the request' do
+          allow(WebDriver.logger).to receive(:debug)
+          connection.errors['network.getData'] = 'no such network data'
+          handle = collect(proc { |request| log << request.body })
+
+          emit_request(intercepts: [registry.intercept(handle)])
+
+          expect(settled('network.continueRequest')).to eq([{'request' => 'request-1'}])
+          expect(log.pop).to be_nil
+          expect(WebDriver.logger).to have_received(:debug).with(%r{No body was collected for https://example\.com/},
+                                                                 id: :network)
+        end
+
+        it 'reads the body of a navigation, such as a form submission' do
+          connection.results['network.getData'] = {'bytes' => {'type' => 'string', 'value' => 'name=value'}}
+          handle = collect(proc { |request| log << request.body })
+
+          emit_request(navigation: 'navigation-1', intercepts: [registry.intercept(handle)])
+          settled('network.continueRequest')
+
+          expect(log.pop).to eq('name=value')
+        end
+
+        context 'with a Chromium browser, which answers for a held navigation only once it is settled' do
+          let(:bridge) { NetworkSpecSupport::RecordingBridge.over(connection, browser: :chrome) }
+
+          it 'gives a navigation no body without asking for it, and still reads the body of other requests' do
+            allow(WebDriver.logger).to receive(:debug)
+            connection.results['network.getData'] = {'bytes' => {'type' => 'string', 'value' => 'name=value'}}
+            handle = collect(proc { |request| log << [request.id, request.body] })
+
+            emit_request(navigation: 'navigation-1', intercepts: [registry.intercept(handle)])
+            settled('network.continueRequest')
+            emit_request(id: 'request-2', intercepts: [registry.intercept(handle)])
+            settled('network.continueRequest', count: 2)
+
+            expect(drain(log)).to eq([['request-1', nil], %w[request-2 name=value]])
+            expect(connection.sent('network.getData').map { |payload| payload[:params]['request'] })
+              .to eq(['request-2'])
+            expect(WebDriver.logger).to have_received(:debug).with(/navigation request while it is held/, id: :network)
+          end
+        end
+
+        it 'reads no body for a request only handlers that do not collect apply to' do
+          collect(url_patterns: 'https://example.com/other')
+          handle = add
+
+          emit_request(intercepts: [registry.intercept(handle)])
+          settled('network.continueRequest')
+
+          expect(connection.sent('network.getData')).to be_empty
+        end
+      end
     end
 
     describe Network::HandlerRegistry, 'for responses' do

@@ -247,6 +247,20 @@ module Selenium
           expect(driver.title).to eq('We Leave From Here')
         end
 
+        it 'collects the body of a request for a handler that asks for it' do
+          network.add_request_handler(url_patterns: {pathname: '/echo'}, collect_body: true) do |request|
+            request.respond(content: request.body)
+          end
+
+          # Not execute_async_script: chromedriver holds BiDi commands, so the settle, while a classic command runs
+          driver.execute_script(<<~JS)
+            window.echoed = null;
+            fetch('/echo', {method: 'POST', body: 'posted body'}).then(r => r.text()).then(t => { window.echoed = t; });
+          JS
+
+          expect(short_wait { driver.execute_script('return window.echoed') }).to eq('posted body')
+        end
+
         it 'applies a handler to every window by default and to one window when given one' do
           original = driver.window_handle
           driver.switch_to.new_window(:tab)

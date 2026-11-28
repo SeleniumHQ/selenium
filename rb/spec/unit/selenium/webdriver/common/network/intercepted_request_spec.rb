@@ -36,6 +36,19 @@ module Selenium
         expect(request.headers).to eq('X-A' => '1')
       end
 
+      it 'reads a collected body, decoding base64' do
+        body = BiDi::Protocol::Network::Base64Value.new(value: ['bin'].pack('m0'))
+
+        expect(request_event(body: body).body).to eq('bin')
+      end
+
+      it 'refuses a change made in place to a collected body, which would not be sent' do
+        request = request_event(body: BiDi::Protocol::Network::StringValue.new(value: 'original'))
+
+        expect { request.body << ' changed' }.to raise_error(FrozenError)
+        expect(request.changes).to eq({})
+      end
+
       it 'stages header changes and keeps the original readable' do
         request = request_event(headers: {'X-A' => '1'})
 
@@ -197,6 +210,15 @@ module Selenium
                    'body' => {'type' => 'string', 'value' => '{"a":1}'},
                    'cookies' => [{'name' => 'a', 'value' => {'type' => 'string', 'value' => '1'}},
                                  {'name' => 'b', 'value' => {'type' => 'string', 'value' => '2'}}])
+        end
+
+        it 'continues with a staged body over a collected one, and never sends a collected one' do
+          collected = BiDi::Protocol::Network::StringValue.new(value: 'original')
+          request = request_event(body: collected)
+          request.body = 'staged'
+
+          expect(settled_with(request)[:params]['body']).to eq('type' => 'string', 'value' => 'staged')
+          expect(settled_with(request_event(body: collected))[:params]).to eq('request' => 'request-1')
         end
 
         it 'provides a response with the content, status and headers' do

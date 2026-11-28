@@ -31,8 +31,16 @@ module Selenium
 
           attr_reader user_context: String?
 
-          def self.new: (String intercept, HandlerRegistry::block block, String? user_context) -> Handler
+          attr_reader collector: String?
+
+          def self.new: (String intercept, HandlerRegistry::block block, String? user_context, String? collector) -> Handler
         end
+
+        BODY_SIZE_LIMIT: Integer
+
+        WITHOUT_HELD_NAVIGATION_BODIES: Array[Symbol]
+
+        @held_navigation_bodies: bool
 
         @event: String
 
@@ -54,7 +62,7 @@ module Selenium
 
         def initialize: (untyped bridge, Symbol phase, singleton(InterceptedRequest) | singleton(InterceptedResponse) | singleton(AuthenticationChallenge) type) -> void
 
-        def add: (block? block, ?url_patterns: untyped, ?window_handle: String?, ?user_context: String?) -> Object
+        def add: (block? block, ?url_patterns: untyped, ?window_handle: String?, ?user_context: String?, ?collect_body: bool) -> Object
 
         def remove: (Object handle) -> nil
 
@@ -71,6 +79,14 @@ module Selenium
         def unsubscribe: () -> void
 
         def dispatch: (untyped params) -> void
+
+        def add_intercept: (untyped contexts, untyped patterns, String? user_context, bool collect_body) -> [String, String?]
+
+        def add_collector: (untyped contexts, String? user_context) -> String
+
+        def collected_body: (untyped params, Array[String] collectors) -> untyped
+
+        def disown: (String collector, String request) -> void
 
         def consult: (event event, Array[Handler] handlers) -> bool
 
