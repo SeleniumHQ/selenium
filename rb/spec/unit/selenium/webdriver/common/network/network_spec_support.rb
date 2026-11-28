@@ -28,6 +28,7 @@ module Selenium
       # dispatcher as the socket thread does
       class RecordingConnection
         RESULTS = {
+          'network.addDataCollector' => ->(n) { {'collector' => "collector-#{n}"} },
           'network.addIntercept' => ->(n) { {'intercept' => "intercept-#{n}"} },
           'session.subscribe' => ->(n) { {'subscription' => "subscription-#{n}"} }
         }.freeze
@@ -96,10 +97,10 @@ module Selenium
       end
 
       # The parts of a BiDi bridge the network handlers use
-      RecordingBridge = Struct.new(:bidi_network, :bidi_session, :listener_errors, :bidi) do
-        def self.over(connection, bidi: nil)
+      RecordingBridge = Struct.new(:bidi_network, :bidi_session, :listener_errors, :bidi, :browser) do
+        def self.over(connection, bidi: nil, browser: :firefox)
           new(BiDi::Protocol::Network.new(connection), BiDi::Protocol::Session.new(connection), ListenerErrors.new,
-              bidi)
+              bidi, browser)
         end
       end
 
@@ -129,8 +130,8 @@ module Selenium
          'bodySize' => nil, 'content' => {'size' => 0}}.tap { |data| data['authChallenges'] = challenges if challenges }
       end
 
-      def event_params(intercepts:, blocked: true, user_context: 'default', **request)
-        {'context' => 'window-1', 'isBlocked' => blocked, 'navigation' => nil, 'redirectCount' => 0,
+      def event_params(intercepts:, blocked: true, user_context: 'default', navigation: nil, **request)
+        {'context' => 'window-1', 'isBlocked' => blocked, 'navigation' => navigation, 'redirectCount' => 0,
          'request' => request_data(**request), 'timestamp' => 1, 'intercepts' => intercepts,
          'userContext' => user_context}
       end
@@ -158,8 +159,9 @@ module Selenium
         @event_connection ||= RecordingConnection.new
       end
 
-      def request_event(**)
-        Network::InterceptedRequest.new(typed('network.beforeRequestSent', before_request_sent(**)))
+      def request_event(body: nil, **)
+        Network::InterceptedRequest.new(typed('network.beforeRequestSent', before_request_sent(**)), body: body)
+                                   .tap { |request| request.collects_body = !body.nil? }
       end
 
       def response_event(**)

@@ -25,6 +25,12 @@ module Selenium
 
         @method: String?
 
+        @collected_body: untyped
+
+        @original_body: String?
+
+        @collects_body: bool
+
         @original_headers: Hash[String, untyped]
 
         @original_cookies: Array[Hash[Symbol, untyped]]
@@ -37,7 +43,9 @@ module Selenium
 
         attr_writer method: String?
 
-        def initialize: (BiDi::Protocol::Network::BeforeRequestSentParameters original) -> void
+        attr_writer collects_body: bool
+
+        def initialize: (BiDi::Protocol::Network::BeforeRequestSentParameters original, ?body: untyped) -> void
 
         def url: () -> String
 
@@ -52,6 +60,8 @@ module Selenium
         def delete_all_cookies: () -> nil
 
         def method: () -> String
+
+        def body: () -> untyped
 
         def request: () -> Hash[String, untyped]
 

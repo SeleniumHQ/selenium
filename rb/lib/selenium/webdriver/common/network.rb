@@ -58,15 +58,17 @@ module Selenium
       # @param pattern_type [Symbol] deprecated; use url_patterns:
       # @param window_handle [String] limits the handler to one window
       # @param user_context [String] limits the handler to the windows of one user context
+      # @param collect_body [Boolean] makes the body the browser sent readable as InterceptedRequest#body; bodies over
+      #   10 MB are not collected, nor, in Chrome and Edge, those of navigations such as form submissions
       # @yieldparam request [InterceptedRequest]
       # @return [Object] the handle to pass to #remove_request_handler
       #
 
       def add_request_handler(*filter, url_patterns: nil, pattern_type: nil, window_handle: nil, user_context: nil,
-                              &block)
+                              collect_body: false, &block)
         url_patterns ||= legacy_url_patterns(filter, pattern_type)
         @request_handlers.add(block, url_patterns: url_patterns, window_handle: window_handle,
-                                     user_context: user_context)
+                                     user_context: user_context, collect_body: collect_body)
       end
 
       #
