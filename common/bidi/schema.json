@@ -16700,7 +16700,8 @@
       "kind": "alias",
       "type": {
         "ref": "digitalCredentials.SetVirtualWalletBehavior"
-      }
+      },
+      "specHref": "https://w3c-fedid.github.io/digital-credentials/#cddl-type-digitalcredentialscommand"
     },
     "network.ResponseData": {
       "kind": "record",
