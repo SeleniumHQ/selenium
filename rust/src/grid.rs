@@ -22,7 +22,10 @@ use crate::metadata::{
     create_driver_metadata, get_driver_version_from_metadata, get_metadata, write_metadata,
 };
 use crate::mirror::{Assets, MIRROR_URL, SeleniumRelease};
-use crate::{Logger, OFFLINE_REQUEST_ERR_MSG, SNAPSHOT, SeleniumManager, parse_version};
+use crate::{
+    CANARY, LATEST_RELEASE, Logger, NIGHTLY, OFFLINE_REQUEST_ERR_MSG, SNAPSHOT, SeleniumManager,
+    parse_version,
+};
 use anyhow::Error;
 use anyhow::anyhow;
 use reqwest::Client;
@@ -58,6 +61,16 @@ impl GridManager {
         let browser_name = GRID_NAME;
         let driver_name = GRID_RELEASE;
         let mut config = ManagerConfig::default(browser_name, driver_name);
+        // A pinned Grid version must resolve to that exact jar. When the request
+        // names a concrete version, turn off the cache fallback so a missing jar
+        // errors out instead of silently returning a different cached version.
+        // An empty version ("latest"), "nightly" and "canary" name a moving
+        // target, so they keep the fallback.
+        let is_moving_target = driver_version.is_empty()
+            || driver_version.eq_ignore_ascii_case(NIGHTLY)
+            || driver_version.eq_ignore_ascii_case(CANARY)
+            || driver_version.eq_ignore_ascii_case(LATEST_RELEASE);
+        config.fallback_driver_from_cache = is_moving_target;
         config.driver_version = driver_version;
         let (tx, rx): (Sender<String>, Receiver<String>) = mpsc::channel();
         Ok(Box::new(GridManager {
@@ -324,7 +337,12 @@ impl SeleniumManager for GridManager {
     fn find_best_driver_from_cache(&self) -> Result<Option<PathBuf>, Error> {
         let cache_path = self.get_cache_path()?.unwrap_or_default();
         let jars = collect_files_from_cache(&cache_path, |entry| self.is_driver(entry));
-        let want_snapshot = self.is_nightly(self.get_driver_version());
+        // A nightly request resolves to a concrete "-SNAPSHOT" version before
+        // the download is attempted. Treat that resolved version as a snapshot
+        // request too, so a failed nightly download still prefers a cached
+        // snapshot over a numerically newer stable jar.
+        let driver_version = self.get_driver_version();
+        let want_snapshot = self.is_nightly(driver_version) || driver_version.contains(SNAPSHOT);
 
         let mut best: Option<((Vec<u64>, bool), PathBuf)> = None;
         let mut best_snapshot: Option<((Vec<u64>, bool), PathBuf)> = None;
