@@ -374,6 +374,7 @@ SE_MANAGER_TESTS = [
 
 GRID_BROWSERS = [
     "chrome",
+    "edge",
     "firefox",
 ]
 
