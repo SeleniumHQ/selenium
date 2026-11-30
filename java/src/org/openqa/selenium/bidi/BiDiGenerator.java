@@ -1521,6 +1521,85 @@ public class BiDiGenerator {
       sb.append(bodyIndent).append("}\n");
     }
 
+    // A BiDi map is a list of fixed-length entries, which List<List<Object>> cannot express. The
+    // schema describes each position under "tuple".
+    @SuppressWarnings("unchecked")
+    private void appendTupleValidation(
+        StringBuilder sb,
+        FieldInfo f,
+        String value,
+        String guard,
+        String domain,
+        String bodyIndent) {
+      Map<String, Object> type = f.typeRef;
+      while (type != null && type.containsKey("ref")) {
+        Map<String, Object> named = types.get(str(type, "ref"));
+        type = named != null && "alias".equals(str(named, "kind")) ? mapField(named, "type") : null;
+      }
+      if (type == null || !type.containsKey("list")) return;
+      List<Map<String, Object>> tuple =
+          (List<Map<String, Object>>) mapField(type, "list").get("tuple");
+      if (tuple == null) return;
+
+      String in = bodyIndent + "    ";
+      sb.append(bodyIndent).append("if (").append(guard).append(") {\n");
+      sb.append(bodyIndent)
+          .append("  for (java.util.List<Object> entry : ")
+          .append(value)
+          .append(") {\n");
+      sb.append(in)
+          .append("if (entry == null || entry.size() != ")
+          .append(tuple.size())
+          .append(") {\n");
+      sb.append(in)
+          .append("  throw new BiDiException(\"")
+          .append(f.wire)
+          .append(" entries must have ")
+          .append(tuple.size())
+          .append(" items, got: \" + entry);\n");
+      sb.append(in).append("}\n");
+      for (int i = 0; i < tuple.size(); i++) {
+        Set<String> classes = new LinkedHashSet<>();
+        collectTupleClasses(tuple.get(i), domain, classes);
+        String item = "entry.get(" + i + ")";
+        sb.append(in)
+            .append("if (!(")
+            .append(
+                classes.stream()
+                    .map(cls -> item + " instanceof " + cls)
+                    .collect(Collectors.joining(" || ")))
+            .append(")) {\n");
+        sb.append(in)
+            .append("  throw new BiDiException(\"")
+            .append(f.wire)
+            .append(" entry item ")
+            .append(i)
+            .append(" must be one of its declared types, got: \" + ")
+            .append(item)
+            .append(");\n");
+        sb.append(in).append("}\n");
+      }
+      sb.append(bodyIndent).append("  }\n");
+      sb.append(bodyIndent).append("}\n");
+    }
+
+    // The Java classes one position of an entry may hold. A ref arrives off the wire as a plain
+    // Map, so that is allowed wherever a ref is.
+    @SuppressWarnings("unchecked")
+    private void collectTupleClasses(
+        Map<String, Object> type, String domain, Set<String> classes) {
+      if (type.containsKey("union")) {
+        for (Map<String, Object> arm : (List<Map<String, Object>>) type.get("union")) {
+          collectTupleClasses(arm, domain, classes);
+        }
+      } else if (type.containsKey("ref")) {
+        classes.add(resolveRefToJavaClass(str(type, "ref"), domain));
+        classes.add("java.util.Map");
+      } else {
+        classes.add(primitiveToJava(str(type, "primitive"), true));
+      }
+    }
+
     private void appendRangeValidation(
         StringBuilder sb, FieldInfo f, String varName, boolean nullGuard, String bodyIndent) {
       appendRangeValidation(sb, f, varName, nullGuard ? varName + " != null" : null, bodyIndent);
@@ -1597,6 +1676,7 @@ public class BiDiGenerator {
         // only checks the value's shape when one is actually present, so a missing/null value
         // still gets that check's own, more specific message instead of this one's.
         appendInlineUnionValidation(sb, f, f.name, domain, true, bodyIndent);
+        appendTupleValidation(sb, f, f.name, f.name + " != null", domain, bodyIndent);
         String copyExpr = isReceivable ? immutableCopyExpr(f.name, f.typeRef) : null;
         if (isPrimitive(f.typeRef) || nullable) {
           sb.append(bodyIndent)
@@ -1631,6 +1711,13 @@ public class BiDiGenerator {
             f,
             f.name + ".get()",
             f.name + " != null && " + f.name + ".isPresent()",
+            bodyIndent);
+        appendTupleValidation(
+            sb,
+            f,
+            f.name + ".get()",
+            f.name + " != null && " + f.name + ".isPresent()",
+            domain,
             bodyIndent);
         String copyExpr = isReceivable ? immutableCopyExpr("v", f.typeRef) : null;
         if (copyExpr != null) {
