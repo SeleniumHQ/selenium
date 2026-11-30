@@ -108,7 +108,14 @@ function validateValue(typeNode, value, path, direction) {
     if (!Array.isArray(value)) {
       throw new ValidationError(`${path}: expected a list, got ${typeof value}`)
     }
-    return Object.freeze(value.map((item, i) => validateValue(typeNode.list, item, `${path}[${i}]`, direction)))
+    // `list` stays on a tuple node for readers that ignore `tuple`, so `tuple` has to win here.
+    const { tuple } = typeNode
+    if (tuple !== undefined && value.length !== tuple.length) {
+      throw new ValidationError(`${path}: expected ${tuple.length} items, got ${value.length}`)
+    }
+    return Object.freeze(
+      value.map((item, i) => validateValue(tuple?.[i] ?? typeNode.list, item, `${path}[${i}]`, direction)),
+    )
   }
 
   if (typeNode.map !== undefined) {

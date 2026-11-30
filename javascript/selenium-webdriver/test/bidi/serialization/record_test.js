@@ -51,6 +51,18 @@ const RemoveInterceptParameters = defineRecord('test.record.RemoveInterceptParam
   { name: 'intercept', wire: 'intercept', required: true, type: { ref: 'test.record.Intercept' } },
 ])
 
+// script.MappingRemoteValue: `list` is the element type for readers that ignore `tuple`.
+defineAlias('test.record.Mapping', {
+  list: {
+    list: { union: [{ primitive: 'integer' }, { primitive: 'string' }] },
+    tuple: [{ union: [{ primitive: 'integer' }, { primitive: 'string' }] }, { primitive: 'integer' }],
+  },
+})
+
+const MapValue = defineRecord('test.record.MapValue', [
+  { name: 'value', wire: 'value', required: true, type: { ref: 'test.record.Mapping' } },
+])
+
 describe('serialization/record', function () {
   describe('outbound (constructor)', function () {
     it('accepts a valid object', function () {
@@ -295,6 +307,37 @@ describe('serialization/record', function () {
       assert.strictEqual(Object.getPrototypeOf(built.headers), null)
       assert.strictEqual(Object.getOwnPropertyDescriptor(built.headers, '__proto__').value, 'pwned')
     })
+  })
+
+  describe('fixed-length arrays (tuple)', function () {
+    for (const [direction, parse] of [
+      ['outbound', (value) => new MapValue({ value })],
+      ['inbound', (value) => MapValue.fromWire({ value })],
+    ]) {
+      it(`accepts [key, value] entries ${direction}, and freezes them`, function () {
+        const parsed = parse([
+          ['a', 1],
+          [2, 3],
+        ])
+        assert.deepStrictEqual(parsed.value, [
+          ['a', 1],
+          [2, 3],
+        ])
+        assert.ok(Object.isFrozen(parsed.value[0]))
+      })
+
+      it(`rejects an entry of the wrong length ${direction}`, function () {
+        assert.throws(() => parse([[]]), /value\[0\]: expected 2 items, got 0/)
+        assert.throws(() => parse([['a']]), /value\[0\]: expected 2 items, got 1/)
+        assert.throws(() => parse([['a', 1, 2]]), /value\[0\]: expected 2 items, got 3/)
+      })
+
+      it(`holds each position to its own type ${direction}`, function () {
+        // A string is allowed as a key but not as a value.
+        assert.throws(() => parse([['a', 'b']]), /value\[0\]\[1\]: expected integer, got string/)
+        assert.throws(() => parse([[true, 1]]), /value\[0\]\[0\]: value did not match any variant/)
+      })
+    }
   })
 
   describe('defineAlias', function () {

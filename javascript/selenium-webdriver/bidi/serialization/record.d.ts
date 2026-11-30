@@ -26,7 +26,7 @@ export interface TypeNode {
   // literalPrimitive() recognizes a boolean-literal choice the same way.
   enum?: (string | number | boolean)[]
   list?: TypeNode
-  // Not consumed by validateValue yet; declared so embedding a real schema node type-checks.
+  // Present on a fixed-length `list` (a map entry's [key, value]): one type per position.
   tuple?: TypeNode[]
   map?: TypeNode
   union?: TypeNode[]
