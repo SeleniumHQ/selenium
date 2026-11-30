@@ -1,7 +1,7 @@
-# NNNN. Selenium CLI and MCP server scope and releases
+# 18421. Selenium CLI and MCP server scope and releases
 
 - Status: Proposed
-- Discussion: (link to this record's PR)
+- Discussion: https://github.com/SeleniumHQ/selenium/pull/18421
 
 ## Context
 
