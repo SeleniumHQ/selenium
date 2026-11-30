@@ -350,7 +350,12 @@ impl SeleniumManager for GridManager {
         // Keep the old behaviour for a jar outside a version-named directory,
         // while never returning a jar from a SNAPSHOT directory.
         find_latest_from_cache(&cache_path, |entry| {
-            self.is_driver(entry) && !entry.path().parent().is_some_and(is_snapshot_dir)
+            self.is_driver(entry)
+                && !entry.path().parent().is_some_and(is_snapshot_dir)
+                && !entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.contains(SNAPSHOT))
         })
     }
 

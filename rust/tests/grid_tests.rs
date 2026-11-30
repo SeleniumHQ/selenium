@@ -283,3 +283,54 @@ fn grid_cache_fallback_cli_pinned_version_ignores_cache_test() {
         json.result.driver_path
     );
 }
+
+#[test]
+fn grid_cache_fallback_skips_snapshot_file_outside_version_dir_test() {
+    let tmp = tempdir().unwrap();
+    let cache = tmp.path().to_path_buf();
+    let grid_dir = cache.join("grid");
+    fs::create_dir_all(&grid_dir).unwrap();
+    fs::write(
+        grid_dir.join("selenium-server-4.55.0-SNAPSHOT.jar"),
+        b"fake jar",
+    )
+    .unwrap();
+
+    let mut manager = GridManager::new(String::new()).unwrap();
+    manager.set_cache_path(cache.to_str().unwrap().to_string());
+
+    let found = manager.find_best_driver_from_cache().unwrap();
+    assert!(
+        found.is_none(),
+        "the offline fallback returned a snapshot Grid jar outside a version directory"
+    );
+}
+
+#[test]
+fn grid_cache_fallback_cli_driver_version_ignores_cache_test() {
+    let tmp = tempdir().unwrap();
+    write_cached_grid_jar(tmp.path(), "4.54.0");
+
+    let mut cmd = get_selenium_manager();
+    cmd.args([
+        "--grid",
+        "--driver-version",
+        "4.10.0",
+        "--offline",
+        "--cache-path",
+        tmp.path().to_str().unwrap(),
+        "--output",
+        "json",
+    ])
+    .assert()
+    .success()
+    .code(0);
+
+    let stdout = get_stdout(&mut cmd);
+    let json: JsonOutput = serde_json::from_str(&stdout).unwrap();
+    assert!(
+        json.result.driver_path.is_empty(),
+        "a CLI driver version for Grid must not use the cache fallback, got {}",
+        json.result.driver_path
+    );
+}
