@@ -75,7 +75,7 @@ class Service(ABC):
         # Default value for every python subprocess: subprocess.Popen(..., creationflags=0)
         self.popen_kw = kwargs.pop("popen_kw", {})
         self.creation_flags = self.popen_kw.pop("creation_flags", 0)
-        self.env = env or os.environ
+        self.env = env if env is not None else os.environ
         self.DRIVER_PATH_ENV_KEY = driver_path_env_key
         self._path = self.env_path() or executable_path
 
