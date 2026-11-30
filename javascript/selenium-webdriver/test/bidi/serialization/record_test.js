@@ -338,6 +338,16 @@ describe('serialization/record', function () {
         assert.throws(() => parse([[true, 1]]), /value\[0\]\[0\]: value did not match any variant/)
       })
     }
+
+    it('rejects a sparse entry outbound, which would serialize its hole as null', function () {
+      const missingKey = new Array(2)
+      missingKey[1] = 1
+      const missingValue = new Array(2)
+      missingValue[0] = 'a'
+
+      assert.throws(() => new MapValue({ value: [missingKey] }), /value\[0\]\[0\]: missing item/)
+      assert.throws(() => new MapValue({ value: [missingValue] }), /value\[0\]\[1\]: missing item/)
+    })
   })
 
   describe('defineAlias', function () {

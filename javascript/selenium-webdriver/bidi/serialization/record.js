@@ -110,11 +110,20 @@ function validateValue(typeNode, value, path, direction) {
     }
     // `list` stays on a tuple node for readers that ignore `tuple`, so `tuple` has to win here.
     const { tuple } = typeNode
-    if (tuple !== undefined && value.length !== tuple.length) {
+    if (tuple === undefined) {
+      return Object.freeze(value.map((item, i) => validateValue(typeNode.list, item, `${path}[${i}]`, direction)))
+    }
+    if (value.length !== tuple.length) {
       throw new ValidationError(`${path}: expected ${tuple.length} items, got ${value.length}`)
     }
+    // Iterate the positions, not the value: map() on the value skips holes, which serialize as null.
     return Object.freeze(
-      value.map((item, i) => validateValue(tuple?.[i] ?? typeNode.list, item, `${path}[${i}]`, direction)),
+      tuple.map((itemType, i) => {
+        if (!Object.hasOwn(value, i)) {
+          throw new ValidationError(`${path}[${i}]: missing item`)
+        }
+        return validateValue(itemType, value[i], `${path}[${i}]`, direction)
+      }),
     )
   }
 
