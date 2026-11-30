@@ -40,7 +40,12 @@ module Selenium
 
           @driver = ENV.fetch('WD_SPEC_DRIVER', 'chrome').tr('-', '_').to_sym
           @driver_instance = nil
+          @local_drivers = []
+          @local_drivers_lock = Mutex.new
+          @safari_pids = {}.compare_by_identity
           @remote_server = nil
+          pin_driver_path
+          ENV['SE_MANAGER_PATH'] = runfiles_path('SE_MANAGER_PATH') if ENV.key?('SE_MANAGER_PATH')
         end
 
         def print_env
@@ -79,16 +84,16 @@ module Selenium
           ENV.fetch('WD_BROWSER_VERSION', 'stable')
         end
 
-        def driver_instance(...)
-          @driver_instance || create_driver!(...)
+        def driver_instance
+          @driver_instance ||= create_driver
         end
 
-        def reset_driver!(**opts, &block)
-          # do not reset if the test was marked skipped
-          return if opts.delete(:example)&.metadata&.fetch(:skip, nil)
-
+        def local_driver(...)
+          # Only one browser session runs at a time; Safari cannot run two at all
           quit_driver
-          driver_instance(**opts, &block)
+          instance = create_driver(...)
+          @local_drivers_lock.synchronize { @local_drivers << instance }
+          instance
         end
 
         def quit_driver
@@ -96,12 +101,25 @@ module Selenium
         rescue StandardError
           # good riddance
         ensure
+          stop_safari(@safari_pids.delete(@driver_instance))
           @driver_instance = nil
+        end
+
+        def quit_local_drivers
+          @local_drivers.each do |instance|
+            instance.quit
+          rescue StandardError
+            # good riddance
+          ensure
+            stop_safari(@safari_pids.delete(instance))
+          end
+          @local_drivers.clear
         end
 
         def app_server
           @app_server ||= begin
-            app_server = RackServer.new(root.join('common/src/web').to_s, random_port)
+            app_server = RackServer.new(root.join('common/src/web').to_s,
+                                        certificates: root.join('common/certificates').to_s)
             app_server.start
 
             app_server
@@ -109,10 +127,6 @@ module Selenium
         end
 
         def remote_server
-          args = driver_path ? %w[--detect-drivers false] : %w[--selenium-manager true]
-          args += %w[--enable-managed-downloads true]
-          args += driver_configuration if driver_path || browser_version != 'stable'
-
           @remote_server ||= Selenium::Server.new(
             remote_server_jar,
             java: bazel_java,
@@ -120,14 +134,15 @@ module Selenium
             log_level: WebDriver.logger.debug? && 'FINE',
             background: true,
             timeout: 120,
-            args: args
+            env: safari_diagnose_env,
+            args: %w[--enable-managed-downloads true --detect-drivers false] + driver_configuration
           )
         end
 
         def driver_configuration
-          stereotype = {browserName: w3c_browser_name}
-          stereotype[:browserVersion] = browser_version unless browser_version == 'stable'
-          stereotype[options_key] = {binary: browser_path} if browser_path
+          options = build_options
+          stereotype = {browserName: options.browser_name}
+          stereotype[options.class::KEY] = {binary: browser_path} if browser_path
 
           config = ['--driver-configuration',
                     "display-name=#{browser} #{browser_version}",
@@ -144,14 +159,6 @@ module Selenium
 
         def browser_path
           runfiles_path("#{browser.to_s.upcase}_BINARY")
-        end
-
-        def options_key
-          {chrome: 'goog:chromeOptions', edge: 'ms:edgeOptions', firefox: 'moz:firefoxOptions'}[browser]
-        end
-
-        def w3c_browser_name
-          browser == :edge ? 'MicrosoftEdge' : browser.to_s
         end
 
         def bazel_java
@@ -215,8 +222,8 @@ module Selenium
           @driver_instance = @app_server = @remote_server = nil
         end
 
-        def url_for(filename)
-          app_server.where_is filename
+        def url_for(filename, secure: false)
+          app_server.where_is filename, secure: secure
         end
 
         def root
@@ -225,24 +232,18 @@ module Selenium
           @root ||= Pathname.new('../../../../../../../').realpath(__FILE__)
         end
 
-        def create_driver!(listener: nil, http_client: nil, service: nil, **, &block)
+        def create_driver(listener: nil, http_client: nil, service: nil, **)
           check_for_previous_error
-          http_client ||= Remote::Http::Default.new(read_timeout: 30)
+          http_client ||= Remote::Http::Default.new(read_timeout: 60)
           @safari_pairing_attempts ||= 0
 
           opts = {options: build_options(**), listener: listener, http_client: http_client, service: service}.compact
+          running_safari = running_safari_pids
           instance = new_driver_instance(**opts)
+          @safari_pids[instance] = running_safari_pids - running_safari
           @safari_pairing_attempts = 0
           @create_driver_error_count -= 1 unless @create_driver_error_count.zero?
-          if block
-            begin
-              yield(instance)
-            ensure
-              instance.quit
-            end
-          else
-            @driver_instance = instance
-          end
+          instance
         rescue StandardError => e
           retry if safari_pairing_retry?(e)
           @create_driver_error = e
@@ -252,12 +253,17 @@ module Selenium
 
         private
 
+        # The class-level path also reaches the services that specs build themselves.
+        def pin_driver_path
+          path = driver_path
+          return unless path
+
+          WebDriver::Service.send(browser).class.driver_path = path
+        end
+
         def new_driver_instance(**)
           method = :"#{driver}_driver"
           instance = private_methods.include?(method) ? send(method, **) : WebDriver::Driver.for(driver, **)
-          #  new Windows session sometimes silently abandons navigation
-          # TODO - remove when this lands: https://issues.chromium.org/issues/402796660
-          sleep 1 if Platform.windows? && browser_family == :chromium
           print_driver_version(instance)
 
           instance
@@ -276,12 +282,13 @@ module Selenium
           WebDriver.logger.warn("could not read driver version from #{path}: #{e.message}")
         end
 
-        def build_options(**)
+        def build_options(**opts)
+          opts[:binary] ||= browser_path if browser_path
           options_method = :"#{browser}_options"
           if private_methods.include?(options_method)
-            send(options_method, **)
+            send(options_method, **opts)
           else
-            WebDriver::Options.send(browser, **)
+            WebDriver::Options.send(browser, **opts)
           end
         end
 
@@ -344,42 +351,55 @@ module Selenium
         def chrome_driver(service: nil, **)
           service ||= WebDriver::Service.chrome
           service.args << '--disable-build-check' if ENV['DISABLE_BUILD_CHECK']
-          service.args << '--verbose' if WebDriver.logger.debug?
-          service.executable_path = runfiles_path('CHROMEDRIVER_BINARY') if ENV.key?('CHROMEDRIVER_BINARY')
           WebDriver::Driver.for(:chrome, service: service, **)
         end
 
         def edge_driver(service: nil, **)
           service ||= WebDriver::Service.edge
           service.args << '--disable-build-check' if ENV['DISABLE_BUILD_CHECK']
-          service.args << '--verbose' if WebDriver.logger.debug?
-          service.executable_path = runfiles_path('MSEDGEDRIVER_BINARY') if ENV.key?('MSEDGEDRIVER_BINARY')
           WebDriver::Driver.for(:edge, service: service, **)
         end
 
-        def firefox_driver(service: nil, **)
-          service ||= WebDriver::Service.firefox
-          service.args.push('--log', 'trace') if WebDriver.logger.debug?
-          service.executable_path = runfiles_path('GECKODRIVER_BINARY') if ENV.key?('GECKODRIVER_BINARY')
-          WebDriver::Driver.for(:firefox, service: service, **)
+        def safari_driver(service: nil, **)
+          WebDriver::Driver.for(:safari, service: service || safari_service, **)
         end
 
-        def safari_driver(**)
-          service_opts = WebDriver.logger.debug? ? {args: '--diagnose'} : {}
-          service = WebDriver::Service.safari(**service_opts)
-          WebDriver::Driver.for(:safari, service: service, **)
+        def safari_preview_driver(service: nil, **)
+          WebDriver::Driver.for(:safari, service: service || safari_service, **)
         end
 
-        def safari_preview_driver(**)
-          service_opts = WebDriver.logger.debug? ? {args: '--diagnose'} : {}
-          service = WebDriver::Service.safari(**service_opts)
-          WebDriver::Driver.for(:safari, service: service, **)
+        def safari_service
+          WebDriver::Service.safari(env: safari_diagnose_env)
+        end
+
+        # rules_ruby points HOME at TEST_TMPDIR, and safaridriver writes no --diagnose logs without the real HOME
+        def safari_diagnose_env
+          return unless ENV.key?('SE_DEBUG') && browser.to_s.start_with?('safari')
+
+          {'HOME' => Dir.home(ENV.fetch('USER'))}
+        end
+
+        # Ending a session leaves the Safari app running, and every new session launches another one
+        def running_safari_pids
+          return [] unless browser_family == :safari && ENV['WD_REMOTE_URL'].nil?
+
+          app = browser == :safari_preview ? 'Safari Technology Preview' : 'Safari'
+          IO.popen(%w[ps -axo pid=,args=], &:readlines).filter_map do |line|
+            pid, args = line.strip.split(' ', 2)
+            pid.to_i if args&.match?(%r{/MacOS/#{app} -.*--automation})
+          end
+        end
+
+        def stop_safari(pids)
+          pids&.each do |pid|
+            Process.kill('TERM', pid)
+          rescue Errno::ESRCH
+            nil
+          end
         end
 
         def chrome_options(args: [], **opts)
-          opts[:browser_version] = browser_version
           opts[:web_socket_url] = true if ENV['WEBDRIVER_BIDI'] && !opts.key?(:web_socket_url)
-          opts[:binary] ||= runfiles_path('CHROME_BINARY') if ENV.key?('CHROME_BINARY')
           args << '--headless' if ENV['HEADLESS']
           args << '--no-sandbox' unless Platform.windows?
           args << '--disable-dev-shm-usage' if GlobalTestEnv.rbe?
@@ -388,9 +408,7 @@ module Selenium
         end
 
         def edge_options(args: [], **opts)
-          opts[:browser_version] = browser_version
           opts[:web_socket_url] = true if ENV['WEBDRIVER_BIDI'] && !opts.key?(:web_socket_url)
-          opts[:binary] ||= runfiles_path('EDGE_BINARY') if ENV.key?('EDGE_BINARY')
           args << '--headless' if ENV['HEADLESS']
           args << '--no-sandbox' unless Platform.windows?
           args << '--disable-dev-shm-usage' if GlobalTestEnv.rbe?
@@ -399,10 +417,7 @@ module Selenium
         end
 
         def firefox_options(args: [], **opts)
-          opts[:browser_version] = browser_version
           opts[:web_socket_url] = true if ENV['WEBDRIVER_BIDI'] && !opts.key?(:web_socket_url)
-          opts[:binary] ||= runfiles_path('FIREFOX_BINARY') if ENV.key?('FIREFOX_BINARY')
-          opts[:unhandled_prompt_behavior] ||= 'ignore'
           args << '--headless' if ENV['HEADLESS']
           WebDriver::Options.firefox(args: args, **opts)
         end

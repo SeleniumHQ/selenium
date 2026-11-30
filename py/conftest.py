@@ -67,10 +67,9 @@ def extract_traceback_frames(tb):
     """Extract frames from a traceback object."""
     frames = []
     while tb:
-        if hasattr(tb, "tb_frame") and hasattr(tb, "tb_lineno"):
+        if hasattr(tb, "tb_frame") and hasattr(tb, "tb_lineno") and Path(tb.tb_frame.f_code.co_filename).exists():
             # Skip frames without source files
-            if Path(tb.tb_frame.f_code.co_filename).exists():
-                frames.append((tb.tb_frame, tb.tb_lineno, getattr(tb, "tb_lasti", 0)))
+            frames.append((tb.tb_frame, tb.tb_lineno, getattr(tb, "tb_lasti", 0)))
         tb = getattr(tb, "tb_next", None)
     return frames
 
@@ -222,33 +221,56 @@ _GRID_VENDOR_OPTIONS = {
 }
 
 
-def _pinned_grid_args(config):
-    """Pin the driver and browser in a driver-configuration so the Grid node skips Selenium Manager.
+def _grid_args(config):
+    """Register only the browser under test, so Grid does not run Selenium Manager for every browser at startup.
 
-    Returns an empty list when nothing is pinned, keeping the default Selenium Manager behavior.
+    Several drivers keep detection, because the server command line accepts only one driver-configuration.
     """
-    drivers_opt = config.option.drivers or []
-    driver = next((d for d in drivers_opt if d.lower() in _GRID_VENDOR_OPTIONS), None)
-    executable = config.option.executable  # --driver-binary
-    binary = config.option.binary  # --browser-binary
-    if not (driver and executable and binary):
+    drivers = config.option.drivers or []
+    driver = drivers[0] if len(drivers) == 1 else None
+    if driver not in _GRID_VENDOR_OPTIONS:
         return []
 
-    driver_path = _resolve_bazel_path(executable).strip("'")
-    browser_path = _resolve_bazel_path(binary).strip("'")
-    browser_name, vendor_key = _GRID_VENDOR_OPTIONS[driver.lower()]
-    stereotype = json.dumps({"browserName": browser_name, vendor_key: {"binary": browser_path}})
+    browser_name, vendor_key = _GRID_VENDOR_OPTIONS[driver]
+    stereotype = {"browserName": browser_name}
+    driver_configuration = [f"display-name={driver}", "max-sessions=1"]
+    executable = config.option.executable  # --driver-binary
+    binary = config.option.binary  # --browser-binary
+    if executable and binary:
+        driver_path = _resolve_bazel_path(executable).strip("'")
+        browser_path = _resolve_bazel_path(binary).strip("'")
+        driver_configuration.append(f"webdriver-executable={driver_path}")
+        stereotype[vendor_key] = {"binary": browser_path}
     return [
         "--enable-managed-downloads",
         "true",
         "--detect-drivers",
         "false",
         "--driver-configuration",
-        f"display-name={driver}",
-        "max-sessions=1",
-        f"webdriver-executable={driver_path}",
-        f"stereotype={stereotype}",
+        *driver_configuration,
+        f"stereotype={json.dumps(stereotype)}",
     ]
+
+
+# Maps the test driver name to the env var its Service consults before invoking Selenium Manager.
+_DRIVER_PATH_ENV_KEYS = {
+    "chrome": "SE_CHROMEDRIVER",
+    "edge": "SE_EDGEDRIVER",
+    "firefox": "SE_GECKODRIVER",
+    "ie": "SE_IEDRIVER",
+    "safari": "SE_SAFARIDRIVER",
+}
+
+
+def pytest_configure(config):
+    """Export the pinned driver for services built without a path, and resolve a runfiles SE_MANAGER_PATH."""
+    executable = config.option.executable
+    driver = next((d for d in config.option.drivers or [] if d.lower() in _DRIVER_PATH_ENV_KEYS), None)
+    if driver and executable:
+        os.environ[_DRIVER_PATH_ENV_KEYS[driver.lower()]] = _resolve_bazel_path(executable).strip("'")
+    manager = os.environ.get("SE_MANAGER_PATH")
+    if manager and not Path(manager).exists() and Runfiles is not None:
+        os.environ["SE_MANAGER_PATH"] = Runfiles.Create().Rlocation(manager)
 
 
 def get_extensions_location():
@@ -414,6 +436,8 @@ class Driver:
 
         if cls_name.lower() in ("chrome", "edge"):
             self._options.add_argument("--disable-dev-shm-usage")
+            if self.exe_platform == "Linux":
+                self._options.add_argument("--no-sandbox")
 
         if self.is_remote:
             self._options.enable_downloads = True
@@ -552,9 +576,8 @@ def driver(request, server):
     _skip_unless_remote(request, selenium_driver.is_remote)
 
     # skip tests for drivers that don't support BiDi when --bidi is enabled
-    if selenium_driver.bidi:
-        if driver_class.lower() not in selenium_driver.supported_bidi_drivers:
-            pytest.skip(f"{driver_class} does not support BiDi")
+    if selenium_driver.bidi and driver_class.lower() not in selenium_driver.supported_bidi_drivers:
+        pytest.skip(f"{driver_class} does not support BiDi")
 
     _apply_xfail_markers(request, driver_class, selenium_driver.is_remote)
 
@@ -583,15 +606,14 @@ def driver(request, server):
 
     yield selenium_driver.driver
 
-    if request.node.get_closest_marker("no_driver_after_test"):
-        if selenium_driver is not None:
-            try:
-                selenium_driver.stop_driver()
-            except WebDriverException:
-                pass
-            except Exception:
-                raise
-            selenium_driver = None
+    if request.node.get_closest_marker("no_driver_after_test") and selenium_driver is not None:
+        try:
+            selenium_driver.stop_driver()
+        except WebDriverException:
+            pass
+        except Exception:
+            raise
+        selenium_driver = None
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -616,8 +638,8 @@ def pytest_exception_interact(node, call, report):
 @pytest.fixture
 def pages(driver, webserver):
     class Pages:
-        def url(self, name, localhost=False):
-            return webserver.where_is(name, localhost)
+        def url(self, name, localhost=False, secure=False):
+            return webserver.where_is(name, localhost, secure)
 
         def load(self, name):
             driver.get(self.url(name))
@@ -649,7 +671,7 @@ def server(request):
         # under Wayland, so we use XWayland instead.
         remote_env["MOZ_ENABLE_WAYLAND"] = "0"
 
-    server = Server(env=remote_env, startup_timeout=60, args=_pinned_grid_args(request.config) or None)
+    server = Server(env=remote_env, startup_timeout=60, args=_grid_args(request.config) or None)
 
     repo_root = Path(__file__).parent.parent  # py/conftest.py -> py/ -> selenium/
     jar_path = "java/src/org/openqa/selenium/grid/selenium_server_deploy.jar"

@@ -8,12 +8,20 @@ set -x
 FULL_RUN="${1:-false}"
 
 # Bazel only sees the latest `--test_tag_filters`, so this overrides .bazelrc.remote
-TEST_FILTER="--test_tag_filters=-skip-rbe,-se-manager,-chrome-beta,-firefox-beta"
+TEST_FILTER="--test_tag_filters=-skip-rbe,-chrome-beta,-firefox-beta"
 CACHE_RESULTS="auto"
 
 if [ "${FULL_RUN}" = "true" ]; then
-  TEST_FILTER="--test_tag_filters=-skip-rbe,-se-manager"
+  TEST_FILTER="--test_tag_filters=-skip-rbe"
   CACHE_RESULTS="no"
+fi
+
+status=0
+
+# Check the packaging rules first so the test summary ends the log, and in the test configuration so
+# the analysis is reused; nightly and release-preparation PRs package the real manager
+if [ "${SKIP_RELEASE_ARTIFACTS:-false}" != "true" ]; then
+  bazel build --config=rbe-ci --manager=stub --build_tag_filters=release-artifact //... || status=$?
 fi
 
 # Now run the tests. The engflow build uses pinned browsers
@@ -23,9 +31,6 @@ bazel test --config=rbe-ci --build_tests_only \
   --keep_going --flaky_test_attempts=2 \
   --cache_test_results=${CACHE_RESULTS} \
   "${TEST_FILTER}" \
-  //... -- $(cat .skipped-tests | tr '\n' ' ')
+  //... -- $(tr '\n' ' ' < .skipped-tests) || status=$?
 
-# Build the packages we want to ship to users; release-preparation PRs do it in the parallel prepare-release job
-if [ "${SKIP_RELEASE_ARTIFACTS:-false}" != "true" ]; then
-  bazel build --config=rbe-ci --build_tag_filters=release-artifact //...
-fi
+exit "$status"

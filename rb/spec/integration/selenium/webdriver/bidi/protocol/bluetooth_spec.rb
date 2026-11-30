@@ -34,12 +34,9 @@ module Selenium
           after do |example|
             next if example.metadata[:skip] || example.skip
 
-            begin
-              bluetooth.disable_simulation(context: driver.window_handle)
-            rescue StandardError
-              nil
-            end
-            reset_driver!(example: example)
+            bluetooth.disable_simulation(context: driver.window_handle)
+          rescue StandardError
+            nil
           end
 
           let(:bluetooth) { described_class.new(driver) }
@@ -131,7 +128,7 @@ module Selenium
               await_promise: await_promise,
               user_activation: user_activation
             )
-            if result.is_a?(Script::EvaluateResultException)
+            if result.is_a?(Script::EvaluationResultException)
               raise Error::WebDriverError, "script.evaluate raised: #{result.exception_details.text}"
             end
 

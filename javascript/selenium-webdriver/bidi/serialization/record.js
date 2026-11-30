@@ -19,6 +19,24 @@ const { register, resolve } = require('./registry')
 
 class ValidationError extends Error {}
 
+function checkBounds(typeNode, value, path) {
+  if (typeof value !== 'number') return
+  if (typeNode.min !== undefined) {
+    const ok = typeNode.exclusiveMin ? value > typeNode.min : value >= typeNode.min
+    if (!ok) {
+      const op = typeNode.exclusiveMin ? '>' : '>='
+      throw new ValidationError(`${path}: expected ${op} ${typeNode.min}, got ${value}`)
+    }
+  }
+  if (typeNode.max !== undefined) {
+    const ok = typeNode.exclusiveMax ? value < typeNode.max : value <= typeNode.max
+    if (!ok) {
+      const op = typeNode.exclusiveMax ? '<' : '<='
+      throw new ValidationError(`${path}: expected ${op} ${typeNode.max}, got ${value}`)
+    }
+  }
+}
+
 // Validates a *present* value against a resolved type node, and returns the value to
 // assign for it — usually the same value, but for a nested ref-to-record/union (the
 // freshly constructed/parsed instance — fromWire()/build() inbound, `new RecordClass(value)`/
@@ -60,6 +78,7 @@ function validateValue(typeNode, value, path, direction) {
     if (typeNode.primitive === 'integer' && !Number.isInteger(value)) {
       throw new ValidationError(`${path}: expected an integer, got ${value}`)
     }
+    checkBounds(typeNode, value, path)
     // An inline literal choice (project_bidi_schema.mjs's enumNode()) carries both
     // `primitive` and `enum` — the primitive check above narrows the type, but the
     // closed vocabulary below still needs to run, so only return early when there
@@ -89,7 +108,23 @@ function validateValue(typeNode, value, path, direction) {
     if (!Array.isArray(value)) {
       throw new ValidationError(`${path}: expected a list, got ${typeof value}`)
     }
-    return Object.freeze(value.map((item, i) => validateValue(typeNode.list, item, `${path}[${i}]`, direction)))
+    // `list` stays on a tuple node for readers that ignore `tuple`, so `tuple` has to win here.
+    const { tuple } = typeNode
+    if (tuple === undefined) {
+      return Object.freeze(value.map((item, i) => validateValue(typeNode.list, item, `${path}[${i}]`, direction)))
+    }
+    if (value.length !== tuple.length) {
+      throw new ValidationError(`${path}: expected ${tuple.length} items, got ${value.length}`)
+    }
+    // Iterate the positions, not the value: map() on the value skips holes, which serialize as null.
+    return Object.freeze(
+      tuple.map((itemType, i) => {
+        if (!Object.hasOwn(value, i)) {
+          throw new ValidationError(`${path}[${i}]: missing item`)
+        }
+        return validateValue(itemType, value[i], `${path}[${i}]`, direction)
+      }),
+    )
   }
 
   if (typeNode.map !== undefined) {
@@ -146,7 +181,9 @@ function validateValue(typeNode, value, path, direction) {
     }
 
     if (referenced.kind === 'alias') {
-      return validateValue(referenced.type, value, path, direction)
+      const result = validateValue(referenced.type, value, path, direction)
+      checkBounds(typeNode, result, path)
+      return result
     }
 
     return value
@@ -245,6 +282,11 @@ function defineRecord(name, fields, options = {}) {
         if (byName.has(key)) continue
         if (!extensible) {
           throw new ValidationError(`${name}: unknown property "${key}"`)
+        }
+        // A declared field's wire key would serialize next to that field and override it, so it
+        // must never ride the extension map (ADR 17786 decision 1).
+        if (byWire.has(key)) {
+          throw new ValidationError(`${name}: "${key}" is declared; pass it as "${byWire.get(key).name}"`)
         }
         // Object.defineProperty, not `this[key] = ...`: key is caller-supplied and a
         // literal "__proto__" key assigned via bracket notation hijacks this instance's

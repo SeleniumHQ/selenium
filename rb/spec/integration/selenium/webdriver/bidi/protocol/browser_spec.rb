@@ -29,8 +29,6 @@ module Selenium
                  skip_if: {browser_family: :safari,
                            reason: 'Safari coverage tracked in safari_support_probe_spec.rb'},
                  skip_unless: {bidi: true, reason: 'only executed when bidi is enabled'} do
-          after { |example| reset_driver!(example: example) }
-
           let(:browser) { described_class.new(driver) }
 
           def create_user_context
@@ -57,6 +55,20 @@ module Selenium
 
                 expect(user_context).to be_a(String)
               ensure
+                browser.remove_user_context(user_context: user_context) if user_context
+              end
+
+              it 'accepts insecure certificates when configured to' do
+                user_context = browser.create_user_context(accept_insecure_certs: true).user_context
+                browsing_context = BrowsingContext.new(driver)
+                context = browsing_context.create(type: :tab, user_context: user_context).context
+                url = url_for('simpleTest.html', secure: true)
+
+                browsing_context.navigate(context: context, url: url, wait: :complete)
+
+                expect(browsing_context.get_tree(root: context).contexts.first.url).to eq(url)
+              ensure
+                browsing_context.close(context: context) if context
                 browser.remove_user_context(user_context: user_context) if user_context
               end
             end
@@ -94,10 +106,23 @@ module Selenium
 
                 expect(browser.get_user_contexts.user_contexts.map(&:user_context)).not_to include(user_context)
               end
+
+              it 'throws an error when removing the default user context' do
+                expect {
+                  browser.remove_user_context(user_context: 'default')
+                }.to raise_error(Error::InvalidArgumentError)
+              end
+
+              it 'throws an error when removing a non-existent user context' do
+                expect {
+                  browser.remove_user_context(user_context: 'fake_context')
+                }.to raise_error(Error::NoSuchUserContextError)
+              end
             end
 
             describe '#set_client_window_state' do
               it 'sets a client window to a normal rectangle' do
+                original_rect = driver.manage.window.rect
                 client_window = browser.get_client_windows.client_windows.first.client_window
 
                 result = browser.set_client_window_state(
@@ -114,6 +139,8 @@ module Selenium
                 expect(result.state).to eq(:normal)
                 expect(result.width).to be >= 320
                 expect(result.height).to be >= 240
+              ensure
+                driver.manage.window.rect = original_rect if original_rect
               end
             end
 
@@ -157,6 +184,7 @@ module Selenium
               driver.navigate.to url_for('blank.html')
 
               expect(browser.close).to be_empty
+              quit_driver
             end
           end
         end

@@ -25,8 +25,6 @@ module Selenium
     class BiDi
       module Protocol
         describe BrowsingContext, skip_unless: {bidi: true, reason: 'only executed when bidi is enabled'} do
-          after { |example| reset_driver!(example: example) }
-
           let(:browsing_context) { described_class.new(driver) }
 
           def script_target(context = driver.window_handle, sandbox: nil)
@@ -39,19 +37,40 @@ module Selenium
             Script.new(driver).evaluate(expression: expression, target: script_target(context), await_promise: false)
           end
 
+          def close_other_contexts
+            (driver.window_handles - [driver.window_handle]).each { |handle| browsing_context.close(context: handle) }
+          end
+
+          describe '.new' do
+            it 'errors when bidi not enabled' do
+              driver = local_driver(web_socket_url: false)
+              msg = /BiDi must be enabled by setting #web_socket_url to true in options class/
+              expect { described_class.new(driver) }.to raise_error(WebDriver::Error::WebDriverError, msg)
+            end
+          end
+
           describe '#activate' do
+            after { close_other_contexts }
+
             it 'activates an existing browsing context' do
               context = browsing_context.create(type: :tab, background: true).context
 
               expect(browsing_context.activate(context: context)).to be_empty
               expect(driver.window_handles).to include(context)
             end
+
+            it 'moves focus to the activated context',
+               pending_if: {browser_family: :safari, reason: 'Safari does not focus the activated context'} do
+              window = driver.window_handle
+              browsing_context.create(type: :tab)
+
+              expect(driver.execute_script('return document.hasFocus();')).to be_falsey
+              browsing_context.activate(context: window)
+              expect(driver.execute_script('return document.hasFocus();')).to be_truthy
+            end
           end
 
-          describe '#capture_screenshot',
-                   pending_if: {browser_family: :safari,
-                                exception: {class: Error::UnknownCommandError},
-                                reason: 'Safari does not implement browsingContext.captureScreenshot'} do
+          describe '#capture_screenshot' do
             it 'returns base64 PNG screenshot data' do
               browsing_context.navigate(context: driver.window_handle, url: url_for('blank.html'), wait: :complete)
 
@@ -75,10 +94,8 @@ module Selenium
             end
 
             it 'limits the screenshot to the requested image size',
-               pending_if: [{browser_family: :chromium,
-                             reason: 'Chromium ignores the captureScreenshot imageSize parameter'},
-                            {browser: :firefox, version: 'stable',
-                             reason: 'Firefox 156 ignores the captureScreenshot imageSize; works in 158'}] do
+               pending_if: [{browser_family: :safari,
+                             reason: 'Safari ignores the captureScreenshot imageSize parameter'}] do
               browsing_context.navigate(context: driver.window_handle, url: url_for('blank.html'), wait: :complete)
 
               result = browsing_context.capture_screenshot(
@@ -110,6 +127,8 @@ module Selenium
           end
 
           describe '#create' do
+            after { close_other_contexts }
+
             it 'creates a tab context' do
               result = browsing_context.create(type: :tab)
 
@@ -124,30 +143,71 @@ module Selenium
               expect(driver.window_handles).to include(result.context)
             end
 
+            it 'accepts a reference context' do
+              id = driver.window_handle
+              result = browsing_context.create(type: :tab, reference_context: id).context
+
+              expect(driver.window_handles).to include(id, result)
+            end
+
+            it 'rejects an unknown type before sending it' do
+              expect {
+                browsing_context.create(type: :unknown)
+              }.to raise_error(ArgumentError, /type must be one of/)
+            end
+
             it 'emits a context created event',
-               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                            reason: 'Safari session.subscribe result fails strict deserialization'} do
+               pending_if: {browser_family: :safari, exception: {class: Error::TimeoutError},
+                            reason: 'Safari sends no BiDi events'} do
               event_name = 'browsingContext.contextCreated'
-              connection = driver.send(:bridge).connection
               session = Session.new(driver)
-              events = []
-              callback = connection.add_callback(event_name) { |params| events << params }
-              session.subscribe(events: [event_name])
+              events = Queue.new
+              listener = browsing_context.add_context_created_listener { |payload| events << payload }
+              subscription = session.subscribe(events: [event_name]).subscription
 
               context = browsing_context.create(type: :tab).context
-              event = wait.until { events.find { |params| params['context'] == context } }
-              created = BrowsingContext::EVENT_TYPES[event_name].from_json(event)
+              created = wait.until do
+                payload = events.pop(timeout: 0)
+                payload if payload&.context == context
+              end
 
               expect(created).to be_a(BrowsingContext::ContextCreatedParameters)
               expect(created.user_context).to eq('default')
               expect(created.parent).to be_nil
             ensure
+              session.unsubscribe(subscriptions: [subscription]) if subscription.is_a?(String)
+              browsing_context.remove_listener(listener) if listener
+            end
+
+            it 'reports whether a created context has a planned navigation',
+               pending_if: [{browser_family: :chromium,
+                             reason: 'Chrome does not send hasPlannedNavigation; when this passes on Firefox too, ' \
+                                     'delete common/bidi/browsing-context-created-params.cddl'},
+                            {browser: :firefox,
+                             reason: 'https://bugzilla.mozilla.org/show_bug.cgi?id=2070248; when this passes on ' \
+                                     'Chrome too, delete common/bidi/browsing-context-created-params.cddl'},
+                            {browser_family: :safari, exception: {class: Error::TimeoutError},
+                             reason: 'Safari sends no BiDi events'}] do
+              event_name = 'browsingContext.contextCreated'
+              session = Session.new(driver)
+              events = Queue.new
+              listener = browsing_context.add_context_created_listener { |payload| events << payload }
+              session.subscribe(events: [event_name])
+
+              context = browsing_context.create(type: :tab).context
+              created = wait.until do
+                payload = events.pop(timeout: 0)
+                payload if payload&.context == context
+              end
+
+              expect(created.has_planned_navigation).to be(true).or be(false)
+            ensure
               session&.unsubscribe(events: [event_name])
-              connection.remove_callback(event_name, callback) if callback
+              browsing_context.remove_listener(listener) if listener
             end
 
             it 'accepts reference, background, and user context parameters',
-               pending_if: {browser_family: :safari,
+               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
                             reason: 'Safari create_user_context result fails strict deserialization'} do
               user_context = Browser.new(driver).create_user_context.user_context
 
@@ -196,9 +256,10 @@ module Selenium
               }.to raise_error(Error::NoSuchAlertError)
             end
 
-            context 'when a prompt is open',
-                    pending_if: {browser_family: :chromium,
-                                 reason: 'https://github.com/GoogleChromeLabs/chromium-bidi/issues/3281'} do
+            context 'when a prompt is open' do
+              # The default unhandled prompt behavior dismisses a prompt before the example can handle it
+              let(:driver) { local_driver(unhandled_prompt_behavior: :ignore) }
+
               it 'accepts user prompts without text' do
                 driver.navigate.to url_for('alerts.html')
                 driver.find_element(id: 'alert').click
@@ -349,11 +410,7 @@ module Selenium
           end
 
           describe '#set_bypass_csp',
-                   pending_if: [{browser_family: :chromium,
-                                 exception: {class: Error::UnsupportedOperationError,
-                                             message: /browsingContext\.setBypassCSP/},
-                                 reason: 'Chromium returns unsupported operation for browsingContext.setBypassCSP'},
-                                {browser: :firefox,
+                   pending_if: [{browser: :firefox,
                                  exception: {class: Error::UnknownCommandError},
                                  reason: 'Firefox returns unknown command for browsingContext.setBypassCSP'},
                                 {browser_family: :safari,
@@ -366,6 +423,10 @@ module Selenium
           end
 
           describe '#set_viewport' do
+            after do
+              browsing_context.set_viewport(context: driver.window_handle, viewport: nil, device_pixel_ratio: nil)
+            end
+
             it 'sets the viewport size and device pixel ratio',
                pending_if: {browser_family: :safari,
                             reason: 'Safari accepts browsingContext.setViewport but returns undefined for the ' \
@@ -381,6 +442,16 @@ module Selenium
                   value: [Script::NumberValue.new(value: 800), Script::NumberValue.new(value: 600)]
                 )
               )
+            end
+
+            it 'resizes the window seen by the page' do
+              browsing_context.set_viewport(
+                context: driver.window_handle,
+                viewport: BrowsingContext::Viewport.new(width: 800, height: 600),
+                device_pixel_ratio: 2.0
+              )
+
+              expect(driver.execute_script('return [window.innerWidth, window.innerHeight]')).to eq([800, 600])
             end
 
             it 'clears the viewport override' do
@@ -401,7 +472,6 @@ module Selenium
                                 {browser_family: :safari,
                                  exception: {class: Error::UnknownCommandError},
                                  reason: 'Safari does not implement browsingContext.startScreencast'}] do
-            # Firefox 156 ignores destinationFolder and records into the user's Downloads folder
             def record_screencast(directory, **)
               directory = WebDriver::Platform.windows_path(directory) if WebDriver::Platform.windows?
               result = browsing_context.start_screencast(
@@ -429,9 +499,7 @@ module Selenium
               end
             end
 
-            it 'saves the screencast in the destination folder',
-               pending_if: {browser: :firefox, version: 'stable',
-                            reason: 'Firefox 156 ignores the startScreencast destinationFolder; works in 158'} do
+            it 'saves the screencast in the destination folder' do
               Dir.mktmpdir('selenium-bidi-screencast') do |directory|
                 _result, stopped = record_screencast(directory)
 
@@ -440,9 +508,7 @@ module Selenium
             end
           end
 
-          describe '#traverse_history',
-                   skip_if: {browser_family: :safari,
-                             reason: 'Times out: browsingContext.traverseHistory hangs on Safari'} do
+          describe '#traverse_history' do
             it 'moves backward and forward in the context history' do
               browsing_context.navigate(context: driver.window_handle, url: url_for('blank.html'), wait: :complete)
               browsing_context.navigate(

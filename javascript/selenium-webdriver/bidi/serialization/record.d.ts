@@ -26,6 +26,8 @@ export interface TypeNode {
   // literalPrimitive() recognizes a boolean-literal choice the same way.
   enum?: (string | number | boolean)[]
   list?: TypeNode
+  // Present on a fixed-length `list` (a map entry's [key, value]): one type per position.
+  tuple?: TypeNode[]
   map?: TypeNode
   union?: TypeNode[]
   // An inline (unnamed) record — project_bidi_schema.mjs's projectEntry() emits this
@@ -40,6 +42,11 @@ export interface TypeNode {
   // input.Origin's "viewport"/"pointer") — see unionNode(). Same status as
   // `scalar`: not yet consumed by validateValue, declared for the embed.
   scalarValues?: unknown[]
+  // A numeric node's declared bounds (see projectEntry()). Same status as `scalar`.
+  min?: number
+  max?: number
+  exclusiveMin?: boolean
+  exclusiveMax?: boolean
 }
 
 export interface FieldSpec {
@@ -53,6 +60,11 @@ export interface RecordOptions {
   extensible?: boolean
 }
 
+/**
+ * Thrown by the generated BiDi modules when a value doesn't match its declared type. Unsupported, like them.
+ * @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+ * @internal
+ */
 export declare class ValidationError extends Error {}
 
 export interface RecordClass<T> {

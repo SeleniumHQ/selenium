@@ -23,29 +23,31 @@ module Selenium
   module WebDriver
     class BiDi
       describe Network, skip_unless: {bidi: true, reason: 'only executed when bidi is enabled'} do
-        after { |example| reset_driver!(example: example) }
+        after { |example| quit_driver unless example.skipped? }
+
+        let(:bidi) { driver.send(:bridge).bidi }
 
         it 'adds an intercept',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support the BiDi network domain'} do
-          network = described_class.new(driver.bidi)
+           skip_if: {browser_family: :safari,
+                     reason: 'Safari does not support BiDi network interception'} do
+          network = described_class.new(bidi)
           intercept = network.add_intercept(phases: [described_class::PHASES[:before_request]])
           expect(intercept).not_to be_nil
         end
 
         it 'adds an intercept with a default pattern type',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support the BiDi network domain'} do
-          network = described_class.new(driver.bidi)
+           skip_if: {browser_family: :safari,
+                     reason: 'Safari does not support BiDi network interception'} do
+          network = described_class.new(bidi)
           pattern = 'http://localhost:4444/formPage.html'
           intercept = network.add_intercept(phases: [described_class::PHASES[:before_request]], url_patterns: pattern)
           expect(intercept).not_to be_nil
         end
 
         it 'adds an intercept with a url pattern',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support the BiDi network domain'} do
-          network = described_class.new(driver.bidi)
+           skip_if: {browser_family: :safari,
+                     reason: 'Safari does not support BiDi network interception'} do
+          network = described_class.new(bidi)
           pattern = 'http://localhost:4444/formPage.html'
           intercept = network.add_intercept(phases: [described_class::PHASES[:before_request]],
                                             url_patterns: pattern,
@@ -54,19 +56,19 @@ module Selenium
         end
 
         it 'removes an intercept',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support the BiDi network domain'} do
-          network = described_class.new(driver.bidi)
+           skip_if: {browser_family: :safari,
+                     reason: 'Safari does not support BiDi network interception'} do
+          network = described_class.new(bidi)
           intercept = network.add_intercept(phases: [described_class::PHASES[:before_request]])
           expect(network.remove_intercept(intercept['intercept'])).to be_empty
         end
 
         it 'continues with auth',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support the BiDi network domain'} do
+           skip_if: {browser_family: :safari,
+                     reason: 'Safari does not support BiDi network interception'} do
           username = SpecSupport::RackServer::TestApp::BASIC_AUTH_CREDENTIALS.first
           password = SpecSupport::RackServer::TestApp::BASIC_AUTH_CREDENTIALS.last
-          network = described_class.new(driver.bidi)
+          network = described_class.new(bidi)
           phases = [Selenium::WebDriver::BiDi::Network::PHASES[:auth_required]]
           network.add_intercept(phases: phases)
           network.on(:auth_required) do |event|
@@ -79,9 +81,9 @@ module Selenium
         end
 
         it 'continues without auth',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support the BiDi network domain'} do
-          network = described_class.new(driver.bidi)
+           skip_if: {browser_family: :safari,
+                     reason: 'Safari does not support BiDi network interception'} do
+          network = described_class.new(bidi)
           network.add_intercept(phases: [described_class::PHASES[:auth_required]])
           network.on(:auth_required) do |event|
             request_id = event['request']['request']
@@ -92,9 +94,9 @@ module Selenium
         end
 
         it 'cancels auth',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support the BiDi network domain'} do
-          network = described_class.new(driver.bidi)
+           skip_if: {browser_family: :safari,
+                     reason: 'Safari does not support BiDi network interception'} do
+          network = described_class.new(bidi)
           network.add_intercept(phases: [described_class::PHASES[:auth_required]])
           network.on(:auth_required) do |event|
             request_id = event['request']['request']
@@ -106,9 +108,9 @@ module Selenium
         end
 
         it 'continues request',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support the BiDi network domain'} do
-          network = described_class.new(driver.bidi)
+           skip_if: {browser_family: :safari,
+                     reason: 'Safari does not support BiDi network interception'} do
+          network = described_class.new(bidi)
           network.add_intercept(phases: [described_class::PHASES[:before_request]])
           network.on(:before_request) do |event|
             request_id = event['request']['request']
@@ -120,9 +122,9 @@ module Selenium
         end
 
         it 'fails request',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support the BiDi network domain'} do
-          network = described_class.new(driver.bidi)
+           skip_if: {browser_family: :safari,
+                     reason: 'Safari does not support BiDi network interception'} do
+          network = described_class.new(bidi)
           network.add_intercept(phases: [described_class::PHASES[:before_request]])
           network.on(:before_request) do |event|
             request_id = event['request']['request']
@@ -133,9 +135,9 @@ module Selenium
         end
 
         it 'continues response',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support the BiDi network domain'} do
-          network = described_class.new(driver.bidi)
+           skip_if: {browser_family: :safari,
+                     reason: 'Safari does not support BiDi network interception'} do
+          network = described_class.new(bidi)
           network.add_intercept(phases: [described_class::PHASES[:response_started]])
           network.on(:response_started) do |event|
             request_id = event['request']['request']
@@ -147,10 +149,9 @@ module Selenium
         end
 
         it 'provides response',
-           pending_if: [{browser: :firefox, reason: 'https://github.com/w3c/webdriver-bidi/issues/747'},
-                        {browser_family: :safari,
-                         reason: 'Safari does not support the BiDi network domain'}] do
-          network = described_class.new(driver.bidi)
+           pending_if: {browser: :firefox, reason: 'https://github.com/w3c/webdriver-bidi/issues/747'},
+           skip_if: {browser_family: :safari, reason: 'Safari does not support BiDi network interception'} do
+          network = described_class.new(bidi)
           network.add_intercept(phases: [described_class::PHASES[:response_started]])
           network.on(:response_started) do |event|
             request_id = event['request']['request']
@@ -180,16 +181,14 @@ module Selenium
         end
 
         it 'sets the cache to bypass' do
-          browsing_context = BrowsingContext.new(driver).create
-          network = described_class.new(driver.bidi)
-          network.set_cache_behavior('bypass', browsing_context)
-          expect(network.set_cache_behavior('bypass', browsing_context)).to be_a(Hash)
+          network = described_class.new(bidi)
+          network.set_cache_behavior('bypass', driver.window_handle)
+          expect(network.set_cache_behavior('bypass', driver.window_handle)).to be_a(Hash)
         end
 
         it 'sets the cache to default' do
-          browsing_context = BrowsingContext.new(driver).create
-          network = described_class.new(driver.bidi)
-          expect(network.set_cache_behavior('default', browsing_context)).to be_a(Hash)
+          network = described_class.new(bidi)
+          expect(network.set_cache_behavior('default', driver.window_handle)).to be_a(Hash)
         end
       end
     end

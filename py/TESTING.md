@@ -67,19 +67,26 @@ bazel test //py:test/selenium/webdriver/common/bidi/browsing_context_tests-chrom
 bazel query //py/...
 ```
 
+By default on x64 Linux and macOS, Bazel uses pinned versions of the browser and driver, so tests do
+not depend on what the machine has installed. Elsewhere, Selenium Manager uses the pinned major
+version: it reuses an installed browser of that major or downloads one, Chrome always comes from
+Chrome for Testing, and installing Edge on Windows needs admin. To have Selenium Manager pick the
+browser and driver instead, pass
+`--pin_browsers=false`. Selenium Manager uses an installed browser or a driver on `PATH` if present;
+to ensure the latest stable version, pass
+`--test_env=SE_FORCE_BROWSER_DOWNLOAD=true --test_env=SE_SKIP_DRIVER_IN_PATH=true`.
+
+Our CI runs the x64 Linux targets on Remote Build Execution (RBE), which only has network access for
+the Rust and Selenium Manager tests. We use GitHub Actions runners only for what the RBE results
+cannot tell us, such as OS-specific behavior and Selenium Manager on other platforms.
+
 ## Running Tests Without Bazel (using pytest)
 
 You can run tests directly with pytest after setting up the development environment.
 
 ### Setup
 
-First, install the required dependencies:
-
-```shell
-pip install -r py/requirements_lock.txt
-```
-
-Then build the generated files and copy them into your local source tree:
+Install the required dependencies and copy the generated files into your local source tree:
 
 ```shell
 ./go py:local_dev

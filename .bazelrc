@@ -94,7 +94,6 @@ common --host_per_file_copt=external/.*grpc.*@--GRPC_WAS_NOT_SUPPOSED_TO_BE_BUIL
 
 # Required to get `protobuf` compiling, which is required for `rules_closure`
 common --incompatible_enable_proto_toolchain_resolution
-build --incompatible_enable_cc_toolchain_resolution
 build --cxxopt=-std=c++17
 build --host_cxxopt=-std=c++17
 build:windows --per_file_copt=external/protobuf\\+.*@/w
@@ -146,13 +145,27 @@ build --action_env=JRUBY_OPTS="--dev"
 test --test_env=JRUBY_OPTS="--dev"
 
 # Expose necessary variables for Selenium-Manager.
-test:windows --test_env=PATH
+# Not PATH: the runner's PATH changes with each image update and would end up in every test's cache key.
 test:windows --test_env=LOCALAPPDATA
 test:windows --test_env=PROCESSOR_ARCHITECTURE
 test:windows --test_env=PROGRAMFILES="C:\\Program Files"
 test:windows --test_env=PROGRAMFILES(X86)="C:\\Program Files (x86)"
 
-test --test_timeout=1800
+# Browser tests claim one `browser` each, and Bazel fails every action of a target that claims an
+# undeclared resource, so `build` (which `test` inherits) must declare it. CI lowers this to 1.
+build --local_resources=browser=HOST_CPUS
+
+# GitHub Actions browser tests run one browser at a time; where Bazel has no pinned browser, Selenium Manager reuses an installed browser of the pinned major version.
+test:gh-browser --build_tests_only
+test:gh-browser --keep_going
+test:gh-browser --flaky_test_attempts=2
+test:gh-browser --local_resources=browser=1
+test:gh-browser --default_test_resources=unit=1,0,0,0
+test:gh-browser --local_resources=unit=HOST_CPUS-1
+test:gh-browser --jobs=500
+test:gh-browser --skip_incompatible_explicit_targets
+test:gh-browser --manager=host
+test:gh-browser --test_env=SE_SKIP_DRIVER_IN_PATH=true
 
 test:node_debug --test_output=streamed --test_strategy=exclusive --test_timeout=9999 --nocache_test_results
 test:ruby_debug --test_output=streamed --test_env=RUBY_DEBUG_FORK_MODE=parent --run_under="@bundle//bin:rdbg --nonstop --open --command"

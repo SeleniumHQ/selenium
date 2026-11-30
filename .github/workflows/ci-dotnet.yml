@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   lint:
@@ -16,13 +17,31 @@ jobs:
       os: windows
       run: ./go dotnet:lint
 
-  build:
-    name: Build
+  # Separate from the Windows lint job, which formatting would lengthen by over a minute.
+  format:
+    name: Format
     uses: ./.github/workflows/bazel.yml
     with:
-      name: Build
-      os: windows
-      run: bazel build //dotnet:all
+      name: Format
+      run: |
+        ./go dotnet:format
+        ./scripts/github-actions/check-format-diff.sh
+
+  docs:
+    name: Docs
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/bazel.yml
+    with:
+      name: Docs
+      run: ./go dotnet:docs_generate
+
+  unit-tests:
+    name: Unit Tests
+    uses: ./.github/workflows/bazel.yml
+    with:
+      name: Unit Tests
+      os: ubuntu
+      run: bazel test //dotnet/test/unit/... --flaky_test_attempts=1
 
   integration-tests:
     name: Browser Tests
@@ -32,8 +51,9 @@ jobs:
       os: windows
       needs-display: true
       rerun-with-debug: true
+      remote-cache: true
       run: |
-        bazel test //dotnet/test/webdriver:ElementFindingTests-firefox //dotnet/test/webdriver:ElementFindingTests-chrome
+        bazel test --local_resources=browser=1 --manager=host //dotnet/test/webdriver:ElementFindingTests-firefox //dotnet/test/webdriver:ElementFindingTests-chrome
 
   remote-tests:
     name: Remote Tests
@@ -43,5 +63,6 @@ jobs:
       os: windows
       needs-display: true
       rerun-with-debug: true
+      remote-cache: true
       run: |
-        bazel test //dotnet/test/remote --flaky_test_attempts=3
+        bazel test --local_resources=browser=1 --manager=host //dotnet/test/remote --flaky_test_attempts=3

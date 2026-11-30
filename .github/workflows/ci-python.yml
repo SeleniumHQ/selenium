@@ -8,11 +8,6 @@ on:
         required: false
         type: boolean
         default: true
-      compile-manager:
-        description: Build Selenium Manager from source instead of downloading the pinned binary
-        required: false
-        type: boolean
-        default: false
   workflow_dispatch:
     inputs:
       smoke:
@@ -20,53 +15,35 @@ on:
         required: false
         type: boolean
         default: false
-      compile-manager:
-        description: Build Selenium Manager from source instead of downloading the pinned binary
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
+  packages: read
 
 # Two tiers, mutually exclusive by content. `smoke` runs on every event, including
-# schedule, so the schedule-only flaky parser sees it. The full jobs run on schedule
+# schedule, so the schedule-only test health recording sees it. The full jobs run on schedule
 # or dispatch and exclude the smoke tags, so they are the nightly complement of
 # smoke rather than the whole tree.
 jobs:
-  build:
-    name: Build
-    if: github.event_name == 'schedule' || !inputs.smoke
+  lint:
+    name: Lint
     uses: ./.github/workflows/bazel.yml
     with:
-      name: Build
+      name: Lint
       run: |
-        bazel build //py:selenium-wheel //py:selenium-sdist
+        ./go py:lint
+        ./scripts/github-actions/check-format-diff.sh
 
-  lint-ruff:
-    name: Lint (ruff)
+  docs:
+    name: Docs
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/bazel.yml
     with:
-      name: Lint (ruff)
-      run: bazel run //py:ruff-check -- --no-fix
+      name: Docs
+      run: ./go py:docs_generate
 
-  lint-mypy:
-    name: Lint (mypy)
-    uses: ./.github/workflows/bazel.yml
-    with:
-      name: Lint (mypy)
-      run: bazel run //py:mypy
-
-  lint-docs:
-    name: Lint (docs)
-    uses: ./.github/workflows/bazel.yml
-    with:
-      name: Lint (docs)
-      run: |
-        bazel run //py:generate-api-listing
-        bazel run //py:sphinx-autogen
-        bazel build //py:docs
-
+  # Tests on 3.10.20 (earliest supported version) are run in smoke and RBE.
+  # This job covers the latest supported version.
   unit-tests:
     name: Unit Tests
     if: github.event_name == 'schedule' || !inputs.smoke
@@ -74,13 +51,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.10', '3.15']
-        os: [ubuntu, macos, windows]
+        python-version: ['3.15']
+        os: [ubuntu]
     with:
       name: Unit Tests (${{ matrix.python-version }}, ${{ matrix.os }})
       os: ${{ matrix.os }}
       python-version: ${{ matrix.python-version }}
-      run: bazel test --local_test_jobs 1 //py:unit
+      run: bazel test //py:unit
 
   smoke:
     name: ${{ matrix.os }}-smoke
@@ -89,29 +66,18 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows, macos]
-        tag_filters: ["os-sensitive,se-manager,skip-rbe"]
-        include:
-          # RBE already runs the os-sensitive targets on Linux; ubuntu is here for what needs network.
-          - os: ubuntu
-            tag_filters: se-manager,skip-rbe
+        tag_filters: ["unit,os-sensitive,se-manager,skip-rbe"]
     with:
       name: ${{ matrix.os }}
       needs-display: true
       os: ${{ matrix.os }}
       rerun-with-debug: true
-      download-artifact-name: targets
+      remote-cache: true
       run: >
-        [ -s bazel-targets-py.txt ] || echo //py/... > bazel-targets-py.txt;
         ./scripts/github-actions/bazel-test-if-targets.sh
-        --keep_going
-        --flaky_test_attempts 3
-        --local_test_jobs 1
-        --build_tests_only
-        --skip_incompatible_explicit_targets
-        --pin_browsers=false
-        ${{ inputs.compile-manager && '--manager=host' || '' }}
-        --test_tag_filters=${{ matrix.tag_filters }}
-        --target_pattern_file=bazel-targets-py.txt
+        --config=gh-browser
+        --test_tag_filters=${{ matrix.tag_filters }}${{ matrix.os == 'macos' && (github.event_name == 'pull_request' || github.event_name == 'push') && ',-edge' || '' }}
+        //py/...
 
   browser-tests:
     name: Browser Tests
@@ -130,12 +96,9 @@ jobs:
       needs-display: true
       os: ${{ matrix.os }}
       rerun-with-debug: true
+      remote-cache: true
       run: >
         bazel test
-        --keep_going
-        --flaky_test_attempts 3
-        --local_test_jobs 1
-        --pin_browsers=false
-        ${{ inputs.compile-manager && '--manager=host' || '' }}
+        --config=gh-browser
         --test_tag_filters=-os-sensitive,-se-manager,-skip-rbe
         //py:test-${{ matrix.browser }}

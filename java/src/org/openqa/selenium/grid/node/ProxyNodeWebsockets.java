@@ -17,7 +17,6 @@
 
 package org.openqa.selenium.grid.node;
 
-import static org.openqa.selenium.internal.Debug.getDebugLogLevel;
 import static org.openqa.selenium.remote.http.HttpMethod.GET;
 
 import io.netty.buffer.Unpooled;
@@ -163,10 +162,8 @@ public class ProxyNodeWebsockets
     for (String cdpEndpointCap : CDP_ENDPOINT_CAPS) {
       Optional<URI> reportedUri = CdpEndpointFinder.getReportedUri(cdpEndpointCap, caps);
       Optional<HttpClient> client =
-          reportedUri.map(
-              uri ->
-                  CdpEndpointFinder.getHttpClient(
-                      clientFactory, uri, ClientConfig.defaultConfig()));
+          reportedUri.map(uri ->
+              CdpEndpointFinder.getHttpClient(clientFactory, uri, ClientConfig.defaultConfig()));
       Optional<URI> cdpUri;
 
       try {
@@ -181,7 +178,7 @@ public class ProxyNodeWebsockets
       }
 
       if (cdpUri.isPresent()) {
-        LOG.log(getDebugLogLevel(), String.format("Endpoint found in %s", cdpEndpointCap));
+        LOG.log(Level.FINE, String.format("Endpoint found in %s", cdpEndpointCap));
         return cdpUri.map(cdp -> createWsEndPoint(cdp, downstream, sessionConsumer, sessionId));
       } else {
         try {
@@ -246,7 +243,7 @@ public class ProxyNodeWebsockets
       LOG.warning("Invalid URI for endpoint " + vncLocalAddress);
       return Optional.empty();
     }
-    LOG.log(getDebugLogLevel(), String.format("Endpoint found in %s", "se:vncLocalAddress"));
+    LOG.log(Level.FINE, String.format("Endpoint found in %s", "se:vncLocalAddress"));
     return vncUri.map(vnc -> createWsEndPoint(vnc, downstream, sessionConsumer, sessionId));
   }
 

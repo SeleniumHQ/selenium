@@ -25,8 +25,6 @@ module Selenium
     class BiDi
       module Protocol
         describe Script, skip_unless: {bidi: true, reason: 'only executed when bidi is enabled'} do
-          after { |example| reset_driver!(example: example) }
-
           let(:script) { described_class.new(driver) }
 
           def target(context = driver.window_handle, sandbox: nil)
@@ -46,7 +44,7 @@ module Selenium
           end
 
           describe '#add_preload_script',
-                   pending_if: {browser_family: :safari,
+                   pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
                                 reason: 'Safari script.addPreloadScript result fails strict deserialization'} do
             it 'runs a preload script in future documents' do
               result = script.add_preload_script(
@@ -83,7 +81,7 @@ module Selenium
 
           describe '#call_function' do
             it 'calls a function with local value arguments',
-               pending_if: {browser_family: :safari,
+               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
                             reason: 'Safari remote value fails deserialization'} do
               result = script.call_function(
                 function_declaration: '(left, right) => left + right',
@@ -92,7 +90,7 @@ module Selenium
                 arguments: [Script::NumberValue.new(value: 2), Script::NumberValue.new(value: 3)]
               )
 
-              expect(result).to be_a(Script::EvaluateResultSuccess)
+              expect(result).to be_a(Script::EvaluationResultSuccess)
               expect(result.result).to eq(Script::NumberValue.new(value: 5))
             end
 
@@ -110,13 +108,13 @@ module Selenium
                 user_activation: true
               )
 
-              expect(result).to be_a(Script::EvaluateResultSuccess)
+              expect(result).to be_a(Script::EvaluationResultSuccess)
               expect(result.result).to eq(Script::StringValue.new(value: 'Ruby BiDi'))
             end
           end
 
           describe '#disown',
-                   pending_if: {browser_family: :safari,
+                   pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
                                 reason: 'Safari remote value fails deserialization'} do
             it 'disowns a remote handle' do
               result = evaluate('({answer: 42})', result_ownership: :root)
@@ -131,13 +129,13 @@ module Selenium
             it 'evaluates an expression in the current context' do
               result = evaluate('1 + 2')
 
-              expect(result).to be_a(Script::EvaluateResultSuccess)
+              expect(result).to be_a(Script::EvaluationResultSuccess)
               expect(result.result).to eq(Script::NumberValue.new(value: 3))
               expect(result.realm).to be_a(String)
             end
 
             it 'awaits promises and accepts serialization options',
-               pending_if: {browser_family: :safari,
+               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
                             reason: 'Safari remote value fails deserialization'} do
               result = evaluate(
                 'Promise.resolve({name: "ruby", nested: {hidden: true}})',
@@ -146,7 +144,7 @@ module Selenium
                 serialization_options: Script::SerializationOptions.new(max_object_depth: 1)
               )
 
-              expect(result).to be_a(Script::EvaluateResultSuccess)
+              expect(result).to be_a(Script::EvaluationResultSuccess)
               expect(result.result).to be_a(Script::ObjectRemoteValue)
               expect(result.result.handle).to be_a(String)
             ensure
@@ -174,7 +172,7 @@ module Selenium
           end
 
           describe '#remove_preload_script',
-                   pending_if: {browser_family: :safari,
+                   pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
                                 reason: 'Safari script.addPreloadScript result fails strict deserialization'} do
             it 'removes a preload script before future navigations' do
               result = script.add_preload_script(

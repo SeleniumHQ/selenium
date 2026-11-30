@@ -15,6 +15,8 @@ The repository README is aimed at contributors; end-user docs live elsewhere.
 
 ## Invariants (don't violate unless explicitly asked)
 - Maintain API/ABI compatibility by default (users upgrade by changing only the version number); public functionality may be removed only after it has gone through the [Deprecation policy](#deprecation-policy) below
+  - Public means what users of released artifacts call or configure: the published binding packages (Java includes Grid), Grid's CLI flags, configuration and HTTP endpoints, and Selenium Manager's CLI arguments and JSON output
+  - Not public: test code and test helpers, the interfaces of build and CI code (Bazel rules, rake tasks, workflows, scripts), code a binding marks internal, and Selenium Manager's Rust `pub` items (the crate is not published)
 - Avoid repo-wide refactors/formatting; prefer small, reversible diffs
 
 ## Toolchain
@@ -23,7 +25,7 @@ The repository README is aimed at contributors; end-user docs live elsewhere.
 - Prefer targeted Bazel commands; use `bazel query ...` to locate labels before build/test
 
 ## Execution model
-- Use `bazel query` to explore build graph before reading files
+- Use `bazel query` to explore build graph before reading files, but `bazel cquery` for `deps`/`rdeps`: `query` evaluates every `select()` branch and fetches pinned browsers for every OS
 - Attempt to execute Bazel commands directly. If prevented due to network/toolchain restrictions within the sandbox, fall back to suggesting copy/paste commands for the user on a separate line.
 - When the default output directory is restricted or when working in a git worktree, isolate build output with `--output_base`. It is a startup flag, so it goes *before* the command, and anchor it to the worktree root so it resolves the same from any directory: `bazel --output_base="$(git rev-parse --show-toplevel)/.local/output-base" build //...` (not after `build`/`test`/`query`).
 
@@ -41,7 +43,7 @@ Shared/high-risk areas:
 - `common/src/` (test HTML fixtures)
 - `javascript/atoms/` (shared JS atoms; high blast radius)
 - `scripts/`, `rake_tasks/`, `.github/`, `Rakefile` (tooling/build)
-- `third_party/` treat as read-only
+- `third_party/` treat vendored code as read-only; `third_party/bazel/` (patches applied through `MODULE.bazel`) and `third_party/dotnet/devtools/` are maintained here
 - `bazel-*/` treat as generated output
 
 ## Cross-binding consistency checks
@@ -90,4 +92,4 @@ See language-specific AGENTS.md for applicable deprecation usage
 - Note cross-binding impact and any follow-up issues needed
 
 ## Reviewing pull requests
-See `.github/pr_review.md` for agentic review priorities and scope.
+See `REVIEW.md` for agentic review priorities and scope.

@@ -21,6 +21,14 @@ module Selenium
     class WebSocketConnection
       include WebSocket
 
+      @event_receiver: BiDi::Dispatcher?
+
+      @event_receiver_mtx: Thread::Mutex
+
+      @write_mtx: Thread::Mutex
+
+      @before_send: Array[^(Hash[Symbol, untyped]) -> void]
+
       @callback_threads: untyped
 
       @protocol: Symbol?
@@ -35,9 +43,9 @@ module Selenium
 
       @messages: untyped
 
-      @incoming_frame: untyped
+      @pending_responses: Hash[Integer, Thread::ConditionVariable]
 
-      @wait: untyped
+      @incoming_frame: untyped
 
       @socket: untyped
 
@@ -57,6 +65,8 @@ module Selenium
 
       def initialize: (url: String) -> void
 
+      def event_receiver: () ?{ () -> BiDi::Dispatcher } -> BiDi::Dispatcher?
+
       def add_callback: (untyped event) { () -> void } -> Integer
 
       def close: () -> untyped
@@ -64,6 +74,8 @@ module Selenium
       def callbacks: () -> untyped
 
       def remove_callback: (untyped event, untyped id) -> untyped
+
+      attr_reader before_send: Array[^(Hash[Symbol, untyped]) -> void]
 
       def send_cmd: (**untyped payload) -> untyped
 
@@ -74,6 +86,14 @@ module Selenium
       def devtools?: -> bool
 
       def messages: () -> untyped
+
+      def pending_responses: () -> Hash[Integer, Thread::ConditionVariable]
+
+      def write_frame: (String data) -> void
+
+      def await_response: (Integer id) -> untyped
+
+      def release_pending_responses: () -> void
 
       def process_handshake: () -> untyped
 
@@ -92,8 +112,6 @@ module Selenium
       def process_frame: (untyped frame) -> (Hash[untyped, untyped] | untyped)
 
       def callback_thread: (untyped params) { (untyped) -> untyped } -> untyped
-
-      def wait: () -> untyped
 
       def socket: () -> untyped
 

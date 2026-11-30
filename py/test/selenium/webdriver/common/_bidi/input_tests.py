@@ -39,7 +39,8 @@ from selenium.webdriver.common._bidi.input import (
     WheelScrollAction,
     WheelSourceActions,
 )
-from selenium.webdriver.common._bidi.script import SharedReference
+from selenium.webdriver.common._bidi.script import ContextTarget, Script, SharedReference
+from selenium.webdriver.common._bidi.session import Session
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
@@ -191,7 +192,7 @@ def test_wheel_scroll(driver, pages):
     )
     Input(driver).perform_actions(context=driver.current_window_handle, actions=[wheel_actions])
 
-    assert driver.execute_script("return window.pageYOffset;") == 100
+    WebDriverWait(driver, 5).until(lambda d: d.execute_script("return window.pageYOffset;") == 100)
 
 
 def test_combined_input_actions(driver, pages):
@@ -391,8 +392,7 @@ def test_wheel_scroll_negative_delta(driver, pages):
             )
         ],
     )
-    scroll_y_down = driver.execute_script("return window.pageYOffset;")
-    assert scroll_y_down > 0
+    scroll_y_down = WebDriverWait(driver, 5).until(lambda d: d.execute_script("return window.pageYOffset;"))
 
     Input(driver).perform_actions(
         context=driver.current_window_handle,
@@ -402,7 +402,7 @@ def test_wheel_scroll_negative_delta(driver, pages):
             )
         ],
     )
-    assert driver.execute_script("return window.pageYOffset;") < scroll_y_down
+    WebDriverWait(driver, 5).until(lambda d: d.execute_script("return window.pageYOffset;") < scroll_y_down)
 
 
 def test_wheel_scroll_with_duration(driver, pages):
@@ -546,7 +546,7 @@ def test_combined_keyboard_and_wheel_actions(driver, pages):
     )
     Input(driver).perform_actions(context=driver.current_window_handle, actions=[key_actions, wheel_actions])
 
-    assert driver.execute_script("return window.pageYOffset;") == 100
+    WebDriverWait(driver, 5).until(lambda d: d.execute_script("return window.pageYOffset;") == 100)
 
 
 def test_key_input_with_value_attribute(driver, pages):
@@ -663,3 +663,24 @@ def test_type_and_set_files_in_same_form(driver, pages):
     finally:
         if os.path.exists(file_path):
             os.unlink(file_path)
+
+
+@pytest.mark.xfail_firefox(reason="File dialog handling not implemented in Firefox yet")
+def test_file_dialog_opened_event(driver):
+    driver.get("data:text/html,<input id=upload type=file multiple />")
+    events = []
+    listener = Input(driver).add_file_dialog_opened_listener(events.append)
+    subscription = Session(driver).subscribe(events=["input.fileDialogOpened"]).subscription
+
+    Script(driver).evaluate(
+        expression="document.getElementById('upload').click()",
+        target=ContextTarget(context=driver.current_window_handle),
+        await_promise=False,
+        user_activation=True,
+    )
+    WebDriverWait(driver, 10).until(lambda _: events)
+    Session(driver).unsubscribe(subscriptions=[subscription])
+    Input(driver).remove_listener(listener)
+
+    dialog = events[0]
+    assert (dialog.context, dialog.multiple) == (driver.current_window_handle, True)

@@ -6,21 +6,28 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
+  lint:
+    name: Lint
+    uses: ./.github/workflows/bazel.yml
+    with:
+      name: Lint
+      run: |
+        ./go rust:lint
+        ./scripts/github-actions/check-format-diff.sh
+
   tests:
     name: Tests
     uses: ./.github/workflows/bazel.yml
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos
-          - os: ubuntu
-          - os: ubuntu-24.04-arm
-          - os: windows
+        os: [macos, ubuntu-24.04-arm, windows]
     with:
       name: Tests (${{ matrix.os }})
       os: ${{ matrix.os }}
       rerun-with-debug: true
+      remote-cache: true
       run: bazel test --test_env=RUST_BACKTRACE=full --test_env=RUST_TEST_NOCAPTURE=1 --flaky_test_attempts=3 //rust/...

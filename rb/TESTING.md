@@ -53,6 +53,19 @@ A browser tag (e.g. `firefox`) matches every variant of that browser (local, rem
 bazel test //rb/spec/integration/selenium/webdriver:driver-chrome
 ```
 
+By default on x64 Linux and macOS, Bazel uses pinned versions of the browser and driver, so tests do
+not depend on what the machine has installed. Elsewhere, Selenium Manager uses the pinned major
+version: it reuses an installed browser of that major or downloads one, Chrome always comes from
+Chrome for Testing, and installing Edge on Windows needs admin. To have Selenium Manager pick the
+browser and driver instead, pass
+`--pin_browsers=false`. Selenium Manager uses an installed browser or a driver on `PATH` if present;
+to ensure the latest stable version, pass
+`--test_env=SE_FORCE_BROWSER_DOWNLOAD=true --test_env=SE_SKIP_DRIVER_IN_PATH=true`.
+
+Our CI runs the x64 Linux targets on Remote Build Execution (RBE), which only has network access for
+the Rust and Selenium Manager tests. We use GitHub Actions runners only for what the RBE results
+cannot tell us, such as OS-specific behavior and Selenium Manager on other platforms.
+
 ### Using Rake
 
 The `rb/Rakefile` provides shortcuts for common tasks:
@@ -66,6 +79,7 @@ rake spec               # Run all integration tests in Chrome
 ## Local Development Setup
 
 Before running tests, navigate to the `rb/` directory and install the required dependencies. A recent Bundler (2.4 or newer) is recommended.
+Bazel generates `lib/selenium/webdriver/version.rb` from the root `version.bzl`, so run `./go rb:local_dev` from the parent `selenium` directory first to write the copy Bundler needs.
 
 ```shell
 cd rb
@@ -82,7 +96,7 @@ bundle exec rake update
 Or from the parent `selenium` directory:
 
 ```shell
-./go rb:update
+./go rb:local_dev
 ```
 
 To test against a specific Ruby version, set it in `rb/.ruby-version` (Bazel's hermetic Ruby
@@ -98,7 +112,7 @@ echo '<X.Y.Z>' > rb/.ruby-version
 If you want to use [RubyMine](https://www.jetbrains.com/ruby/) for development, you can configure it to use Bazel artifacts:
 
 1. Open `rb/` as a main project directory.
-2. Run `bundle exec rake update` as necessary to create up-to-date artifacts. If this does not work, run `./go rb:update` from the `selenium` (parent) directory.
+2. Run `bundle exec rake update` as necessary to create up-to-date artifacts. If this does not work, run `./go rb:local_dev` from the `selenium` (parent) directory.
 3. In <kbd>Settings / Languages & Frameworks / Ruby SDK and Gems</kbd> add new <kbd>Interpreter</kbd> pointing to `../bazel-selenium/external/rules_ruby_dist/dist/bin/ruby`.
 4. You should now be able to run and debug any spec. It uses Chrome by default, but you can alter it using environment variables specified in the [Environment Variables](#environment-variables) section.
 
@@ -118,6 +132,10 @@ number):
 
 `except`, `only`, `exclude`, and `exclusive` are older aliases of `pending_if`, `pending_unless`,
 `skip_if`, and `skip_unless` respectively.
+
+The shared driver keeps running after a pending example. If an expected failure leaves the browser unusable
+or in a state later examples would trip over, skip the example instead, or call `quit_driver` in it so the
+next example starts fresh. Any other error except a failed expectation quits the shared driver automatically.
 
 **Matching:** within one Hash every pair must match (AND); an Array value for a key matches any
 listed value (OR). For an Array of Hashes, `skip_if`/`pending_if` trigger if **any** Hash matches,
@@ -199,8 +217,10 @@ From `spec_support/helpers.rb`:
 
 | Helper | Description |
 | --- | --- |
-| `driver` | Current WebDriver instance. |
-| `reset_driver!(...)` | Reset driver with new options. |
+| `driver` | Shared WebDriver instance, started on first use. |
+| `quit_driver` | Quit the shared driver so the next `driver` call starts a fresh one. |
+| `local_driver(...)` | Quit the shared driver and start a new one with these options for this example; it is quit after the example. Use `let(:driver) { local_driver(...) }` to give a whole group these options. |
+| `reset_windows(keep: nil)` | Close every window except `keep` and switch to it; if `keep` was closed, open a fresh tab to keep instead. |
 | `url_for(filename)` | Get test page URL (from `common/src/web`). |
 | `wait` / `short_wait` / `long_wait` | Wait instances (10s, 3s, 30s). |
 | `wait_for_element(locator)` | Wait for element to appear. |

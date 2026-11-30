@@ -1,9 +1,11 @@
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
 load(
     "@rules_ruby//ruby:defs.bzl",
     "rb_binary",
     "rb_library",
     "rb_test",
 )
+load("//rb:version.bzl", "SE_VERSION", "UNSTAMPED_VERSION")
 
 package(default_visibility = ["//rb:__subpackages__"])
 
@@ -34,6 +36,8 @@ rb_binary(
         "rb/lib/selenium/webdriver/bidi/protocol",
     ],
     data = [
+        "bidi/support/templates/domains.rb.erb",
+        "bidi/support/templates/domains.rbs.erb",
         "bidi/support/templates/error_code.rb.erb",
         "bidi/support/templates/error_code.rbs.erb",
         "bidi/support/templates/module.rb.erb",
@@ -56,6 +60,7 @@ rb_test(
     args = ["$(rootpath //javascript/selenium-webdriver:create-bidi-src_schema)"],
     data = [
         "bidi/support/bidi_generate.rb",
+        "bidi/support/templates/domains.rb.erb",
         "bidi/support/templates/error_code.rb.erb",
         "bidi/support/templates/module.rb.erb",
         "//javascript/selenium-webdriver:create-bidi-src_schema",
@@ -106,9 +111,20 @@ rb_library(
     ]),
 )
 
+expand_template(
+    name = "version-rb",
+    out = "version.rb",
+    substitutions = select({
+        "//common:stamp": {"{VERSION}": SE_VERSION},
+        "//conditions:default": {"{VERSION}": UNSTAMPED_VERSION},
+    }),
+    template = "version.rb.tpl",
+    visibility = ["//visibility:public"],
+)
+
 rb_library(
     name = "version",
-    srcs = ["version.rb"],
+    srcs = [":version-rb"],
 )
 
 rb_library(
@@ -144,7 +160,10 @@ rb_library(
         "remote/**/*.rb",
         "remote.rb",
     ]),
-    deps = [":common"],
+    deps = [
+        ":bidi",
+        ":common",
+    ],
 )
 
 rb_library(

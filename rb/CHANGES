@@ -1,3 +1,48 @@
+4.54.0 (2026-11-23)
+=========================
+* Support CDP versions: v156, v157, v158
+* stop the driver service when starting a session fails with any error (#18333)
+* [build] Automated Browser Version Update (major) with CDP (#18338)
+* add --diagnose to safaridriver when SE_DEBUG is set (#18356)
+* fail fast when a driver process exits during startup and stop it when startup fails (#18357)
+* send driver output to the logger again when it is at debug (#18358)
+* add local BiDi event listeners to the low-level modules (#18365)
+* add env to Selenium::Server so the test Grid gets the real HOME for Safari diagnose logs (#18366)
+* mark Remote::Bridge and Remote::BiDiBridge as @api private (#18368)
+
+4.53.0 (2026-11-17)
+=========================
+* Support CDP versions: v155, v156, v157
+* download the Server jar with Selenium Manager instead of the GitHub API (#18245)
+* Allocate websocket command ids atomically (#18262)
+* add the accessibility snapshot atom and the binding methods (#18232)
+* [build] Automated Browser Version Update (major) with CDP (#18278)
+* Allow to set environment variables when staring a browser (#17395)
+* [build] Automated CDDL Spec Update (#18248)
+* Remove the accessibility snapshot client implementations (#18291)
+
+4.52.0 (2026-10-29)
+=========================
+* Support CDP versions: v154, v155, v156
+* Do not pass a bare --proxy to Selenium Manager (#18150)
+* [build] Automated CDDL Spec Update (#18144)
+* deprecate current behavior of ignoring Grid certificates on HTTPS connections (#18153)
+* generate version.rb from the root version.bzl so tests do not read the version (#18164)
+* fix atoms outside Bazel and add local_dev for using a local checkout (#18183)
+* type vendor-declared BiDi fields instead of making extended types extensible (#18190)
+* check each BiDi list element against its declared type (#18196)
+* hold BiDi numbers to their declared ranges (#18198)
+* [build] Automated Browser Version Update (major) with CDP (#18214)
+* raise on unverified Grid certificates instead of falling back to VERIFY_NONE (#18223)
+* [bidi] Eliminate sleep-based polling for websocket command response (#18231)
+
+4.51.0 (2026-10-09)
+=========================
+* Support CDP versions: v153, v154, v155
+* [build] Automated CDDL Spec Update (#18118)
+* type a field-less synthetic map record as a validated map (#18121)
+* [build] Automated Browser Version Update (major) with CDP (#18131)
+
 4.50.0 (2026-09-30)
 =========================
 * Support CDP versions: v152, v153, v154

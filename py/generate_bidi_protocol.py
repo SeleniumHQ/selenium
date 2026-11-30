@@ -38,7 +38,7 @@ import json
 import keyword
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -107,6 +107,17 @@ def safe_name(name: str) -> str:
     keywords (``type``, ``match``) are valid identifiers and left alone.
     """
     return f"{name}_" if keyword.iskeyword(name) or name in _RESERVED_FIELDS else name
+
+
+def vendor_field_name(namespace: str, wire: str) -> str:
+    """The Python name for a vendor field: ``moz``, ``moz:allowPrivateBrowsing`` -> ``moz_allow_private_browsing``.
+
+    A vendor wire key carries its namespace as a prefix separated by a colon, which is not
+    valid in an identifier. Keeping the namespace as a word prefix leaves the field as
+    obviously browser-specific in the signature as it is on the wire.
+    """
+    local = wire.split(":", 1)[1] if ":" in wire else wire
+    return f"{namespace}_{camel_to_snake(local)}"
 
 
 def enum_member(value: Any) -> str:
@@ -186,6 +197,7 @@ class EventIR:
     wire: str
     name: str
     payload_class: str | None
+    spec_href: str | None = None
 
 
 @dataclass
@@ -210,6 +222,7 @@ class FieldIR:
     scalar: str | list[str] | None
     fixed: Any
     py_type: str
+    bounds: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -265,6 +278,30 @@ class ModuleIR:
 # (an unhandled CDDL construct fails the schema check), so we never see one.
 _PRIMITIVE = {"string": "str", "integer": "int", "number": "float", "boolean": "bool", "null": "None"}
 _LEAF_PRIMITIVE = {"string": "str", "integer": "int", "number": "float", "boolean": "bool"}
+_NUMERIC_PRIMITIVES = {"integer", "number"}
+# The schema's numeric bound keys, in the order the field metadata renders them.
+_BOUND_KEYS = ("min", "max", "exclusiveMin", "exclusiveMax")
+
+
+def _narrow_bounds(bounds: dict[str, Any], narrowing: dict[str, Any]) -> dict[str, Any]:
+    """Bounds a value must satisfy under both: each side keeps the tighter, at a tie the exclusive one."""
+    result = dict(bounds)
+    for side, flag in (("min", "exclusiveMin"), ("max", "exclusiveMax")):
+        if side not in narrowing or not _tighter_bound(side, flag, narrowing, bounds):
+            continue
+        result[side] = narrowing[side]
+        result.pop(flag, None)
+        if narrowing.get(flag):
+            result[flag] = True
+    return {k: result[k] for k in _BOUND_KEYS if k in result}
+
+
+def _tighter_bound(side: str, flag: str, candidate: dict[str, Any], current: dict[str, Any]) -> bool:
+    if side not in current:
+        return True
+    if candidate[side] == current[side]:
+        return bool(candidate.get(flag)) and not current.get(flag)
+    return candidate[side] > current[side] if side == "min" else candidate[side] < current[side]
 
 
 class Schema:
@@ -273,7 +310,32 @@ class Schema:
         self.commands: list = raw["commands"]
         self.events: list = raw["events"]
         self._domain_links: dict = raw.get("domains", {})
+        self._apply_vendor(raw.get("vendor") or {})
         self._promote_command_params_records()
+
+    def _apply_vendor(self, vendor: dict) -> None:
+        """Fold the schema's vendor overlays into the types they extend.
+
+        The projector keeps browser-specific fields out of the shared types and gathers them
+        under ``vendor``, so the neutral schema stays neutral. A binding that wants them has
+        to fold them back in. Doing it here rather than at emission means a vendor field is
+        an ordinary optional field from that point on: it lands in its record, in its
+        command's signature, and in the serializer's type checks with no special casing.
+
+        The wire key stays fully qualified; only the Python name is namespaced.
+        """
+        for namespace, overlay in sorted(vendor.items()):
+            for target, extension in sorted(overlay.get("extends", {}).items()):
+                type_ = self.types.get(target)
+                if type_ is None or type_.get("kind") != "record":
+                    raise ValueError(f"vendor {namespace!r} extends {target!r}, which is not a record in this schema")
+                declared = {f["wire"] for f in type_["fields"]}
+                for field_ in extension.get("fields", []):
+                    # A vendor overlay may only add to a type, never redefine part of it;
+                    # silently winning here would change the neutral protocol.
+                    if field_["wire"] in declared:
+                        raise ValueError(f"vendor {namespace!r} redeclares {field_['wire']!r} on {target!r}")
+                    type_["fields"].append({**field_, "name": vendor_field_name(namespace, field_["wire"])})
 
     def _promote_command_params_records(self) -> None:
         for cmd in self.commands:
@@ -385,6 +447,7 @@ class Schema:
             scalar=self._scalar_py(resolved.get("scalar")),
             fixed=const,
             py_type=py,
+            bounds=self._leaf_bounds(field_["type"]),
         )
 
     # The projector's ``scalar`` primitive name(s) mapped to the runtime check names
@@ -635,6 +698,25 @@ class Schema:
             return self._leaf_primitive(type_["type"], seen)
         return None
 
+    # The numeric bounds a field's values (or a list's elements) are held to: an alias chain's
+    # bounds (js-uint's 0..2**53-1) narrowed by each referencing node's own (`js-uint .ge 1`).
+    # Empty for a non-numeric leaf, the same leaves _leaf_primitive leaves unchecked.
+    def _leaf_bounds(self, node: dict, seen: set[str] | None = None) -> dict[str, Any]:
+        seen = seen or set()
+        if "list" in node:
+            return self._leaf_bounds(node["list"], seen)
+        own = {k: node[k] for k in _BOUND_KEYS if k in node}
+        if "primitive" in node:
+            return own if node["primitive"] in _NUMERIC_PRIMITIVES else {}
+        if "ref" in node:
+            name = node["ref"]
+            type_ = self.types.get(name)
+            if name in seen or not type_ or type_["kind"] != "alias":
+                return {}
+            seen.add(name)
+            return _narrow_bounds(self._leaf_bounds(type_["type"], seen), own)
+        return {}
+
     # --- Python type annotations ---
     def py_type(self, node: dict) -> tuple[str, set[str]]:
         refs: set[str] = set()
@@ -745,6 +827,7 @@ def build_event(schema: Schema, event: dict) -> EventIR:
         wire=event["method"],
         name=safe_name(camel_to_snake(event["name"])),
         payload_class=type_class_name(payload) if payload else None,
+        spec_href=event.get("specHref"),
     )
 
 
@@ -752,6 +835,11 @@ def _guard_same_domain(domain: str, *type_names: str | None) -> None:
     for name in type_names:
         if name and "." in name and name.split(".", 1)[0] != domain:
             raise ValueError(f"{domain}: cross-domain type reference {name!r} not yet supported")
+
+
+def _listener_method(e: EventIR) -> str:
+    """The listener method name a domain class gets for an event."""
+    return f"add_{e.name}_listener"
 
 
 def build_module(schema: Schema, domain: str) -> ModuleIR:
@@ -822,6 +910,7 @@ def _wire_args(f: FieldIR) -> list[str]:
         args.append(f"scalar={value}")
     if f.fixed is not _NO_FIXED:
         args.append(f"fixed={lit(f.fixed)}")
+    args += [f"{camel_to_snake(key)}={lit(value)}" for key, value in f.bounds.items()]
     return args
 
 
@@ -892,7 +981,12 @@ def _emit_union(u: UnionIR) -> str:
         lines.append("    }")
     if presence:
         entries = [f"({lit(v.ref)}, {tuple_lit(v.requires)})" for v in presence]
-        lines.append(wrap_call("    _PRESENCE = (", entries, ")", 4))
+        presence_lit = wrap_call("    _PRESENCE = (", entries, ")", 4)
+        # A lone entry needs its trailing comma or it is the tuple, not a tuple of entries;
+        # the wrapped form already ends every entry with one.
+        if len(entries) == 1 and "\n" not in presence_lit:
+            presence_lit = presence_lit[:-1] + ",)"
+        lines.append(presence_lit)
     if fallback:
         lines.append(f"    _FALLBACK = {lit(fallback.ref)}")
     if u.discriminator_values:
@@ -956,6 +1050,24 @@ def _emit_command(c: CommandIR) -> list[str]:
     return lines
 
 
+def _emit_event_listener(e: EventIR) -> list[str]:
+    payload = e.payload_class or "dict[str, Any]"
+    args = ["self", f"listener: Callable[[{payload}], Any]"]
+    lines = [wrap_call(f"    def {_listener_method(e)}(", args, ") -> str:", 4)]
+    lines.append(f'        """Invoke ``listener`` with each {e.wire} payload (internal, unsupported).')
+    lines.append("")
+    lines.append(f"        The listener gets a ``{payload}``; one that fails validation is logged and not delivered.")
+    lines.append("        Each payload is invoked on its own thread, without waiting for earlier ones. This sends")
+    lines.append("        nothing: payloads arrive once the caller subscribes with ``Session.subscribe``.")
+    lines.append("        Returns the id to pass to ``remove_listener``.")
+    if e.spec_href:
+        lines.append("")
+        lines.append(f"        See {e.spec_href}")
+    lines.append('        """')
+    lines.append(f"        return self._add_listener({lit(e.wire)}, listener)")
+    return lines
+
+
 def _emit_domain_class(mod: ModuleIR) -> str:
     doc = ['    """Internal, unsupported.', "", f"    See {BIDI_DOC_URL}"]
     if mod.spec_href:
@@ -972,13 +1084,16 @@ def _emit_domain_class(mod: ModuleIR) -> str:
         lines.append("    }")
         lines.append("    EVENT_TYPES = {")
         for e in mod.events:
-            payload = lit(f"{mod.domain}.{e.payload_class}") if e.payload_class else "None"
+            payload = e.payload_class or "None"
             lines.append(f"        {lit(e.wire)}: {payload},")
         lines.append("    }")
     body = []
     for c in mod.commands:
         body.append("")
         body.extend(_emit_command(c))
+    for e in mod.events:
+        body.append("")
+        body.extend(_emit_event_listener(e))
     return "\n".join(lines + body)
 
 
@@ -1007,7 +1122,7 @@ def _imports(mod: ModuleIR) -> list[str]:
         [f.py_type for r in mod.records for f in r.fields]
         + [p.py_type for c in mod.commands for p in c.params]
         + [c.result_type for c in mod.commands]
-        + ["dict[str, Any]" if any(r.extensible for r in mod.records) else ""]
+        + ["dict[str, Any]" if any(r.extensible for r in mod.records) or mod.events else ""]
     )
     uses_any = "Any" in text_blob.split() or "Any]" in text_blob or "[Any" in text_blob
 
@@ -1030,6 +1145,8 @@ def _imports(mod: ModuleIR) -> list[str]:
         runtime.append("register")
 
     lines = ["from __future__ import annotations", ""]
+    if mod.events:
+        lines.append("from collections.abc import Callable")
     if has_records:
         lines.append("from dataclasses import dataclass, field")
     if mod.enums:
