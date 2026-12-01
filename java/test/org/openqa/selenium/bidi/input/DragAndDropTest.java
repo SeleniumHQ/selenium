@@ -29,11 +29,11 @@ import static org.openqa.selenium.testing.drivers.Browser.FIREFOX;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.interactions.MoveTargetOutOfBoundsException;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.Point;
 import org.openqa.selenium.WebElement;
-import org.openqa.selenium.bidi.BiDiException;
 import org.openqa.selenium.bidi.module.Input;
 import org.openqa.selenium.interactions.Actions;
 import org.openqa.selenium.testing.Ignore;
@@ -141,7 +141,7 @@ class DragAndDropTest extends JupiterTestBase {
                     .dragAndDropBy(img, Integer.MAX_VALUE, Integer.MAX_VALUE)
                     .getSequences()))
         .as("These coordinates are outside the page - expected to fail.")
-        .isInstanceOf(BiDiException.class)
+        .isInstanceOf(MoveTargetOutOfBoundsException.class)
         .hasMessageContaining("Move target (2147483664, 2147483664) is out of bounds");
 
     // Release mouse button - move was interrupted in the middle.

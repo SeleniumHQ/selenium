@@ -35,12 +35,12 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.NoSuchFrameException;
 import org.openqa.selenium.By;
 import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.UsernameAndPassword;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WindowType;
-import org.openqa.selenium.bidi.BiDiException;
 import org.openqa.selenium.bidi.HasBiDi;
 import org.openqa.selenium.bidi.browsingcontext.BrowsingContext;
 import org.openqa.selenium.bidi.module.Network;
@@ -283,7 +283,7 @@ class NetworkCommandsTest extends JupiterTestBase {
 
       try {
         browsingContext.navigate(page, COMPLETE);
-      } catch (BiDiException expectedForChrome) {
+      } catch (WebDriverException expectedForChrome) {
         LOG.log(
             Level.FINE,
             "Expected exception for chrome because because the navigation "
@@ -362,7 +362,7 @@ class NetworkCommandsTest extends JupiterTestBase {
       assertThatThrownBy(() ->
               network.setCacheBehavior(
                   CacheBehavior.DEFAULT, Collections.singletonList("invalid-context")))
-          .isInstanceOf(BiDiException.class)
+          .isInstanceOf(NoSuchFrameException.class)
           .hasMessageContaining("no such frame");
     }
   }

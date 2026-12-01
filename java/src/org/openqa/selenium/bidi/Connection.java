@@ -46,6 +46,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 import org.openqa.selenium.Beta;
 import org.openqa.selenium.WebDriverException;
+import org.openqa.selenium.bidi.protocol.errors.BiDiErrors;
 import org.openqa.selenium.internal.Either;
 import org.openqa.selenium.internal.Require;
 import org.openqa.selenium.json.Json;
@@ -83,6 +84,25 @@ public class Connection implements Closeable {
 
     this.client = client;
     this.socket = this.client.openSocket(new HttpRequest(GET, url), new Listener());
+  }
+
+  // Carries an error response to sendAndWait, which builds the typed exception on the caller's
+  // thread so its stack trace shows where the command was sent from rather than the socket
+  // listener. A caller of send() gets this BiDiException as-is.
+  private static final class ErrorResponse extends BiDiException {
+
+    private final String code;
+
+    private ErrorResponse(String code, String message) {
+      super(code + ": " + message);
+      this.code = code;
+    }
+    
+    private WebDriverException toException() {
+      String message = String.valueOf(getRawMessage());
+      WebDriverException typed = BiDiErrors.fromCode(code, message);
+      return typed != null ? typed : new BiDiException(message);
+    }
   }
 
   private static class NamedConsumer<X> implements Consumer<X> {
@@ -168,6 +188,9 @@ public class Connection implements Closeable {
       Throwable cause = e;
       if (e.getCause() != null) {
         cause = e.getCause();
+      }
+      if (cause instanceof ErrorResponse) {
+        throw ((ErrorResponse) cause).toException();
       }
       throw new BiDiException(cause);
     } catch (TimeoutException e) {
@@ -373,7 +396,11 @@ public class Connection implements Closeable {
     }
 
     if (rawDataMap.get("error") != null) {
-      consumer.accept(Either.left(new WebDriverException(JSON.toJson(rawDataMap))));
+      consumer.accept(
+          Either.left(
+              new ErrorResponse(
+                  String.valueOf(rawDataMap.get("error")),
+                  String.valueOf(rawDataMap.get("message")))));
     } else {
       consumer.accept(Either.right(rawDataMap.get("result")));
     }

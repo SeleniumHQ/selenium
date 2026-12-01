@@ -26,10 +26,10 @@ import static org.openqa.selenium.testing.drivers.Browser.FIREFOX;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.interactions.MoveTargetOutOfBoundsException;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
-import org.openqa.selenium.bidi.BiDiException;
 import org.openqa.selenium.bidi.module.Input;
 import org.openqa.selenium.interactions.Actions;
 import org.openqa.selenium.interactions.WheelInput;
@@ -127,7 +127,7 @@ class DefaultWheelTest extends JupiterTestBase {
                   windowHandle,
                   getBuilder(driver).scrollFromOrigin(scrollOrigin, 0, 200).getSequences());
             })
-        .isInstanceOf(BiDiException.class)
+        .isInstanceOf(MoveTargetOutOfBoundsException.class)
         .hasMessageContaining("move target out of bounds");
   }
 
@@ -185,7 +185,7 @@ class DefaultWheelTest extends JupiterTestBase {
                   windowHandle,
                   getBuilder(driver).scrollFromOrigin(scrollOrigin, 0, 200).getSequences());
             })
-        .isInstanceOf(BiDiException.class)
+        .isInstanceOf(MoveTargetOutOfBoundsException.class)
         .hasMessageContaining("move target out of bounds");
   }
 }
