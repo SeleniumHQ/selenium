@@ -4,6 +4,7 @@ require 'English'
 $LOAD_PATH.unshift File.expand_path('.')
 
 require 'base64'
+require 'digest'
 require 'json'
 require 'rake'
 require 'rbconfig'
@@ -97,7 +98,11 @@ task ios_driver: 'appium:build'
 desc 'Update AUTHORS file'
 task :authors do
   puts 'Updating AUTHORS file'
-  authors = `git log --use-mailmap --format="%aN <%aE>"`.lines + File.readlines('AUTHORS')
+  excluded_emails = File.readlines('AUTHORS_EXCLUDE').map(&:strip)
+  authors = (`git log --use-mailmap --format="%aN <%aE>"`.lines + File.readlines('AUTHORS')).reject do |author|
+    email = author[/<([^>]+)>/, 1]
+    email && excluded_emails.include?(Digest::SHA256.hexdigest(email.downcase))
+  end
   File.write('AUTHORS', authors.uniq(&:upcase).sort_by(&:upcase).join)
 end
 
