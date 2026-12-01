@@ -400,3 +400,21 @@ fn grid_cache_fallback_ignores_jar_in_other_cache_dir_test() {
         "the offline fallback returned a jar from another cache directory"
     );
 }
+
+#[test]
+fn grid_cache_fallback_ignores_mismatched_jar_in_version_dir_test() {
+    let tmp = tempdir().unwrap();
+    let cache = tmp.path().to_path_buf();
+    let jar_dir = cache.join("grid").join("4.54.0");
+    fs::create_dir_all(&jar_dir).unwrap();
+    fs::write(jar_dir.join("selenium-server-4.9.0.jar"), b"fake jar").unwrap();
+
+    let mut manager = GridManager::new(String::new()).unwrap();
+    manager.set_cache_path(cache.to_str().unwrap().to_string());
+
+    let found = manager.find_best_driver_from_cache().unwrap();
+    assert!(
+        found.is_none(),
+        "the offline fallback returned a jar whose name does not match its version directory"
+    );
+}
