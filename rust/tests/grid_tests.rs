@@ -104,6 +104,7 @@ fn grid_error_test(#[case] grid_version: &str) {
     write_cached_grid_jar(tmp.path(), "4.54.0");
 
     let mut cmd = get_selenium_manager();
+    cmd.env_remove("SE_CACHE_PATH");
     cmd.args([
         "--grid",
         grid_version,
@@ -234,6 +235,7 @@ fn grid_cache_fallback_cli_offline_returns_cached_jar_test() {
     write_cached_grid_jar(tmp.path(), "4.54.0");
 
     let mut cmd = get_selenium_manager();
+    cmd.env_remove("SE_CACHE_PATH");
     cmd.args([
         "--grid",
         "--offline",
@@ -262,6 +264,7 @@ fn grid_cache_fallback_cli_pinned_version_ignores_cache_test() {
     write_cached_grid_jar(tmp.path(), "4.54.0");
 
     let mut cmd = get_selenium_manager();
+    cmd.env_remove("SE_CACHE_PATH");
     cmd.args([
         "--grid",
         "4.10.0",
@@ -312,6 +315,7 @@ fn grid_cache_fallback_cli_driver_version_ignores_cache_test() {
     write_cached_grid_jar(tmp.path(), "4.54.0");
 
     let mut cmd = get_selenium_manager();
+    cmd.env_remove("SE_CACHE_PATH");
     cmd.args([
         "--grid",
         "--driver-version",
