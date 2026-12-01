@@ -362,7 +362,9 @@ impl SeleniumManager for GridManager {
         // while never returning a jar from a SNAPSHOT directory.
         find_latest_from_cache(&grid_cache_path, |entry| {
             self.is_driver(entry)
-                // The legacy pass covers only jars outside a version-named directory.
+                // The ranked pass above already checks a jar in a version-named directory
+                // against its file-name version. The legacy pass must skip those
+                // directories, or it could return a jar the ranked pass rejected.
                 && entry
                     .path()
                     .parent()
