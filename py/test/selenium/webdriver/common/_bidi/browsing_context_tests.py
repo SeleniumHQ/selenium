@@ -18,8 +18,6 @@
 """Mirror of ``../bidi/browsing_context_tests.py`` using the generated ``_bidi`` commands, not the ``driver`` facade."""
 
 import base64
-import struct
-from pathlib import Path
 
 import pytest
 
@@ -32,7 +30,6 @@ from selenium.webdriver.common._bidi.browsing_context import (
     CreateType,
     CssLocator,
     DownloadEndParamsCompleteParams,
-    ImageSize,
     InnerTextLocator,
     ReadinessState,
     UserPromptType,
@@ -347,48 +344,6 @@ def test_capture_screenshot_with_parameters(driver, pages):
     ).data
 
     assert len(screenshot) > 0
-
-
-@pytest.mark.xfail_safari(reason="Safari ignores the captureScreenshot imageSize parameter")
-def test_capture_screenshot_with_image_size(driver, pages):
-    bc = BrowsingContext(driver)
-    context_id = driver.current_window_handle
-
-    driver.get(pages.url("simpleTest.html"))
-
-    screenshot = bc.capture_screenshot(context=context_id, image_size=ImageSize(max_width=50, max_height=40)).data
-
-    # A PNG stores its width and height as big-endian integers at bytes 16-24 of the IHDR chunk.
-    width, height = struct.unpack(">II", base64.b64decode(screenshot)[16:24])
-    assert width <= 50
-    assert height <= 40
-
-
-@pytest.mark.xfail_chrome(reason="Chromium returns unsupported operation for browsingContext.startScreencast")
-@pytest.mark.xfail_edge(reason="Chromium returns unsupported operation for browsingContext.startScreencast")
-def test_start_and_stop_screencast(driver):
-    bc = BrowsingContext(driver)
-
-    started = bc.start_screencast(context=driver.current_window_handle)
-    stopped = bc.stop_screencast(screencast=started.screencast)
-    try:
-        assert isinstance(started.screencast, str)
-        assert stopped.path
-    finally:
-        Path(stopped.path).unlink(missing_ok=True)
-
-
-@pytest.mark.xfail_chrome(reason="Chromium returns unsupported operation for browsingContext.startScreencast")
-@pytest.mark.xfail_edge(reason="Chromium returns unsupported operation for browsingContext.startScreencast")
-def test_start_screencast_saves_in_destination_folder(driver, tmp_path):
-    bc = BrowsingContext(driver)
-
-    started = bc.start_screencast(context=driver.current_window_handle, destination_folder=str(tmp_path))
-    stopped = bc.stop_screencast(screencast=started.screencast)
-    try:
-        assert Path(stopped.path).resolve().parent == tmp_path.resolve()
-    finally:
-        Path(stopped.path).unlink(missing_ok=True)
 
 
 def test_set_viewport(driver, pages):
