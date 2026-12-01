@@ -181,7 +181,8 @@ public class BiDiGenerator {
         Map.ofEntries(
             Map.entry("detached shadow root", "org.openqa.selenium.DetachedShadowRootException"),
             Map.entry(
-                "element click intercepted", "org.openqa.selenium.ElementClickInterceptedException"),
+                "element click intercepted",
+                "org.openqa.selenium.ElementClickInterceptedException"),
             Map.entry(
                 "element not interactable", "org.openqa.selenium.ElementNotInteractableException"),
             Map.entry("insecure certificate", "org.openqa.selenium.InsecureCertificateException"),
@@ -238,9 +239,11 @@ public class BiDiGenerator {
     @SuppressWarnings("unchecked")
     private static List<String> errorCodes(Map<String, Object> schema) {
       Map<String, Object> types = (Map<String, Object>) schema.get("types");
-      Map<String, Object> errorCode = types == null ? null : (Map<String, Object>) types.get("ErrorCode");
+      Map<String, Object> errorCode =
+          types == null ? null : (Map<String, Object>) types.get("ErrorCode");
       if (errorCode == null || !(errorCode.get("values") instanceof List)) {
-        throw new IllegalStateException("schema has no ErrorCode enum to generate error types from");
+        throw new IllegalStateException(
+            "schema has no ErrorCode enum to generate error types from");
       }
       return (List<String>) errorCode.get("values");
     }
@@ -265,8 +268,7 @@ public class BiDiGenerator {
           + "import org.openqa.selenium.Beta;\n"
           + "import org.openqa.selenium.WebDriverException;\n\n"
           + API_JAVADOC.replace(
-              "/**\n * ",
-              "/**\n * Thrown for the BiDi {@code \"" + code + "\"} error.\n *\n * <p>")
+              "/**\n * ", "/**\n * Thrown for the BiDi {@code \"" + code + "\"} error.\n *\n * <p>")
           + "@Beta\n"
           + "@ApiStatus.Internal\n"
           + "public class "
@@ -301,9 +303,11 @@ public class BiDiGenerator {
       sb.append("  /** Every error code the BiDi specification defines. */\n");
       sb.append("  public static Set<String> codes() {\n    return CODES;\n  }\n\n");
       sb.append("  /**\n");
-      sb.append("   * The exception for a BiDi error code: the WebDriver classic exception for a code\n");
+      sb.append(
+          "   * The exception for a BiDi error code: the WebDriver classic exception for a code\n");
       sb.append("   * the two protocols share, a dedicated exception for any other code the\n");
-      sb.append("   * specification defines, and {@code null} for \"unknown error\" or a code outside\n");
+      sb.append(
+          "   * specification defines, and {@code null} for \"unknown error\" or a code outside\n");
       sb.append("   * the specification.\n");
       sb.append("   */\n");
       sb.append(

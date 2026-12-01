@@ -25,8 +25,10 @@ import java.io.Closeable;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -91,17 +93,30 @@ public class Connection implements Closeable {
   // listener. A caller of send() gets this BiDiException as-is.
   private static final class ErrorResponse extends BiDiException {
 
-    private final String code;
+    private static final Set<String> MESSAGE_FIELDS = Set.of("type", "id", "error", "message");
 
-    private ErrorResponse(String code, String message) {
-      super(code + ": " + message);
-      this.code = code;
+    private final String code;
+    // Fields such as the remote stacktrace are only shown as additional information, so the
+    // diagnostics the browser sent survive the conversion to a typed exception.
+    private final Map<String, String> details = new LinkedHashMap<>();
+
+    private ErrorResponse(Map<String, Object> response) {
+      super(response.get("error") + ": " + response.get("message"));
+      this.code = String.valueOf(response.get("error"));
+      response.forEach((key, value) -> {
+        if (value != null && !MESSAGE_FIELDS.contains(key)) {
+          details.put(key, value instanceof String ? (String) value : JSON.toJson(value));
+        }
+      });
+      details.forEach(this::addInfo);
     }
-    
+
     private WebDriverException toException() {
       String message = String.valueOf(getRawMessage());
       WebDriverException typed = BiDiErrors.fromCode(code, message);
-      return typed != null ? typed : new BiDiException(message);
+      WebDriverException thrown = typed != null ? typed : new BiDiException(message);
+      details.forEach(thrown::addInfo);
+      return thrown;
     }
   }
 
@@ -396,11 +411,7 @@ public class Connection implements Closeable {
     }
 
     if (rawDataMap.get("error") != null) {
-      consumer.accept(
-          Either.left(
-              new ErrorResponse(
-                  String.valueOf(rawDataMap.get("error")),
-                  String.valueOf(rawDataMap.get("message")))));
+      consumer.accept(Either.left(new ErrorResponse(rawDataMap)));
     } else {
       consumer.accept(Either.right(rawDataMap.get("result")));
     }

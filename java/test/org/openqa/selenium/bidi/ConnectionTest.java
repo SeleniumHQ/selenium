@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -155,13 +156,57 @@ class ConnectionTest {
   }
 
   @Test
+  void keepsTheRemoteStacktraceAndExtensionFieldsOnTheTypedException() throws Exception {
+    Throwable thrown =
+        sendAndWaitFailure(
+            Map.of(
+                "error", "no such frame",
+                "message", "Context ctx-1 not found",
+                "stacktrace", "frame@chrome://remote/content/x.sys.mjs:1:2",
+                "moz:detail", Map.of("reason", "discarded")));
+
+    assertThat(thrown).isExactlyInstanceOf(NoSuchFrameException.class);
+    assertThat(((WebDriverException) thrown).getAdditionalInformation())
+        .contains("stacktrace: frame@chrome://remote/content/x.sys.mjs:1:2")
+        .contains("moz:detail: {")
+        .contains("\"reason\": \"discarded\"");
+  }
+
+  @Test
+  void keepsTheRemoteStacktraceAndExtensionFieldsOnTheExceptionFromSend() {
+    CompletableFuture<Object> future =
+        connection.send(new Command<>("browsingContext.close", Map.of()));
+
+    respond(
+        JSON.toJson(
+            Map.of(
+                "type", "error",
+                "id", lastSentId(),
+                "error", "no such frame",
+                "message", "Context ctx-1 not found",
+                "stacktrace", "frame@chrome://remote/content/x.sys.mjs:1:2",
+                "moz:detail", Map.of("reason", "discarded"))));
+
+    assertThatThrownBy(() -> get(future))
+        .isInstanceOf(ExecutionException.class)
+        .cause()
+        .isInstanceOf(BiDiException.class)
+        .satisfies(cause ->
+            assertThat(((WebDriverException) cause).getAdditionalInformation())
+                .contains("stacktrace: frame@chrome://remote/content/x.sys.mjs:1:2")
+                .contains("moz:detail: {")
+                .contains("\"reason\": \"discarded\""));
+  }
+
+  @Test
   void stillWrapsAMapperFailureInBiDiException() throws Exception {
     Function<Object, String> mapper =
         result -> {
           throw new IllegalStateException("boom");
         };
     CompletableFuture<Throwable> thrown =
-        failureOf(() -> connection.sendAndWait(new Command<>("script.evaluate", Map.of(), mapper), TIMEOUT));
+        failureOf(() ->
+            connection.sendAndWait(new Command<>("script.evaluate", Map.of(), mapper), TIMEOUT));
 
     respondWithResult(awaitSentId(), "{}");
 
@@ -200,27 +245,31 @@ class ConnectionTest {
   }
 
   private Throwable sendAndWaitFailure(String error, String message) throws Exception {
-    CompletableFuture<Throwable> thrown =
-        failureOf(
-            () -> connection.sendAndWait(new Command<>("browsingContext.close", Map.of()), TIMEOUT));
+    return sendAndWaitFailure(Map.of("error", error, "message", message));
+  }
 
-    respond(
-        JSON.toJson(
-            Map.of("type", "error", "id", awaitSentId(), "error", error, "message", message)));
+  private Throwable sendAndWaitFailure(Map<String, Object> errorFields) throws Exception {
+    CompletableFuture<Throwable> thrown =
+        failureOf(() ->
+            connection.sendAndWait(new Command<>("browsingContext.close", Map.of()), TIMEOUT));
+
+    Map<String, Object> response = new HashMap<>(errorFields);
+    response.put("type", "error");
+    response.put("id", awaitSentId());
+    respond(JSON.toJson(response));
 
     return get(thrown);
   }
 
   private static CompletableFuture<Throwable> failureOf(Runnable call) {
-    return CompletableFuture.supplyAsync(
-        () -> {
-          try {
-            call.run();
-          } catch (Throwable t) {
-            return t;
-          }
-          throw new AssertionError("expected the call to throw");
-        });
+    return CompletableFuture.supplyAsync(() -> {
+      try {
+        call.run();
+      } catch (Throwable t) {
+        return t;
+      }
+      throw new AssertionError("expected the call to throw");
+    });
   }
 
   // sendAndWait blocks the calling thread, so the response is sent once its frame is written.
