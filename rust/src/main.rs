@@ -275,7 +275,7 @@ fn main() {
     selenium_manager.set_logger(log);
     selenium_manager.set_browser_version(cli.browser_version.unwrap_or_default());
     selenium_manager.set_driver_version(cli.driver_version.unwrap_or_default());
-    if grid.is_some() {
+    if selenium_manager.is_grid() {
         // --driver-version is applied after the manager is built, so recompute
         // the fallback gate from the effective request.
         let no_version_requested = selenium_manager.get_driver_version().is_empty();
