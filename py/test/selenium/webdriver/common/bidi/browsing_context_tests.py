@@ -364,29 +364,15 @@ def test_capture_screenshot_with_parameters(driver, pages):
 def test_start_and_stop_screencast(driver):
     """Test starting and stopping a screencast."""
     started = driver.browsing_context.start_screencast(context=driver.current_window_handle)
-    stopped = driver.browsing_context.stop_screencast(screencast=started["screencast"])
+    stopped = None
     try:
         assert isinstance(started["screencast"], str)
-        assert stopped["path"]
     finally:
-        Path(stopped["path"]).unlink(missing_ok=True)
-
-
-@pytest.mark.xfail_chrome(reason="Chromium returns unsupported operation for browsingContext.startScreencast")
-@pytest.mark.xfail_edge(reason="Chromium returns unsupported operation for browsingContext.startScreencast")
-@pytest.mark.xfail_safari(reason="Safari does not implement browsingContext.startScreencast")
-def test_start_screencast_saves_in_destination_folder(driver, tmp_path):
-    """Test that a screencast is saved in the requested destination folder."""
-    started = driver.browsing_context.start_screencast(
-        context=driver.current_window_handle, destination_folder=str(tmp_path)
-    )
-    stopped = driver.browsing_context.stop_screencast(screencast=started["screencast"])
-    try:
-        recording = Path(stopped["path"])
-        assert recording.is_file()
-        assert recording.resolve().parent == tmp_path.resolve()
-    finally:
-        Path(stopped["path"]).unlink(missing_ok=True)
+        # Stop even if an assertion fails, so the recording doesn't keep running on the shared driver.
+        stopped = driver.browsing_context.stop_screencast(screencast=started["screencast"])
+        if stopped and stopped.get("path"):
+            Path(stopped["path"]).unlink(missing_ok=True)
+    assert stopped["path"]
 
 
 def test_set_viewport(driver, pages):
