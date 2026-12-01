@@ -321,25 +321,32 @@ impl SeleniumManager for GridManager {
     }
 
     // The shared cache lookup takes the last file of a lexicographic walk, so
-    // it ranks 4.9.0 above 4.54.0. This manager compares the version in each
-    // jar's parent directory instead and considers only stable builds.
+    // it ranks 4.9.0 above 4.54.0. This manager compares numeric versions
+    // instead and accepts a jar only when its file name matches its stable
+    // parent directory version.
     fn find_best_driver_from_cache(&self) -> Result<Option<PathBuf>, Error> {
         let cache_path = self.get_cache_path()?.unwrap_or_default();
         let jars = collect_files_from_cache(&cache_path, |entry| self.is_driver(entry));
 
         let mut best: Option<(Vec<u64>, PathBuf)> = None;
         for jar in jars {
-            let Some(version) = jar.parent().and_then(version_from_dir_name) else {
+            let Some(dir_version) = jar.parent().and_then(version_from_dir_name) else {
                 continue;
             };
+            let Some(file_name) = jar.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if version_from_jar_name(file_name).as_ref() != Some(&dir_version) {
+                continue;
+            }
 
             let is_newer = match &best {
-                Some((best_version, _)) => &version > best_version,
+                Some((best_version, _)) => &dir_version > best_version,
                 None => true,
             };
 
             if is_newer {
-                best = Some((version, jar));
+                best = Some((dir_version, jar));
             }
         }
 
@@ -380,6 +387,22 @@ fn version_from_dir_name(dir: &Path) -> Option<Vec<u64>> {
 
     let name = dir.file_name()?.to_str()?;
     let parts = name
+        .split('.')
+        .map(|part| part.parse::<u64>().ok())
+        .collect::<Option<Vec<u64>>>()?;
+
+    if parts.is_empty() {
+        return None;
+    }
+
+    Some(parts)
+}
+
+fn version_from_jar_name(name: &str) -> Option<Vec<u64>> {
+    let prefix = format!("{GRID_RELEASE}-");
+    let suffix = format!(".{GRID_EXTENSION}");
+    let version = name.strip_prefix(&prefix)?.strip_suffix(&suffix)?;
+    let parts = version
         .split('.')
         .map(|part| part.parse::<u64>().ok())
         .collect::<Option<Vec<u64>>>()?;

@@ -334,3 +334,51 @@ fn grid_cache_fallback_cli_driver_version_ignores_cache_test() {
         json.result.driver_path
     );
 }
+
+#[test]
+fn grid_cache_fallback_skips_snapshot_jar_in_stable_dir_test() {
+    let tmp = tempdir().unwrap();
+    let cache = tmp.path().to_path_buf();
+    let jar_dir = cache.join("grid").join("4.54.0");
+    fs::create_dir_all(&jar_dir).unwrap();
+    fs::write(
+        jar_dir.join("selenium-server-4.55.0-SNAPSHOT.jar"),
+        b"fake jar",
+    )
+    .unwrap();
+
+    let mut manager = GridManager::new(String::new()).unwrap();
+    manager.set_cache_path(cache.to_str().unwrap().to_string());
+
+    let found = manager.find_best_driver_from_cache().unwrap();
+    assert!(
+        found.is_none(),
+        "the offline fallback returned a snapshot Grid jar inside a stable version directory"
+    );
+}
+
+#[test]
+fn grid_cache_fallback_requires_jar_name_to_match_dir_test() {
+    let tmp = tempdir().unwrap();
+    let cache = tmp.path().to_path_buf();
+    let mismatched_dir = cache.join("grid").join("4.54.0");
+    fs::create_dir_all(&mismatched_dir).unwrap();
+    fs::write(
+        mismatched_dir.join("selenium-server-4.9.0.jar"),
+        b"fake jar",
+    )
+    .unwrap();
+    write_cached_grid_jar(&cache, "4.53.0");
+
+    let mut manager = GridManager::new(String::new()).unwrap();
+    manager.set_cache_path(cache.to_str().unwrap().to_string());
+
+    let found = manager.find_best_driver_from_cache().unwrap();
+    assert!(found.is_some(), "the cached Grid jar was not found");
+    let jar = found.unwrap();
+    assert!(
+        jar.ends_with("selenium-server-4.53.0.jar"),
+        "expected selenium-server-4.53.0.jar, got {}",
+        jar.display()
+    );
+}
