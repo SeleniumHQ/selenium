@@ -325,8 +325,12 @@ impl SeleniumManager for GridManager {
     // instead and accepts a jar only when its file name matches its stable
     // parent directory version.
     fn find_best_driver_from_cache(&self) -> Result<Option<PathBuf>, Error> {
-        let cache_path = self.get_cache_path()?.unwrap_or_default();
-        let jars = collect_files_from_cache(&cache_path, |entry| self.is_driver(entry));
+        // Keep the cache scan inside the Grid subtree.
+        let grid_cache_path = self
+            .get_cache_path()?
+            .unwrap_or_default()
+            .join(self.get_browser_name());
+        let jars = collect_files_from_cache(&grid_cache_path, |entry| self.is_driver(entry));
 
         let mut best: Option<(Vec<u64>, PathBuf)> = None;
         for jar in jars {
@@ -356,7 +360,7 @@ impl SeleniumManager for GridManager {
 
         // Keep the old behaviour for a jar outside a version-named directory,
         // while never returning a jar from a SNAPSHOT directory.
-        find_latest_from_cache(&cache_path, |entry| {
+        find_latest_from_cache(&grid_cache_path, |entry| {
             self.is_driver(entry)
                 && !entry.path().parent().is_some_and(is_snapshot_dir)
                 && !entry
