@@ -552,3 +552,26 @@ def test_raf_loop_becomes_inert_while_other_code_requests_frames(driver, pages):
     driver.execute_script("clearInterval(window.__q_other);")
 
     assert result["quiet"] is True
+
+
+def test_mark_inert_accepts_a_blocker_object(driver, pages):
+    _navigate(driver, pages, "blank.html")
+
+    # A blocker from getBlockers() names its entry exactly, even when a live
+    # timer's handle happens to equal its ledger id.
+    result = driver.execute_async_script(
+        "const done = arguments[arguments.length - 1];"
+        "fetch('/slow?ms=3000');"
+        "setTimeout(() => {"
+        "  const blocker = window.__quiescence.getBlockers().find((b) => b.type === 'fetch');"
+        "  const handles = [];"
+        "  for (let i = 0; i < 50; i++) { const h = setTimeout(() => {}, 60000); handles.push(h);"
+        "    if (h === blocker.id) break; }"
+        "  const marked = window.__quiescence.markInert(blocker);"
+        "  const still = window.__quiescence.getBlockers().some((b) => b.id === blocker.id);"
+        "  handles.forEach(clearTimeout);"
+        "  done({marked, still});"
+        "}, 20);"
+    )
+
+    assert result == {"marked": True, "still": False}

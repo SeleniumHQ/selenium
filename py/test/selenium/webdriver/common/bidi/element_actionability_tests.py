@@ -1113,3 +1113,19 @@ def test_state_is_checked_again_after_the_stability_frames(driver, pages):
     )
 
     assert result["ready"] is False
+
+
+def test_closed_shadow_target_is_unobservable_not_obstructed_by_its_host(driver, pages):
+    _navigate(driver, pages, "blank.html")
+
+    # Script cannot hit-test inside a closed root, so the check is reported as
+    # not made rather than blaming the target's own host.
+    result = driver.execute_script(
+        "const host = document.createElement('div'); document.body.appendChild(host);"
+        "const sr = host.attachShadow({mode: 'closed'});"
+        "const b = document.createElement('button'); b.textContent = 'inside'; sr.appendChild(b);"
+        "return window.__quiescence.interactionPoint(b);"
+    )
+
+    assert result["obstructedBy"] is None
+    assert "closed-shadow" in result["unobservable"]

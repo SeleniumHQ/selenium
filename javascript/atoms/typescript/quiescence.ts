@@ -619,6 +619,21 @@ export default function installQuiescence(global: any = globalThis): void {
   }
   hookSrcSetter(global.HTMLImageElement);
   hookSrcSetter(global.HTMLMediaElement);
+  // load() restarts a media element's fetch without touching any attribute
+  // the observer sees. Resource selection runs asynchronously, so the load is
+  // tracked when it actually starts.
+  if (global.HTMLMediaElement && global.HTMLMediaElement.prototype.load) {
+    const nativeLoad = global.HTMLMediaElement.prototype.load;
+    global.HTMLMediaElement.prototype.load = function (...a) {
+      const el = this;
+      try {
+        el.addEventListener('loadstart', () => {
+          try { trackResource(el); } catch (_) { /* tracking must never break the page */ }
+        }, { once: true });
+      } catch (_) { /* ignore */ }
+      return nativeLoad.apply(this, a);
+    };
+  }
 
   // ---- DOM mutation quiescence ----------------------------------------------
   // Backward-looking debounce: the DOM is "settled" when meaningful mutations
@@ -1232,7 +1247,7 @@ export default function installQuiescence(global: any = globalThis): void {
     const rect = visibleRectOf(el);
     if (!rect) return { point: null, obstructedBy: null, reason: 'notinview', unobservable };
     const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-    let blocker = obstructionAt(global.document, point.x, point.y, el);
+    let blocker = obstructionAt(global.document, point.x, point.y, el, unobservable);
     let x = point.x;
     let y = point.y;
     for (let i = 0; !blocker && i < ancestry.frames.length; i++) {
@@ -1240,7 +1255,7 @@ export default function installQuiescence(global: any = globalThis): void {
       const origin = frameContentOrigin(frameEl);
       x += origin.x;
       y += origin.y;
-      blocker = obstructionAt(frameEl.ownerDocument, x, y, frameEl);
+      blocker = obstructionAt(frameEl.ownerDocument, x, y, frameEl, unobservable);
     }
     if (!blocker) return { point, obstructedBy: null, reason: null, unobservable };
     return { point, obstructedBy: nodePreview(blocker), reason: 'obstructed', unobservable };
@@ -1259,14 +1274,29 @@ export default function installQuiescence(global: any = globalThis): void {
     }
     return hit;
   }
-  function obstructionAt(doc, x, y, target) {
+  function obstructionAt(doc, x, y, target, unobservable) {
     if (!doc.elementsFromPoint) return null;
     const top = deepHitAt(doc, x, y);
     // Only the target or something inside it receives the click. An ancestor
     // hit there means the target itself is not hit-testable (pointer-events:
     // none, clipped away), and the click would land on that ancestor.
     if (!top || composedContains(target, top)) return null;
+    // Unless the descent stopped at a closed shadow host above the target:
+    // script cannot hit-test inside a closed root, so this point is
+    // unchecked, not obstructed by the target's own host.
+    if (composedContains(top, target) && insideClosedShadowOf(top, target)) {
+      if (unobservable.indexOf('closed-shadow') === -1) unobservable.push('closed-shadow');
+      return null;
+    }
     return top;
+  }
+  function insideClosedShadowOf(host, node) {
+    for (let root = node.getRootNode ? node.getRootNode() : null;
+      root && root.nodeType === 11 && root.host;
+      root = root.host.getRootNode()) {
+      if (root.mode === 'closed' && composedContains(host, root.host)) return true;
+    }
+    return false;
   }
   const INTERACTION_BACKOFF_MS = [0, 0, 20, 50, 100, 100, 500];
   const SCROLL_RETRY_MS = 250;
@@ -1483,10 +1513,23 @@ export default function installQuiescence(global: any = globalThis): void {
 
   /**
    * Cooperative in-page annotation: the app declares work inert.
-   * Accepts a setInterval/setTimeout handle, a WebSocket instance,
-   * or a raw ledger id.
+   * Accepts a setInterval/setTimeout handle, a WebSocket instance, a blocker
+   * object from getBlockers() (unambiguous), or a raw ledger id (used only
+   * when no timer has that handle).
    */
   function markInert(handle) {
+    // A blocker object from getBlockers() names its ledger entry exactly; a
+    // bare number is ambiguous (timer handles and ledger ids share a range),
+    // so it keeps meaning a timer handle first, as it always has.
+    if (handle && typeof handle === 'object' && typeof handle.id === 'number'
+        && typeof handle.type === 'string') {
+      const entry = ledger.get(handle.id);
+      if (!entry || entry.type !== handle.type) return false;
+      entry.inert = true;
+      entry.meta.declaredInert = true;
+      scheduleEmit();
+      return true;
+    }
     let ledgerId = intervalLedgerByHandle.get(handle);
     if (ledgerId === undefined) ledgerId = timeoutLedgerByHandle.get(handle);
     if (ledgerId === undefined && handle && typeof handle === 'object') {

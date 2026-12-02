@@ -355,3 +355,17 @@ def test_lazy_image_switched_to_eager_blocks(driver, pages):
     driver.execute_script("document.getElementById('i').loading = 'eager';")
 
     WebDriverWait(driver, 2, poll_frequency=0.05).until(_has_resource_blocker)
+
+
+def test_media_load_call_blocks(driver, pages):
+    _navigate(driver, pages, "blank.html")
+    # load() restarts the fetch without changing any observed attribute.
+    driver.execute_script(
+        "const v = document.createElement('video'); v.id = 'v'; v.preload = 'auto';"
+        "document.body.appendChild(v);"
+        "const s = document.createElement('source'); s.src = '/slow?ms=3000'; v.appendChild(s);"
+    )
+
+    driver.execute_script("document.getElementById('v').load();")
+
+    WebDriverWait(driver, 2, poll_frequency=0.05).until(_has_resource_blocker)
