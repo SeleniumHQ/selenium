@@ -15,12 +15,16 @@
 # specific language governing permissions and limitations
 # under the License.
 
+import logging
+
 from selenium.webdriver.chromium.options import ChromiumOptions
 from selenium.webdriver.chromium.remote_connection import ChromiumRemoteConnection
 from selenium.webdriver.chromium.service import ChromiumService
 from selenium.webdriver.common.driver_finder import DriverFinder
 from selenium.webdriver.common.webdriver import LocalWebDriver
 from selenium.webdriver.remote.command import Command
+
+logger = logging.getLogger(__name__)
 
 
 class ChromiumDriver(LocalWebDriver):
@@ -47,9 +51,14 @@ class ChromiumDriver(LocalWebDriver):
         self.options = options or ChromiumOptions()
 
         finder = DriverFinder(self.service, self.options)
-        if finder.get_browser_path():
-            self.options.binary_location = finder.get_browser_path()
-            self.options.browser_version = None
+        if browser_path := finder.get_browser_path():
+            self.options = self.options._copy_for_session()
+            self.options.binary_location = browser_path
+            version = self.options.capabilities.pop("browserVersion", None)
+            if version:
+                logger.debug(
+                    "Omitting requested browserVersion %s from the session because a browser binary is set", version
+                )
 
         self.service.path = self.service.env_path() or finder.get_driver_path()
         self.service.start()

@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.openqa.selenium.Beta;
+import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chromium.ChromiumDriver;
 import org.openqa.selenium.chromium.ChromiumDriverCommandExecutor;
@@ -61,8 +62,12 @@ public class EdgeDriver extends ChromiumDriver {
   }
 
   public EdgeDriver(EdgeDriverService service, EdgeOptions options, ClientConfig clientConfig) {
+    this(service, getSessionCapabilities(service, options, clientConfig), clientConfig);
+  }
+
+  private EdgeDriver(EdgeDriverService service, Capabilities options, ClientConfig clientConfig) {
     super(
-        generateExecutor(service, options, clientConfig),
+        new EdgeDriverCommandExecutor(service, clientConfig),
         options,
         EdgeOptions.CAPABILITY,
         clientConfig);
@@ -70,18 +75,14 @@ public class EdgeDriver extends ChromiumDriver {
     cdp = new AddHasCdp().getImplementation(getCapabilities(), getExecuteMethod());
   }
 
-  private static EdgeDriverCommandExecutor generateExecutor(
+  private static Capabilities getSessionCapabilities(
       EdgeDriverService service, EdgeOptions options, ClientConfig clientConfig) {
     Require.nonNull("Driver service", service);
     Require.nonNull("Driver options", options);
     Require.nonNull("Driver clientConfig", clientConfig);
     DriverFinder finder = new DriverFinder(service, options);
     service.setExecutable(finder.getDriverPath());
-    if (finder.hasBrowserPath()) {
-      options.setBinary(finder.getBrowserPath());
-      options.setCapability("browserVersion", (Object) null);
-    }
-    return new EdgeDriverCommandExecutor(service, clientConfig);
+    return finder.getSessionCapabilities(EdgeOptions.CAPABILITY);
   }
 
   @Beta

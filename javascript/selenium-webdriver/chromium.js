@@ -80,7 +80,7 @@ const error = require('./lib/error')
 const Symbols = require('./lib/symbols')
 const webdriver = require('./lib/webdriver')
 const remote = require('./remote')
-const { getBinaryPaths } = require('./common/driverFinder')
+const { getBinaryPaths, withResolvedBrowserPath } = require('./common/driverFinder')
 
 /**
  * Custom command names supported by Chromium WebDriver.
@@ -628,14 +628,7 @@ class Driver extends webdriver.WebDriver {
         const { driverPath, browserPath } = getBinaryPaths(caps)
         service.setExecutable(driverPath)
         if (browserPath) {
-          const vendorOptions = caps.get(vendorCapabilityKey)
-          if (vendorOptions) {
-            vendorOptions['binary'] = browserPath
-            caps.set(vendorCapabilityKey, vendorOptions)
-          } else {
-            caps.set(vendorCapabilityKey, { binary: browserPath })
-          }
-          caps.delete(Capability.BROWSER_VERSION)
+          caps = withResolvedBrowserPath(caps, vendorCapabilityKey, browserPath)
         }
       }
       onQuit = () => service.kill()
