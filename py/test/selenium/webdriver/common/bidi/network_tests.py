@@ -32,9 +32,9 @@ def test_network_initialized(driver):
 
 
 @pytest.fixture
-def adr_17685_dispatch(monkeypatch):
-    """Pins the ``ADR_17685_DISPATCH`` behavior a later release switches on."""
-    monkeypatch.setattr(_network_handlers, "ADR_17685_DISPATCH", True)
+def adr_18279_dispatch(monkeypatch):
+    """Pins the ``ADR_18279_DISPATCH`` behavior a later release switches on."""
+    monkeypatch.setattr(_network_handlers, "ADR_18279_DISPATCH", True)
 
 
 def test_add_and_remove_request_handler(driver, pages):
@@ -245,7 +245,7 @@ def test_change_request_url(driver, pages):
         driver.network.remove_request_handler(handler_id)
 
 
-@pytest.mark.usefixtures("adr_17685_dispatch")
+@pytest.mark.usefixtures("adr_18279_dispatch")
 def test_last_registered_handler_settles_the_request(driver, pages):
     """Handlers are consulted last-registered first and the first to settle wins."""
     mutated = []
@@ -268,7 +268,7 @@ def test_last_registered_handler_settles_the_request(driver, pages):
         pages.load("blank.html")
 
 
-@pytest.mark.usefixtures("adr_17685_dispatch")
+@pytest.mark.usefixtures("adr_18279_dispatch")
 def test_locally_registered_handler_overrides_a_shared_one(driver, pages):
     """A handler registered later can override what an earlier one staged."""
     seen = []
@@ -283,7 +283,7 @@ def test_locally_registered_handler_overrides_a_shared_one(driver, pages):
         driver.network.clear_request_handlers()
 
 
-@pytest.mark.usefixtures("adr_17685_dispatch")
+@pytest.mark.usefixtures("adr_18279_dispatch")
 def test_handler_exception_fails_the_request_and_surfaces(driver, pages):
     def broken(request: Request):
         raise RuntimeError("handler blew up")
@@ -299,7 +299,7 @@ def test_handler_exception_fails_the_request_and_surfaces(driver, pages):
         pages.load("blank.html")
 
 
-@pytest.mark.usefixtures("adr_17685_dispatch")
+@pytest.mark.usefixtures("adr_18279_dispatch")
 def test_handler_reads_the_original_request_value(driver, pages):
     seen = []
 
