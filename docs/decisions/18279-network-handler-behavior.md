@@ -1,8 +1,9 @@
 # 18279. The network async/event API
 
-- Status: Proposed
+- Status: Accepted
 - Discussion: [#18279](https://github.com/SeleniumHQ/selenium/pull/18279)
 - Supersedes: [17685](17685-network-handler-behavior.md)
+- Tracking: https://github.com/SeleniumHQ/selenium/issues/18019
 
 ## Context
 
