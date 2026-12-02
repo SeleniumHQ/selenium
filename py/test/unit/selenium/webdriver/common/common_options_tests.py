@@ -95,3 +95,22 @@ def test_set_socket_url():
     options.web_socket_url = "socket_url"
     assert options.enable_bidi is True
     assert options.web_socket_url == "socket_url"
+
+
+def test_interaction_readiness_is_off_by_default():
+    options = ArgOptions()
+    assert options.interaction_readiness is False
+
+
+def test_interaction_readiness_can_be_enabled():
+    options = ArgOptions()
+    options.interaction_readiness = True
+    assert options.interaction_readiness is True
+
+
+def test_interaction_readiness_is_not_sent_to_the_remote_end():
+    # Provisional and client-side only: the se:interactionReadiness capability
+    # (ADR 17886 decision 2) is not on the wire until its semantics are built.
+    options = ArgOptions()
+    options.interaction_readiness = True
+    assert not [name for name in options.capabilities if "interactionReadiness" in name]

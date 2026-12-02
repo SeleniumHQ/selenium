@@ -26,6 +26,8 @@ where the quiescence oracle earns its keep.
 
 import time
 
+import pytest
+
 from selenium.webdriver.support.ui import WebDriverWait
 
 
@@ -575,3 +577,42 @@ def test_mark_inert_accepts_a_blocker_object(driver, pages):
     )
 
     assert result == {"marked": True, "still": False}
+
+
+# ---------------------------------------------------------------------------
+# Opt-in. The preload patches timers, fetch, XHR, WebSocket and storage on every
+# page, so navigation installs it only for sessions that asked for interaction
+# readiness. These start their own session: the shared fixture's session has
+# already registered the preload, and the default is a property of a new one.
+# ---------------------------------------------------------------------------
+
+
+def _quiescence_type_after_navigate(driver, webserver):
+    context = driver.current_window_handle
+    driver.browsing_context.navigate(context=context, url=webserver.where_is("blank.html"), wait="complete")
+    return driver.script.execute("() => typeof window.__quiescence", context_id=context)
+
+
+@pytest.mark.xfail_safari
+def test_navigate_does_not_install_quiescence_without_opt_in(clean_driver, clean_options, webserver):
+    clean_options.web_socket_url = True
+    driver = clean_driver(options=clean_options)
+    try:
+        assert _quiescence_type_after_navigate(driver, webserver) == "undefined"
+    finally:
+        driver.quit()
+
+
+@pytest.mark.xfail_safari
+def test_navigate_installs_quiescence_when_interaction_readiness_is_on(clean_driver, clean_options, webserver):
+    clean_options.web_socket_url = True
+    clean_options.interaction_readiness = True
+    driver = clean_driver(options=clean_options)
+    try:
+        assert _quiescence_type_after_navigate(driver, webserver) == "object"
+
+        result = driver.wait_for_dom_settled(timeout=2, settle_time=0.1)
+
+        assert not [u for u in result["unobservable"] if u["reason"] == "late-install"]
+    finally:
+        driver.quit()
