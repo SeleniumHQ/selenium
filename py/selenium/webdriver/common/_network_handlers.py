@@ -51,6 +51,7 @@ from __future__ import annotations
 import copy
 import logging
 import re
+import threading
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -199,6 +200,15 @@ def headers_to_dict(headers: list | None) -> dict[str, str]:
 
 def _header_records(headers: dict[str, Any] | None) -> list[Header]:
     return [Header(name=name, value=_bytes_value(value)) for name, value in (headers or {}).items()]
+
+
+def _raw_header_records(headers: list | None) -> list[Header]:
+    """Rebuild a raw BiDi header list as records, keeping repeated names."""
+    return [
+        Header(name=header["name"], value=_bytes_value(header.get("value", "")))
+        for header in headers or []
+        if isinstance(header, dict) and isinstance(header.get("name"), str)
+    ]
 
 
 def cookies_to_list(cookies: list | None) -> list[dict]:
@@ -475,9 +485,30 @@ def _component_matcher(pattern: UrlPatternPattern) -> Callable[[str], bool]:
     return matches
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
+
+
+def _comparable_url(url: str) -> tuple:
+    """The parts of a URL a ``network.UrlPatternString`` is matched on, normalized as the remote end does."""
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    if port == _DEFAULT_PORTS.get(scheme):
+        port = None
+    return scheme, parts.hostname or "", port, parts.path or "/", parts.query
+
+
 def _string_matcher(value: str) -> Callable[[str], bool]:
-    regex = _url_glob_to_regex(value) if _is_glob(value) else re.compile(re.escape(value) + r"\Z")
-    return lambda url: regex.match(url) is not None
+    if _is_glob(value):
+        regex = _url_glob_to_regex(value)
+        return lambda url: regex.match(url) is not None
+    # The remote end parses an exact pattern before comparing, so
+    # "https://Example.com" matches "https://example.com:443/".
+    expected = _comparable_url(value)
+    return lambda url: _comparable_url(url) == expected
 
 
 def normalize_url_patterns(patterns: Any) -> _UrlPatterns:
@@ -633,6 +664,9 @@ class Request(_Event):
         self._body_fetched = False
         self._body_staged = False
         self._body_collector: str | None = None
+        # Set by the registry; merged into whichever continue is sent, so an
+        # explicit submit carries them as well as the default one.
+        self._extra_headers: dict[str, Any] = {}
 
     @property
     def body(self) -> Any:
@@ -825,11 +859,16 @@ class Request(_Event):
         if self._intercepted_url.startswith("data:"):
             return
         mutations = self._mutations
+        headers = mutations.get("headers")
+        if self._extra_headers:
+            base = headers if headers is not None else self.headers
+            headers = {name: value for name, value in base.items() if name.lower() not in self._extra_headers}
+            headers.update(self._extra_headers)
         self._commands.continue_request(
             request=self._request_id,
             url=mutations.get("url", UNSET),
             method=mutations.get("method", UNSET),
-            headers=_header_records(mutations["headers"]) if "headers" in mutations else UNSET,
+            headers=_header_records(headers) if headers is not None else UNSET,
             cookies=_cookie_header_records(mutations["cookies"]) if "cookies" in mutations else UNSET,
             body=_bytes_value(mutations["body"]) if "body" in mutations else UNSET,
         )
@@ -904,6 +943,9 @@ class Response(_Event):
         self.status: int | None = resp.get("status")
         self.reason_phrase = resp.get("statusText")
         self.headers = headers_to_dict(resp.get("headers"))
+        # The dict above keeps one value per name; a replacement response
+        # resends these so repeated headers such as Set-Cookie survive.
+        self._original_header_records = _raw_header_records(resp.get("headers"))
         self.mime_type = resp.get("mimeType")
         self.cookies: list = []
         self.body: str | None = None
@@ -1049,11 +1091,16 @@ class Response(_Event):
             return
         # A replacement response replaces everything, so carry over the
         # current (possibly mutated) status and headers alongside the body.
+        # An explicit set_headers({}) is sent as an empty list so it clears them.
+        if "headers" in self._mutations:
+            headers = _header_records(self.headers)
+        else:
+            headers = self._original_header_records or UNSET
         self._commands.provide_response(
             request=self._request_id,
             status_code=_or_unset(self.status),
             reason_phrase=self.reason_phrase or UNSET,
-            headers=_header_records(self.headers) if self.headers else UNSET,
+            headers=headers,
             cookies=_set_cookie_header_records(self._mutations["cookies"]) if "cookies" in self._mutations else UNSET,
             body=_bytes_value(self.body) if self.body is not None else UNSET,
         )
@@ -1290,6 +1337,10 @@ class _BaseHandlerRegistry:
         self._subscription = None
         self._counter = 0
         self._warned_about_chain = False
+        # Held while an intercept is installed and recorded, and while an event
+        # is classified, so a request paused by a brand-new intercept is not
+        # mistaken for someone else's and left blocked.
+        self._registration_lock = threading.RLock()
 
     def _wrap(self, params):
         return self._wrapper(
@@ -1325,17 +1376,47 @@ class _BaseHandlerRegistry:
                 "and those outside user context %s are continued untouched",
                 user_context,
             )
+        # Subscribed first so no event paused by the new intercept is missed.
+        self._ensure_subscribed()
+        try:
+            with self._registration_lock:
+                handle = self._install(
+                    patterns, callback, contexts, collect_body, window_handle=window_handle, user_context=user_context
+                )
+        except Exception:
+            self._release_subscription_after_failure()
+            raise
+        logger.debug(
+            "Added %s %s (patterns=%s, window_handle=%s, user_context=%s, collect_body=%s)",
+            self._label,
+            handle,
+            patterns.wire,
+            window_handle,
+            user_context,
+            collect_body,
+        )
+        return handle
+
+    def _install(
+        self,
+        patterns: _UrlPatterns,
+        callback: Callable,
+        contexts: list | None,
+        collect_body: bool,
+        *,
+        window_handle: str | None,
+        user_context: str | None,
+    ) -> HandlerHandle:
         intercept_id = self._network._add_intercept(self._phase, patterns.wire, contexts)
         collector_id = None
         if collect_body:
             try:
                 collector_id = self._network._add_data_collector(contexts, user_context)
             except Exception:
-                # No callback is subscribed yet, so an intercept left behind
+                # No handler is recorded for it, so an intercept left behind
                 # would block matching requests with nothing to resolve them.
                 self._network._remove_intercept(intercept_id)
                 raise
-        self._ensure_subscribed()
         self._counter += 1
         handle = HandlerHandle(f"{self._id_prefix}-{self._counter}", self._label)
         self._handlers[str(handle)] = _HandlerEntry(
@@ -1347,16 +1428,15 @@ class _BaseHandlerRegistry:
             user_context=user_context,
             collector_id=collector_id,
         )
-        logger.debug(
-            "Added %s %s (patterns=%s, window_handle=%s, user_context=%s, collect_body=%s)",
-            self._label,
-            handle,
-            patterns.wire,
-            window_handle,
-            user_context,
-            collect_body,
-        )
         return handle
+
+    def _release_subscription_after_failure(self) -> None:
+        # The registration error is the one worth raising; a failure to
+        # unsubscribe as well is only logged.
+        try:
+            self._release_subscription_if_unused()
+        except Exception:
+            logger.debug("Releasing the %s subscription after a failed registration failed", self._label, exc_info=True)
 
     def _default_window_handle(self) -> str | None:
         if ADR_17685_DISPATCH:
@@ -1436,7 +1516,8 @@ class _BaseHandlerRegistry:
         blocking_intercepts = set(params.get("intercepts") or []) if params.get("isBlocked") else set()
         # Only resolve events paused by one of our intercepts; events blocked by
         # other subsystems are theirs to continue.
-        ours = bool(self.intercept_ids() & blocking_intercepts)
+        with self._registration_lock:
+            ours = bool(self.intercept_ids() & blocking_intercepts)
         wrapped = self._wrap(params)
         if ADR_17685_DISPATCH:
             error = self._run_chain(wrapped, params, blocking_intercepts)
@@ -1453,8 +1534,25 @@ class _BaseHandlerRegistry:
             record_handler_error(self._network, error, self._label)
             wrapped._fail_after_handler_error()
             return
-        self._before_resolve(wrapped)
-        wrapped._resolve()
+        try:
+            self._before_resolve(wrapped)
+            wrapped._resolve()
+        except Exception as exc:
+            self._recover_from_failed_resolution(wrapped, exc)
+
+    def _recover_from_failed_resolution(self, wrapped, error: Exception) -> None:
+        """Fail an event whose resolving command the remote end rejected, so it does not stay blocked."""
+        if ADR_17685_DISPATCH:
+            record_handler_error(self._network, error, f"the command resolving a {wrapped._noun}")
+        else:
+            logger.warning("Resolving a %s failed; failing it instead", wrapped._noun, exc_info=error)
+        # The execute methods mark the event handled before sending, so clear
+        # that or the fail below would be skipped.
+        wrapped._handled = False
+        try:
+            wrapped._fail_after_handler_error()
+        except Exception:
+            logger.debug("Failing the %s after its resolution failed also failed", wrapped._noun, exc_info=True)
 
     def _consulted(self, wrapped, params, blocking_intercepts) -> list[_HandlerEntry]:
         return [
@@ -1520,10 +1618,15 @@ class RequestHandlerRegistry(_BaseHandlerRegistry):
 
     def set_extra_header(self, name: str, value: str) -> None:
         """Record a header to merge into every subsequent request."""
-        self.extra_headers[name.lower()] = value
-        if self._extra_headers_intercept is None:
-            self._extra_headers_intercept = self._network._add_intercept(self._phase, None, None)
         self._ensure_subscribed()
+        try:
+            with self._registration_lock:
+                if self._extra_headers_intercept is None:
+                    self._extra_headers_intercept = self._network._add_intercept(self._phase, None, None)
+        except Exception:
+            self._release_subscription_after_failure()
+            raise
+        self.extra_headers[name.lower()] = value
         logger.debug("Added extra header %s", name.lower())
 
     def remove_extra_header(self, name: str) -> None:
@@ -1554,20 +1657,12 @@ class RequestHandlerRegistry(_BaseHandlerRegistry):
     def _keep_subscription(self) -> bool:
         return bool(self._handlers or self.extra_headers)
 
-    def _before_resolve(self, request) -> None:
-        """Merge extra headers into requests about to be sent.
-
-        Failed and stubbed requests never reach the wire and manually submitted
-        requests have already been sent, so only requests still heading to the
-        server are merged.
-        """
-        if not self.extra_headers:
-            return
-        if request._handled or request._settled in ("fail", "respond"):
-            return
-        merged = {name: value for name, value in request.headers.items() if name.lower() not in self.extra_headers}
-        merged.update(self.extra_headers)
-        request.set_headers(merged)
+    def _wrap(self, params):
+        request = super()._wrap(params)
+        # Failed and stubbed requests never reach the wire, so only a continue
+        # merges these.
+        request._extra_headers = dict(self.extra_headers)
+        return request
 
 
 class ResponseHandlerRegistry(_BaseHandlerRegistry):

@@ -17,6 +17,7 @@
 
 import copy
 import pickle
+import threading
 import warnings
 
 import pytest
@@ -1222,7 +1223,8 @@ def test_a_failed_collector_install_removes_the_intercept_it_left_behind():
     assert conn.commands_named("network.removeIntercept") == [
         {"method": "network.removeIntercept", "params": {"intercept": "intercept-1"}}
     ]
-    assert conn.added_callbacks == []
+    assert len(conn.commands_named("session.unsubscribe")) == 1
+    assert [callback_id for callback_id, _ in conn.removed_callbacks] == [conn.added_callbacks[0][0]]
 
 
 def test_removal_can_be_retried_after_the_collector_fails_to_uninstall():
@@ -2152,3 +2154,192 @@ def test_a_second_handler_in_a_family_warns_once_that_ordering_changes():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         network.add_request_handler(lambda request: None, window_handle="window-1")
+
+
+# --------------------------------------------------------------------------
+# Registration failures and races
+# --------------------------------------------------------------------------
+
+
+def test_a_failed_subscription_installs_no_intercept():
+    """An intercept with no subscription would block requests nothing resolves."""
+    conn = FakeConnection(fail_methods={"session.subscribe"})
+    network = Network(FakeDriver(conn))
+
+    with pytest.raises(RuntimeError, match="session.subscribe"):
+        network.add_request_handler(lambda request: None)
+    with pytest.raises(RuntimeError, match="session.subscribe"):
+        network.add_extra_header("x-test", "value")
+
+    assert conn.commands_named("network.addIntercept") == []
+
+
+@pytest.mark.parametrize(
+    "register",
+    [
+        lambda network: network.add_request_handler(lambda request: None),
+        lambda network: network.add_extra_header("x-test", "value"),
+    ],
+    ids=["add_request_handler", "add_extra_header"],
+)
+def test_a_failed_intercept_install_releases_the_subscription(register):
+    conn = FakeConnection(fail_methods={"network.addIntercept"})
+    network = Network(FakeDriver(conn))
+
+    with pytest.raises(RuntimeError, match="addIntercept"):
+        register(network)
+
+    assert len(conn.commands_named("session.unsubscribe")) == 1
+    assert len(conn.removed_callbacks) == 1
+
+
+def test_a_request_paused_while_its_handler_registers_is_still_resolved():
+    """The new intercept can pause a request before add_request_handler returns."""
+
+    class RacingConnection(FakeConnection):
+        racer = None
+
+        def _reply(self, payload):
+            response = super()._reply(payload)
+            if payload["method"] == "network.addIntercept":
+                event = make_before_request_event(intercepts=(response["intercept"],))
+                self.racer = threading.Thread(target=dispatch_event, args=(self, event))
+                self.racer.start()
+                # Give the event thread every chance to classify the request
+                # before the handler is recorded.
+                self.racer.join(timeout=0.2)
+            return response
+
+    conn = RacingConnection()
+    network = Network(FakeDriver(conn))
+    seen = []
+
+    network.add_request_handler(lambda request: seen.append(request.url))
+    conn.racer.join(timeout=5)
+
+    assert seen == ["https://example.com/api/data"]
+    assert len(conn.commands_named("network.continueRequest")) == 1
+
+
+# --------------------------------------------------------------------------
+# Rejected resolution commands
+# --------------------------------------------------------------------------
+
+
+def test_a_rejected_continue_fails_the_request_and_surfaces_the_error():
+    conn = FakeConnection(fail_methods={"network.continueRequest"})
+    network = Network(FakeDriver(conn))
+
+    network.add_request_handler(lambda request: request.set_method("BREW"))
+    dispatch_event(conn, make_before_request_event())
+
+    assert conn.commands_named("network.failRequest") == [
+        {"method": "network.failRequest", "params": {"request": "req-1"}}
+    ]
+    with pytest.raises(RuntimeError, match="continueRequest"):
+        network.clear_request_handlers()
+
+
+def test_a_rejected_continue_fails_the_request_without_raising_in_earlier_dispatch(earlier_dispatch):
+    conn = FakeConnection(fail_methods={"network.continueRequest"})
+    network = Network(FakeDriver(conn))
+
+    with pytest.warns(DeprecationWarning):
+        network.add_request_handler(lambda request: request.set_method("BREW"))
+    dispatch_event(conn, make_before_request_event())
+
+    assert len(conn.commands_named("network.failRequest")) == 1
+    network.clear_request_handlers()
+
+
+# --------------------------------------------------------------------------
+# Extra headers and explicit submission
+# --------------------------------------------------------------------------
+
+
+def test_extra_headers_reach_a_request_a_handler_submits_in_earlier_dispatch(earlier_dispatch):
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_extra_header("x-test", "value")
+    with pytest.warns(DeprecationWarning):
+        network.add_request_handler(lambda request: request.submit(method="POST"))
+    dispatch_event(conn, make_before_request_event(intercepts=("intercept-1", "intercept-2")))
+
+    continues = conn.commands_named("network.continueRequest")
+    assert len(continues) == 1
+    assert continues[0]["params"]["method"] == "POST"
+    assert {"name": "x-test", "value": {"type": "string", "value": "value"}} in continues[0]["params"]["headers"]
+
+
+def test_extra_headers_reach_a_request_a_handler_submits():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_extra_header("x-test", "value")
+    network.add_request_handler(lambda request: request.submit(headers={"x-own": "1"}))
+    dispatch_event(conn, make_before_request_event(intercepts=("intercept-1", "intercept-2")))
+
+    continues = conn.commands_named("network.continueRequest")
+    assert len(continues) == 1
+    assert continues[0]["params"]["headers"] == [
+        {"name": "x-own", "value": {"type": "string", "value": "1"}},
+        {"name": "x-test", "value": {"type": "string", "value": "value"}},
+    ]
+
+
+# --------------------------------------------------------------------------
+# Response body replacement keeps the headers it should
+# --------------------------------------------------------------------------
+
+
+def test_replacing_a_response_body_keeps_repeated_headers():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    event = make_response_started_event()
+    event["response"]["headers"] = [
+        {"name": "set-cookie", "value": {"type": "string", "value": "a=1"}},
+        {"name": "set-cookie", "value": {"type": "string", "value": "b=2"}},
+    ]
+
+    network.add_response_handler(lambda response: response.set_body("replaced"))
+    dispatch_event(conn, event)
+
+    params = conn.commands_named("network.provideResponse")[0]["params"]
+    assert params["headers"] == event["response"]["headers"]
+
+
+def test_replacing_a_response_body_after_clearing_its_headers_sends_none():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    def clear_and_replace(response):
+        response.set_headers({})
+        response.set_body("replaced")
+
+    network.add_response_handler(clear_and_replace)
+    dispatch_event(conn, make_response_started_event())
+
+    params = conn.commands_named("network.provideResponse")[0]["params"]
+    assert params["headers"] == []
+
+
+# --------------------------------------------------------------------------
+# Exact URLs mixed with globs
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        ("https://example.com/", True),
+        ("https://EXAMPLE.com:443/", True),
+        ("https://example.com/other", False),
+        ("https://example.com/?q=1", False),
+        ("http://example.com/", False),
+    ],
+)
+def test_an_exact_url_mixed_with_a_glob_matches_as_the_remote_end_does(url, expected):
+    patterns = normalize_url_patterns(["https://example.com", "https://*.example.org/**"])
+
+    assert any(matcher(url) for matcher in patterns.matchers) is expected
