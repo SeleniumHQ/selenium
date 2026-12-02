@@ -624,13 +624,14 @@ export default function installQuiescence(global: any = globalThis): void {
   // tracked when it actually starts.
   if (global.HTMLMediaElement && global.HTMLMediaElement.prototype.load) {
     const nativeLoad = global.HTMLMediaElement.prototype.load;
+    // One shared handler: adding the same function again is a no-op, so
+    // repeated load() calls that never reach loadstart cannot pile up
+    // listeners. trackResource() retires any earlier entry for the element.
+    const onMediaLoadStart = function (this: any) {
+      try { trackResource(this); } catch (_) { /* tracking must never break the page */ }
+    };
     global.HTMLMediaElement.prototype.load = function (...a) {
-      const el = this;
-      try {
-        el.addEventListener('loadstart', () => {
-          try { trackResource(el); } catch (_) { /* tracking must never break the page */ }
-        }, { once: true });
-      } catch (_) { /* ignore */ }
+      try { this.addEventListener('loadstart', onMediaLoadStart); } catch (_) { /* ignore */ }
       return nativeLoad.apply(this, a);
     };
   }
