@@ -22,7 +22,7 @@ intercepts and resolves the events those intercepts block, issuing every wire
 command through the internal BiDi protocol layer
 (``selenium.webdriver.common._bidi``) rather than building payloads by hand.
 
-See ``docs/decisions/17685-network-handler-behavior.md`` for the rationale.
+See ``docs/decisions/18279-network-handler-behavior.md`` for the rationale.
 
 In every release:
 
@@ -34,16 +34,18 @@ In every release:
 
 By default, handlers keep the behavior of earlier releases: every matching
 handler runs in registration order and their outcomes are merged, an exception
-is logged rather than failing the event, and a handler with no scope sees every
-window.  Selenium warns wherever the outcome is about to change.  With
-:data:`ADR_17685_DISPATCH` switched on, as it will be in a later release:
+is logged rather than failing the event.  Selenium warns wherever the outcome is about to change.  With
+:data:`ADR_18279_DISPATCH` switched on, as it will be in a later release:
 
 * **Later-registered handlers are consulted first**, and **the first handler to
   settle a disposition resolves the event and stops the chain**.  Settling twice
   inside one handler raises :class:`AlreadySettledError`.
 * **An uncaught exception fails the event** and is re-raised from the next call
   into ``driver.network``.
-* **Handlers are scoped to one window handle by default**.
+
+In every release a handler registered without a ``window_handle`` or
+``user_context`` applies to every window in the session, including ones opened
+later.
 """
 
 from __future__ import annotations
@@ -70,13 +72,13 @@ from selenium.webdriver.common._bidi.network import (
     UrlPatternPattern,
     UrlPatternString,
 )
-from selenium.webdriver.common._bidi.serialization import UNSET
+from selenium.webdriver.common._bidi.serialization import UNSET, UnsetType
 
 logger = logging.getLogger(__name__)
 
-# Ordering, settling, error and scope behavior change under the same method
+# Ordering, settling and error behavior change under the same method
 # names, so they switch on in a later release instead of alongside a deprecation.
-ADR_17685_DISPATCH = False
+ADR_18279_DISPATCH = False
 
 # The size cap for collected bodies.
 DEFAULT_MAX_BODY_SIZE = 5 * 1024 * 1024
@@ -580,7 +582,7 @@ def _python_matched_url_patterns(values: list) -> _UrlPatterns:
 class _Event:
     """Settling shared by the request, response and challenge wrappers.
 
-    Under :data:`ADR_17685_DISPATCH` the first disposition is final.  Otherwise
+    Under :data:`ADR_18279_DISPATCH` the first disposition is final.  Otherwise
     every matching handler runs, as in earlier releases, so a later disposition
     replaces an earlier one only when it outranks it in ``_PRIORITY``.
     """
@@ -749,7 +751,7 @@ class Request(_Event):
     def fail(self) -> None:
         """Settle the request as an error; nothing reaches the server.
 
-        Settling resolves the event.  Under :data:`ADR_17685_DISPATCH` it also stops the handler
+        Settling resolves the event.  Under :data:`ADR_18279_DISPATCH` it also stops the handler
         chain; until then every matching handler still runs and their outcomes
         are merged.
         """
@@ -760,7 +762,7 @@ class Request(_Event):
     def respond(self, status=None, headers=None, body=None, reason_phrase=None) -> None:
         """Settle the request with a stubbed response; nothing reaches the server.
 
-        Settling resolves the event.  Under :data:`ADR_17685_DISPATCH` it also stops the handler
+        Settling resolves the event.  Under :data:`ADR_18279_DISPATCH` it also stops the handler
         chain; until then every matching handler still runs and their outcomes
         are merged.
 
@@ -793,7 +795,7 @@ class Request(_Event):
         """Send the request now, with any staged mutations.
 
         ``submit`` is never required — a request nothing settles continues
-        anyway.  Under :data:`ADR_17685_DISPATCH` it settles the request and
+        anyway.  Under :data:`ADR_18279_DISPATCH` it settles the request and
         stops the handler chain, overriding what a handler registered earlier
         would have done; until then later handlers still run and may change
         what is sent.
@@ -1001,7 +1003,7 @@ class Response(_Event):
     def fail(self) -> None:
         """Settle the response as a failed request.
 
-        Settling resolves the event.  Under :data:`ADR_17685_DISPATCH` it also stops the handler
+        Settling resolves the event.  Under :data:`ADR_18279_DISPATCH` it also stops the handler
         chain; until then every matching handler still runs and their outcomes
         are merged.
         """
@@ -1020,7 +1022,7 @@ class Response(_Event):
     ) -> None:
         """Deliver the response now, with any staged mutations.
 
-        Under :data:`ADR_17685_DISPATCH` it settles the response and stops the
+        Under :data:`ADR_18279_DISPATCH` it settles the response and stops the
         handler chain; until then later handlers still run.
 
         A replacement body is delivered as a replacement response; other
@@ -1092,6 +1094,7 @@ class Response(_Event):
         # A replacement response replaces everything, so carry over the
         # current (possibly mutated) status and headers alongside the body.
         # An explicit set_headers({}) is sent as an empty list so it clears them.
+        headers: list[Header] | UnsetType
         if "headers" in self._mutations:
             headers = _header_records(self.headers)
         else:
@@ -1176,7 +1179,7 @@ class AuthenticationRequest(_Event):
     def authenticate(self, username: str, password: str) -> None:
         """Settle the challenge with the given credentials.
 
-        Settling resolves the challenge.  Under :data:`ADR_17685_DISPATCH` it also stops the handler
+        Settling resolves the challenge.  Under :data:`ADR_18279_DISPATCH` it also stops the handler
         chain; until then every matching handler still runs and their outcomes
         are merged.
         """
@@ -1189,7 +1192,7 @@ class AuthenticationRequest(_Event):
     def cancel(self) -> None:
         """Cancel the challenge, failing the request with an auth error.
 
-        Settling resolves the challenge.  Under :data:`ADR_17685_DISPATCH` it also stops the handler
+        Settling resolves the challenge.  Under :data:`ADR_18279_DISPATCH` it also stops the handler
         chain; until then every matching handler still runs and their outcomes
         are merged.
         """
@@ -1238,15 +1241,6 @@ class AuthenticationRequest(_Event):
 # --------------------------------------------------------------------------
 # Registries
 # --------------------------------------------------------------------------
-
-
-def default_window_handle(network: Any) -> str:
-    """The window handle a handler is scoped to when none was given.
-
-    Any failure propagates: falling back to no scope would silently widen a
-    handler meant for one window to every window in the session.
-    """
-    return network._driver.current_window_handle
 
 
 def record_handler_error(network: Any, error: BaseException, label: str) -> None:
@@ -1347,7 +1341,7 @@ class _BaseHandlerRegistry:
             self._network._commands,
             params,
             deferred=True,
-            merge_outcomes=not ADR_17685_DISPATCH,
+            merge_outcomes=not ADR_18279_DISPATCH,
         )
 
     def add_handler(
@@ -1365,8 +1359,6 @@ class _BaseHandlerRegistry:
         if collect_body and not self._supports_body_collection:
             raise ValueError(f"A {self._label} cannot collect a body; only request bodies are collected")
         patterns = normalize_url_patterns(url_patterns)
-        if window_handle is None and user_context is None:
-            window_handle = self._default_window_handle()
         if self._handlers:
             self._warn_about_chain()
         contexts = [window_handle] if window_handle is not None else None
@@ -1438,19 +1430,8 @@ class _BaseHandlerRegistry:
         except Exception:
             logger.debug("Releasing the %s subscription after a failed registration failed", self._label, exc_info=True)
 
-    def _default_window_handle(self) -> str | None:
-        if ADR_17685_DISPATCH:
-            return default_window_handle(self._network)
-        self._network._warn_once(
-            "default-scope",
-            "A network handler registered without window_handle or user_context applies to every window; "
-            "in a future release it will apply only to the window that is current when it is registered. "
-            "Pass window_handle or user_context to choose the scope now.",
-        )
-        return None
-
     def _warn_about_chain(self) -> None:
-        if ADR_17685_DISPATCH or self._warned_about_chain:
+        if ADR_18279_DISPATCH or self._warned_about_chain:
             return
         self._warned_about_chain = True
         self._network._warn_once(
@@ -1519,7 +1500,7 @@ class _BaseHandlerRegistry:
         with self._registration_lock:
             ours = bool(self.intercept_ids() & blocking_intercepts)
         wrapped = self._wrap(params)
-        if ADR_17685_DISPATCH:
+        if ADR_18279_DISPATCH:
             error = self._run_chain(wrapped, params, blocking_intercepts)
         else:
             error = None
@@ -1542,7 +1523,7 @@ class _BaseHandlerRegistry:
 
     def _recover_from_failed_resolution(self, wrapped, error: Exception) -> None:
         """Fail an event whose resolving command the remote end rejected, so it does not stay blocked."""
-        if ADR_17685_DISPATCH:
+        if ADR_18279_DISPATCH:
             record_handler_error(self._network, error, f"the command resolving a {wrapped._noun}")
         else:
             logger.warning("Resolving a %s failed; failing it instead", wrapped._noun, exc_info=error)
