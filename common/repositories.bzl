@@ -200,8 +200,8 @@ js_library(
 
     http_archive(
         name = "linux_chrome",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/linux64/chrome-linux64.zip",
-        sha256 = "59e3b43f8b3aaa292238fbdcfb36a93127debd53e212510dcdc2cc8812b4b57e",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.91/linux64/chrome-linux64.zip",
+        sha256 = "698ca3c5923b1e35eb5dbcb2e7a698b9fb3d68a8dc7cc8d76ad8ca68d652391a",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -221,8 +221,8 @@ js_library(
     )
     http_archive(
         name = "mac_chrome",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/mac-arm64/chrome-mac-arm64.zip",
-        sha256 = "6caf16b007aafaf6d4a4db252262be8ebbf0d91a2af005257e388996dbe463d6",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.91/mac-arm64/chrome-mac-arm64.zip",
+        sha256 = "696ffd751ec30de5fabaaf2d4a262a3fbc3ab2eda7df3b013cbde420e4cb47a1",
         strip_prefix = "chrome-mac-arm64",
         patch_cmds = [
             "mv 'Google Chrome for Testing.app' Chrome.app",
@@ -242,8 +242,8 @@ js_library(
     )
     http_archive(
         name = "linux_chromedriver",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/linux64/chromedriver-linux64.zip",
-        sha256 = "afabc2d0f866af4d9e209389f930ce34b5f2d365fb1b6c83874845cc123b0e2e",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.91/linux64/chromedriver-linux64.zip",
+        sha256 = "1ae72e2eea6b91685792f5f19258fc9a89663d31c379a1e2d0c4dbaf3e1a7df4",
         strip_prefix = "chromedriver-linux64",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
@@ -260,8 +260,8 @@ js_library(
 
     http_archive(
         name = "mac_chromedriver",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/mac-arm64/chromedriver-mac-arm64.zip",
-        sha256 = "7f9653f99ff26c4649dd7dc771c0c5a28248d836dd8bae6e71227b3d35cfd642",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.91/mac-arm64/chromedriver-mac-arm64.zip",
+        sha256 = "151f6c7c60484ccd0ab8f91c4623efb0cc9d9f85c2ad22092694da8172e9c347",
         strip_prefix = "chromedriver-mac-arm64",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
