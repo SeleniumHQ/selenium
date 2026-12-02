@@ -25,11 +25,17 @@ subresource loads held in the ledger until their ``load``/``error`` (or, for
 media, first-data/``suspend``) events fire.
 """
 
+import pytest
+
 from selenium.webdriver.support.ui import WebDriverWait
 
 
+# Navigation installs the preload only for sessions that opted in.
+pytestmark = pytest.mark.interaction_readiness
+
+
 def _navigate(driver, pages, name, wait="complete"):
-    """Navigate to a served page via BiDi, which registers the preload."""
+    """Navigate to a served page via BiDi, which registers the preload (opted in by ``pytestmark``)."""
     driver.browsing_context.navigate(
         context=driver.current_window_handle,
         url=pages.url(name),

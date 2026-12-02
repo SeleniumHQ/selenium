@@ -358,9 +358,13 @@ class WebDriver(BaseWebDriver):
         elif isinstance(options, list):
             capabilities = create_matches(options)
             _ignore_local_proxy = False
+            # Which entry the remote end matched is unknown, so the preload is
+            # only installed when every candidate asked for it.
+            self._interaction_readiness = all(getattr(o, "interaction_readiness", False) for o in options)
         else:
             capabilities = options.to_capabilities()
             _ignore_local_proxy = options._ignore_local_proxy
+            self._interaction_readiness = getattr(options, "interaction_readiness", False)
         self.command_executor = command_executor
         if isinstance(self.command_executor, (str, bytes)):
             self.command_executor = get_remote_connection(
@@ -623,10 +627,13 @@ class WebDriver(BaseWebDriver):
 
         The polyfill installs ``window.__quiescence`` before any page script
         runs, letting callers observe when the document has no pending timers,
-        network requests, or animation loops. It is registered from
+        network requests, or animation loops. When the session opted in with
+        ``options.interaction_readiness`` it is registered from
         ``browsing_context.navigate()`` (which, unlike ``get()``, does not wait
-        for the page to load) so the oracle is available on the document that
-        navigation creates and on every subsequent one.
+        for the page to load), so the oracle is available on the document that
+        navigation creates and on every subsequent one. Otherwise the first
+        readiness wait registers it, and the document already loaded reports its
+        missing history as ``late-install`` rather than reading as quiet.
 
         Injection is best-effort: it only runs when the session negotiated a
         BiDi WebSocket (``webSocketUrl`` capability), and any failure is logged

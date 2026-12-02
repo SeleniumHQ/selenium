@@ -18,7 +18,8 @@
 """Integration tests for the quiescence polyfill injected as a BiDi preload.
 
 ``browsing_context.navigate()`` registers ``javascript/atoms/quiescence.js`` as
-a preload script when the session negotiated a BiDi WebSocket, so
+a preload script when the session negotiated a BiDi WebSocket and opted in
+with ``options.interaction_readiness``, so
 ``window.__quiescence`` is installed before any page script runs. Unlike
 ``driver.get()``, BiDi navigation does not wait for the page to load, which is
 where the quiescence oracle earns its keep.
@@ -31,8 +32,12 @@ import pytest
 from selenium.webdriver.support.ui import WebDriverWait
 
 
+# Navigation installs the preload only for sessions that opted in.
+pytestmark = pytest.mark.interaction_readiness
+
+
 def _navigate(driver, pages, name):
-    """Navigate to a served page via BiDi, which registers the preload."""
+    """Navigate to a served page via BiDi, which registers the preload (opted in by ``pytestmark``)."""
     driver.browsing_context.navigate(
         context=driver.current_window_handle,
         url=pages.url(name),
