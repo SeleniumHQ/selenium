@@ -107,17 +107,17 @@ def commands_for(conn):
 
 
 @pytest.fixture(autouse=True)
-def adr_17685_dispatch(monkeypatch):
-    """Most tests pin the ``ADR_17685_DISPATCH`` behavior that a later release switches on.
+def adr_18279_dispatch(monkeypatch):
+    """Most tests pin the ``ADR_18279_DISPATCH`` behavior that a later release switches on.
 
     Tests of the behavior that ships until then request ``earlier_dispatch``.
     """
-    monkeypatch.setattr(_network_handlers, "ADR_17685_DISPATCH", True)
+    monkeypatch.setattr(_network_handlers, "ADR_18279_DISPATCH", True)
 
 
 @pytest.fixture
 def earlier_dispatch(monkeypatch):
-    monkeypatch.setattr(_network_handlers, "ADR_17685_DISPATCH", False)
+    monkeypatch.setattr(_network_handlers, "ADR_18279_DISPATCH", False)
 
 
 def make_before_request_event(
@@ -1276,33 +1276,15 @@ def test_response_handlers_cannot_collect_a_body():
 # --------------------------------------------------------------------------
 
 
-def test_handlers_default_to_the_current_window_handle():
+def test_an_unscoped_handler_applies_to_every_window():
     conn = FakeConnection()
     network = Network(FakeDriver(conn, "window-1"))
 
-    network.add_request_handler(lambda request: None)
-
-    params = conn.commands_named("network.addIntercept")[0]["params"]
-    assert params["contexts"] == ["window-1"]
-
-
-def test_an_unresolvable_window_handle_fails_registration_rather_than_widening_scope():
-    class ClosedWindowDriver(FakeDriver):
-        @property
-        def current_window_handle(self):
-            raise RuntimeError("no such window")
-
-        @current_window_handle.setter
-        def current_window_handle(self, value):
-            pass
-
-    conn = FakeConnection()
-    network = Network(ClosedWindowDriver(conn))
-
-    with pytest.raises(RuntimeError, match="no such window"):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         network.add_request_handler(lambda request: None)
 
-    assert conn.commands_named("network.addIntercept") == []
+    assert "contexts" not in conn.commands_named("network.addIntercept")[0]["params"]
 
 
 def test_a_window_handle_scopes_the_intercept():
@@ -2017,7 +1999,7 @@ def test_an_unknown_attribute_is_not_forwarded():
     network = Network(FakeDriver(FakeConnection()))
 
     with pytest.raises(AttributeError, match="no attribute 'add_intercepts'"):
-        network.add_intercepts
+        _ = network.add_intercepts
 
 
 def test_intercepts_is_deprecated_and_lists_the_handlers_intercepts():
@@ -2030,7 +2012,7 @@ def test_intercepts_is_deprecated_and_lists_the_handlers_intercepts():
 
 
 # --------------------------------------------------------------------------
-# Until ADR_17685_DISPATCH is switched on
+# Until ADR_18279_DISPATCH is switched on
 # --------------------------------------------------------------------------
 
 
@@ -2123,28 +2105,6 @@ def test_a_handler_exception_is_still_logged_and_processing_continues(caplog):
 
 
 @pytest.mark.usefixtures("earlier_dispatch")
-def test_an_unscoped_handler_still_sees_every_window_and_says_so():
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn, "window-1"))
-
-    with pytest.warns(DeprecationWarning, match="applies to every window"):
-        network.add_request_handler(lambda request: None)
-
-    assert "contexts" not in conn.commands_named("network.addIntercept")[0]["params"]
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_naming_a_scope_avoids_the_default_scope_warning(recwarn):
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn, "window-1"))
-
-    network.add_request_handler(lambda request: None, window_handle="window-1")
-
-    assert conn.commands_named("network.addIntercept")[0]["params"]["contexts"] == ["window-1"]
-    assert not [w for w in recwarn if issubclass(w.category, DeprecationWarning)]
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
 def test_a_second_handler_in_a_family_warns_once_that_ordering_changes():
     network = Network(FakeDriver(FakeConnection()))
     network.add_request_handler(lambda request: None, window_handle="window-1")
@@ -2166,9 +2126,9 @@ def test_a_failed_subscription_installs_no_intercept():
     conn = FakeConnection(fail_methods={"session.subscribe"})
     network = Network(FakeDriver(conn))
 
-    with pytest.raises(RuntimeError, match="session.subscribe"):
+    with pytest.raises(RuntimeError, match=r"session\.subscribe"):
         network.add_request_handler(lambda request: None)
-    with pytest.raises(RuntimeError, match="session.subscribe"):
+    with pytest.raises(RuntimeError, match=r"session\.subscribe"):
         network.add_extra_header("x-test", "value")
 
     assert conn.commands_named("network.addIntercept") == []
@@ -2244,8 +2204,7 @@ def test_a_rejected_continue_fails_the_request_without_raising_in_earlier_dispat
     conn = FakeConnection(fail_methods={"network.continueRequest"})
     network = Network(FakeDriver(conn))
 
-    with pytest.warns(DeprecationWarning):
-        network.add_request_handler(lambda request: request.set_method("BREW"))
+    network.add_request_handler(lambda request: request.set_method("BREW"))
     dispatch_event(conn, make_before_request_event())
 
     assert len(conn.commands_named("network.failRequest")) == 1
@@ -2262,8 +2221,7 @@ def test_extra_headers_reach_a_request_a_handler_submits_in_earlier_dispatch(ear
     network = Network(FakeDriver(conn))
 
     network.add_extra_header("x-test", "value")
-    with pytest.warns(DeprecationWarning):
-        network.add_request_handler(lambda request: request.submit(method="POST"))
+    network.add_request_handler(lambda request: request.submit(method="POST"))
     dispatch_event(conn, make_before_request_event(intercepts=("intercept-1", "intercept-2")))
 
     continues = conn.commands_named("network.continueRequest")
@@ -2330,7 +2288,7 @@ def test_replacing_a_response_body_after_clearing_its_headers_sends_none():
 
 
 @pytest.mark.parametrize(
-    "url, expected",
+    ("url", "expected"),
     [
         ("https://example.com/", True),
         ("https://EXAMPLE.com:443/", True),

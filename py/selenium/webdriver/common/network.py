@@ -159,7 +159,8 @@ class Network:
             collect_body: Collect the request body so the handler can read
                 ``request.body``. Bodies are not available otherwise, and
                 Selenium owns the collector's lifecycle and size cap.
-            window_handle: The window handle the handler applies to.
+            window_handle: The window handle the handler applies to. With neither
+                this nor ``user_context``, the handler applies to every window.
             user_context: The user context the handler applies to, covering
                 every window handle in it including ones opened later. Mutually
                 exclusive with ``window_handle``.
@@ -250,7 +251,8 @@ class Network:
                 handler, in the forms :meth:`add_request_handler` accepts.
                 Defaults to matching everything.
             callback: The handler callable.
-            window_handle: The window handle the handler applies to.
+            window_handle: The window handle the handler applies to. With neither
+                this nor ``user_context``, the handler applies to every window.
             user_context: The user context the handler applies to. Mutually
                 exclusive with ``window_handle``.
 
@@ -304,7 +306,8 @@ class Network:
                 handler, in the forms :meth:`add_request_handler` accepts.
                 Defaults to matching everything.
             callback: The handler callable.
-            window_handle: The window handle the handler applies to.
+            window_handle: The window handle the handler applies to. With neither
+                this nor ``user_context``, the handler applies to every window.
             user_context: The user context the handler applies to. Mutually
                 exclusive with ``window_handle``.
 
@@ -343,7 +346,8 @@ class Network:
             password: The password for the challenge.
             url_patterns: URL patterns limiting which challenges are answered.
                 Defaults to matching everything.
-            window_handle: The window handle the handler applies to.
+            window_handle: The window handle the handler applies to. With neither
+                this nor ``user_context``, the handler applies to every window.
             user_context: The user context the handler applies to. Mutually
                 exclusive with ``window_handle``.
 
