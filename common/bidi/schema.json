@@ -2511,22 +2511,6 @@
       "outbound": false,
       "inbound": false
     },
-    "session.SubscribeResult": {
-      "kind": "record",
-      "fields": [
-        {
-          "name": "subscription",
-          "wire": "subscription",
-          "required": true,
-          "type": {
-            "ref": "session.Subscription"
-          }
-        }
-      ],
-      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-sessionsubscriberesult",
-      "outbound": false,
-      "inbound": true
-    },
     "session.Unsubscribe": {
       "kind": "record",
       "fields": [
@@ -10172,7 +10156,23 @@
               }
             ],
             "scalar": "string"
-          }
+          },
+          "tuple": [
+            {
+              "union": [
+                {
+                  "ref": "script.LocalValue"
+                },
+                {
+                  "primitive": "string"
+                }
+              ],
+              "scalar": "string"
+            },
+            {
+              "ref": "script.LocalValue"
+            }
+          ]
         }
       },
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-scriptmappinglocalvalue"
@@ -11124,7 +11124,23 @@
               }
             ],
             "scalar": "string"
-          }
+          },
+          "tuple": [
+            {
+              "union": [
+                {
+                  "ref": "script.RemoteValue"
+                },
+                {
+                  "primitive": "string"
+                }
+              ],
+              "scalar": "string"
+            },
+            {
+              "ref": "script.RemoteValue"
+            }
+          ]
         }
       },
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-scriptmappingremotevalue"
@@ -16716,7 +16732,8 @@
       "kind": "alias",
       "type": {
         "ref": "digitalCredentials.SetVirtualWalletBehavior"
-      }
+      },
+      "specHref": "https://w3c-fedid.github.io/digital-credentials/#cddl-type-digitalcredentialscommand"
     },
     "network.ResponseData": {
       "kind": "record",
@@ -16827,6 +16844,22 @@
         }
       ],
       "specHref": "https://w3c.github.io/webdriver-bidi/#type-network-ResponseData",
+      "outbound": false,
+      "inbound": true
+    },
+    "session.SubscribeResult": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "subscription",
+          "wire": "subscription",
+          "required": false,
+          "type": {
+            "ref": "session.Subscription"
+          }
+        }
+      ],
+      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-sessionsubscriberesult",
       "outbound": false,
       "inbound": true
     },

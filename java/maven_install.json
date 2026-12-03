@@ -56,7 +56,7 @@
     "org.hamcrest:hamcrest-all": -1673756380,
     "org.hamcrest:hamcrest-core": 168210752,
     "org.hsqldb:hsqldb": 1426553323,
-    "org.htmlunit:htmlunit-core-js": 1822787617,
+    "org.htmlunit:htmlunit-core-js": 25836258,
     "org.jboss.marshalling:jboss-marshalling": -970194822,
     "org.jetbrains:annotations": 989775437,
     "org.jsoup:jsoup": -1040080959,
@@ -68,7 +68,7 @@
     "org.junit.platform:junit-platform-launcher": -354104948,
     "org.junit.platform:junit-platform-reporting": 1896713402,
     "org.junit:junit-bom": 934130879,
-    "org.mockito:mockito-core": -466787559,
+    "org.mockito:mockito-core": 2031228378,
     "org.redisson:redisson": -362652470,
     "org.seleniumhq.selenium:selenium-api": 1359790425,
     "org.seleniumhq.selenium:selenium-remote-driver": -1144232444,
@@ -89,7 +89,7 @@
     "cglib:cglib-nodep:jar:sources": 193544996,
     "com.beust:jcommander": -2120169146,
     "com.beust:jcommander:jar:sources": -171511633,
-    "com.esotericsoftware:kryo": -693368450,
+    "com.esotericsoftware:kryo": -424657023,
     "com.esotericsoftware:kryo:jar:sources": 1494540957,
     "com.esotericsoftware:minlog": -2001219566,
     "com.esotericsoftware:minlog:jar:sources": 272312478,
@@ -127,7 +127,7 @@
     "com.google.auto.service:auto-service:jar:sources": -1296332334,
     "com.google.auto:auto-common": 1455233952,
     "com.google.auto:auto-common:jar:sources": -542679945,
-    "com.google.closure-stylesheets:closure-stylesheets": 676616526,
+    "com.google.closure-stylesheets:closure-stylesheets": -1407442209,
     "com.google.closure-stylesheets:closure-stylesheets:jar:sources": -1461998056,
     "com.google.code.findbugs:jsr305": 870839855,
     "com.google.code.findbugs:jsr305:jar:sources": -935881202,
@@ -308,8 +308,8 @@
     "junit:junit": -149895345,
     "junit:junit:jar:sources": 940567721,
     "net.bytebuddy:byte-buddy": 858364056,
-    "net.bytebuddy:byte-buddy-agent": 1099087346,
-    "net.bytebuddy:byte-buddy-agent:jar:sources": 1414786109,
+    "net.bytebuddy:byte-buddy-agent": -433855907,
+    "net.bytebuddy:byte-buddy-agent:jar:sources": 1256108148,
     "net.bytebuddy:byte-buddy:jar:sources": -962903092,
     "net.java.dev.javacc:javacc": 1095796166,
     "net.java.dev.javacc:javacc:jar:sources": -1183405047,
@@ -353,14 +353,14 @@
     "org.commonmark:commonmark:jar:sources": 134511725,
     "org.dom4j:dom4j": -355280329,
     "org.dom4j:dom4j:jar:sources": 1794439119,
-    "org.easymock:easymock": 1823521609,
+    "org.easymock:easymock": 289523478,
     "org.easymock:easymock:jar:sources": 1100555462,
     "org.eclipse.mylyn.github:org.eclipse.egit.github.core": 456751666,
     "org.eclipse.mylyn.github:org.eclipse.egit.github.core:jar:sources": -1002647383,
     "org.hsqldb:hsqldb": 331478029,
     "org.hsqldb:hsqldb:jar:sources": -212896903,
-    "org.htmlunit:htmlunit-core-js": 1020181799,
-    "org.htmlunit:htmlunit-core-js:jar:sources": -606156255,
+    "org.htmlunit:htmlunit-core-js": 654190399,
+    "org.htmlunit:htmlunit-core-js:jar:sources": -167561982,
     "org.jboss.marshalling:jboss-marshalling": 1584464300,
     "org.jboss.marshalling:jboss-marshalling:jar:sources": -444808379,
     "org.jetbrains:annotations": -1687668980,
@@ -385,10 +385,10 @@
     "org.junit.platform:junit-platform-launcher:jar:sources": 1409824250,
     "org.junit.platform:junit-platform-reporting": 1588112906,
     "org.junit.platform:junit-platform-reporting:jar:sources": 1717223596,
-    "org.mockito:mockito-core": -1622438436,
-    "org.mockito:mockito-core:jar:sources": 1799409451,
-    "org.objenesis:objenesis": 1798216877,
-    "org.objenesis:objenesis:jar:sources": 1586171112,
+    "org.mockito:mockito-core": 869067950,
+    "org.mockito:mockito-core:jar:sources": 1615162356,
+    "org.objenesis:objenesis": -1427350211,
+    "org.objenesis:objenesis:jar:sources": 2012778666,
     "org.opentest4j.reporting:open-test-reporting-tooling-spi": -1725000643,
     "org.opentest4j.reporting:open-test-reporting-tooling-spi:jar:sources": -160176410,
     "org.opentest4j:opentest4j": -1711174392,
@@ -405,7 +405,7 @@
     "org.ow2.asm:asm:jar:sources": -213462900,
     "org.reactivestreams:reactive-streams": -164947187,
     "org.reactivestreams:reactive-streams:jar:sources": -122882922,
-    "org.redisson:redisson": -1560059097,
+    "org.redisson:redisson": 803002050,
     "org.redisson:redisson:jar:sources": 1741527651,
     "org.rnorth.duct-tape:duct-tape": 133152594,
     "org.rnorth.duct-tape:duct-tape:jar:sources": -1798015648,
@@ -442,9 +442,9 @@
     "org.zeromq:jeromq:jar:sources": -1982898923,
     "redis.clients.authentication:redis-authx-core": 735969453,
     "redis.clients.authentication:redis-authx-core:jar:sources": 698347100,
-    "uk.org.webcompere:system-stubs-core": 1044570886,
+    "uk.org.webcompere:system-stubs-core": -587490544,
     "uk.org.webcompere:system-stubs-core:jar:sources": 550621394,
-    "uk.org.webcompere:system-stubs-jupiter": -1770030562,
+    "uk.org.webcompere:system-stubs-jupiter": -270361080,
     "uk.org.webcompere:system-stubs-jupiter:jar:sources": 409043156
   },
   "artifacts": {
@@ -1246,10 +1246,10 @@
     },
     "net.bytebuddy:byte-buddy-agent": {
       "shasums": {
-        "jar": "a9ba887dca252ad61b7d5153294f34e6f3bdf4b2736b04373d13615a695fc0ff",
-        "sources": "5b55d495b7bb7a174e8661a5f1944ce83f300cca55ba31021704934bbe0d1d6b"
+        "jar": "4d72f491b272f461d9476018aada019fa366ddb07a6feece9340bb5b5ab64bdd",
+        "sources": "475e638da086365e9bfc0c2a29e1d6346f360b132df391651afd2708900dec13"
       },
-      "version": "1.17.7"
+      "version": "1.18.17"
     },
     "net.java.dev.javacc:javacc": {
       "shasums": {
@@ -1421,10 +1421,10 @@
     },
     "org.htmlunit:htmlunit-core-js": {
       "shasums": {
-        "jar": "ac8a26fc2b28076356824f7fb8eec22b68bf6ca31dfce7b5ecf0a160b2c352e4",
-        "sources": "ad2018db2d881543558fc5e0fd6b70e08a226a0c9b7cc3093c0ac61bdda9b3c5"
+        "jar": "0eae4cce8edeb73f11f1d198a93c3ed6fb44e86f32d370880b2dbfd490298bda",
+        "sources": "bbb18f92e8447343eb0f99eae03ce8c8c1747547cc1f85d67b133ace361cb047"
       },
-      "version": "5.8.0"
+      "version": "5.9.0"
     },
     "org.jboss.marshalling:jboss-marshalling": {
       "shasums": {
@@ -1512,17 +1512,17 @@
     },
     "org.mockito:mockito-core": {
       "shasums": {
-        "jar": "97a1f835ad84075255aa37809e4379eff541273c02c6201cbad49bd5950932cd",
-        "sources": "6941ad79b3a92ba2dbd8a00570b0e2dcaf15529de4452c789454f11660f03bf7"
+        "jar": "46a226f2a021720a8fef4cf72e2a2b4029303f6306797443b1c028951305514c",
+        "sources": "497f53b2a28e45c10f5e415850e7ab4ed876e5074162e0433b68fb5315359338"
       },
-      "version": "5.24.0"
+      "version": "5.25.0"
     },
     "org.objenesis:objenesis": {
       "shasums": {
-        "jar": "02dfd0b0439a5591e35b708ed2f5474eb0948f53abf74637e959b8e4ef69bfeb",
-        "sources": "d06164f8ca002c8ef193cef2d682822014dd330505616af93a3fb64226fc131d"
+        "jar": "6ecc0fc776af04e2bfd2bf42d618ab5161440dcb8a0e7dff9e84c065c7cec3dd",
+        "sources": "af21c7512521755acc9d65018639a0e898046cb4b130343a05ea7c1fd46648a5"
       },
-      "version": "3.3"
+      "version": "3.6"
     },
     "org.opentest4j.reporting:open-test-reporting-tooling-spi": {
       "shasums": {
@@ -1726,11 +1726,10 @@
     "com.google.guava:failureaccess:1.0.1": "com.google.guava:failureaccess:1.0.3",
     "commons-io:commons-io:2.20.0": "commons-io:commons-io:2.22.0",
     "io.projectreactor:reactor-core:3.8.5": "io.projectreactor:reactor-core:3.8.7",
-    "net.bytebuddy:byte-buddy-agent:1.17.4": "net.bytebuddy:byte-buddy-agent:1.17.7",
+    "net.bytebuddy:byte-buddy-agent:1.17.4": "net.bytebuddy:byte-buddy-agent:1.18.17",
     "org.apache.commons:commons-lang3:3.18.0": "org.apache.commons:commons-lang3:3.21.0",
     "org.apache.commons:commons-lang3:3.20.0": "org.apache.commons:commons-lang3:3.21.0",
-    "org.objenesis:objenesis:1.2": "org.objenesis:objenesis:3.3",
-    "org.objenesis:objenesis:3.6": "org.objenesis:objenesis:3.3",
+    "org.objenesis:objenesis:1.2": "org.objenesis:objenesis:3.6",
     "org.reactivestreams:reactive-streams:1.0.4": "org.reactivestreams:reactive-streams:1.0.3",
     "org.yaml:snakeyaml:2.5": "org.yaml:snakeyaml:2.6"
   },
@@ -2252,8 +2251,7 @@
     ],
     "org.mockito:mockito-core": [
       "net.bytebuddy:byte-buddy",
-      "net.bytebuddy:byte-buddy-agent",
-      "org.objenesis:objenesis"
+      "net.bytebuddy:byte-buddy-agent"
     ],
     "org.opentest4j.reporting:open-test-reporting-tooling-spi": [
       "org.apiguardian:apiguardian-api"

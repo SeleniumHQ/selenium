@@ -22,9 +22,9 @@ require File.expand_path('../spec_helper', __dir__)
 module Selenium
   module WebDriver
     module Remote
-      describe BiDiBridge do
+      describe BiDiConnection do
         let(:http) { WebDriver::Remote::Http::Default.new.tap { |client| client.server_url = 'http://localhost' } }
-        let(:bridge) { described_class.new(http_client: http) }
+        let(:bridge) { Bridge.new(http_client: http) }
 
         def stub_new_session(web_socket_url)
           capabilities = {'browserName' => 'safari', 'webSocketUrl' => web_socket_url}
@@ -36,21 +36,21 @@ module Selenium
           it 'raises a clear error when webSocketUrl is returned as a boolean' do
             stub_new_session(true)
 
-            expect { bridge.create_session(Capabilities.new) }
+            expect { bridge.create_session({}) }
               .to raise_error(Error::WebDriverError, /did not return a valid webSocketUrl/)
           end
 
           it 'raises a clear error when webSocketUrl is not a ws(s) url' do
             stub_new_session('http://localhost:1234/session/foo')
 
-            expect { bridge.create_session(Capabilities.new) }
+            expect { bridge.create_session({}) }
               .to raise_error(Error::WebDriverError, /did not return a valid webSocketUrl/)
           end
 
           it 'quits the remote session when the webSocketUrl is invalid' do
             stub_new_session(true)
 
-            expect { bridge.create_session(Capabilities.new) }.to raise_error(Error::WebDriverError)
+            expect { bridge.create_session({}) }.to raise_error(Error::WebDriverError)
             expect(http).to have_received(:request).at_least(:twice)
           end
         end
@@ -67,7 +67,7 @@ module Selenium
             allow(http).to receive(:request).with(:get, URI("#{session_url}/title"), any_args)
                                             .and_return('value' => 'title')
             allow(BiDi).to receive(:new).and_return(instance_double(BiDi, ws: connection, close: nil))
-            bridge.create_session(Capabilities.new)
+            bridge.create_session({})
             bridge.listener_errors.add(error)
           end
 
@@ -108,6 +108,21 @@ module Selenium
           end
         end
 
+        describe 'browser features' do
+          it 'keeps the Firefox extension commands' do
+            capabilities = {'browserName' => 'firefox', 'webSocketUrl' => 'ws://localhost/session/foo'}
+            allow(http).to receive(:request).and_return('value' => {'sessionId' => 'foo',
+                                                                    'capabilities' => capabilities})
+            connection = instance_double(WebSocketConnection, before_send: [])
+            allow(BiDi).to receive(:new).and_return(instance_double(BiDi, ws: connection))
+
+            bridge.create_session({})
+
+            expect(bridge.method(:install_web_extension).owner).to eq(Firefox::Features)
+            expect(bridge.method(:uninstall_web_extension).owner).to eq(Firefox::Features)
+          end
+        end
+
         describe 'navigation' do
           let(:connection) { instance_double(WebSocketConnection, before_send: []) }
           let(:window_url) { URI('http://localhost/session/foo/window') }
@@ -124,7 +139,7 @@ module Selenium
                                                    .and_return('result' => {'subscription' => 'sub-1'})
             allow(connection).to receive(:send_cmd).with(hash_including(method: 'browsingContext.getTree'))
                                                    .and_return('result' => {'contexts' => []})
-            bridge.create_session(Capabilities.new)
+            bridge.create_session({})
           end
 
           it 'navigates the window it switched to' do

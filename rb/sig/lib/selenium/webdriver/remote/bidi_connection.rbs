@@ -15,20 +15,33 @@
 # specific language governing permissions and limitations
 # under the License.
 
-"""This module contains some decorators that can be used to support the page models.
 
-For example for an action that needs a page to be fully loaded, the @require_loaded
-decorator will make sure the page is loaded before the call is invoked.
-This pattern is also useful for waiting for certain asynchronous events
-to happen before executing certain actions.
-"""
+module Selenium
+  module WebDriver
+    module Remote
+      module BiDiConnection : Bridge
+        @connection: untyped
 
+        attr_reader bidi: BiDi
 
-def require_loaded(func):
-    def load_page(page, *params, **kwds):
-        if not page.is_loaded():
-            page.load()
-        assert page.is_loaded(), "page should be loaded by now"
-        return func(page, *params, **kwds)
+        attr_reader connection: untyped
 
-    return load_page
+        attr_reader context_tree: BiDi::ContextTree
+
+        attr_reader listener_errors: ListenerErrors
+
+        def quit: () -> void
+
+        def close: () -> void
+
+        private
+
+        def connect_bidi: () -> void
+
+        def execute: (Symbol command, *untyped) -> untyped
+
+        def validated_socket_url: () -> String
+      end
+    end
+  end
+end

@@ -25,8 +25,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.NoSuchFrameException;
 import org.openqa.selenium.WindowType;
-import org.openqa.selenium.bidi.BiDiException;
 import org.openqa.selenium.bidi.protocol.browsingcontext.CloseParameters;
 import org.openqa.selenium.bidi.protocol.browsingcontext.ContextCreatedParameters;
 import org.openqa.selenium.bidi.protocol.browsingcontext.CreateParameters;
@@ -140,7 +140,7 @@ class BrowsingContextModuleTest extends JupiterTestBase {
 
     assertThatThrownBy(
             () -> browsingContext.getTree(new GetTreeParameters().setRoot(window.getContext())))
-        .isInstanceOf(BiDiException.class)
+        .isInstanceOf(NoSuchFrameException.class)
         .hasMessageContaining("not found");
   }
 
