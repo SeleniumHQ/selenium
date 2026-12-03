@@ -18,6 +18,8 @@
 # under the License.
 
 require 'forwardable'
+require 'uri'
+require_relative 'network/url_patterns'
 
 module Selenium
   module WebDriver
