@@ -27,6 +27,7 @@ UNSET omit-vs-null, and union dispatch.
 
 import json
 import logging
+import sys
 from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
@@ -840,6 +841,20 @@ def test_an_inbound_untyped_field_is_frozen_all_the_way_down():
     assert isinstance(data, MappingProxyType)
     assert data["list"] == (1, {"inner": (2,)})
     assert isinstance(data["list"][1], MappingProxyType)
+
+
+def test_an_inbound_untyped_field_nested_past_the_recursion_limit_is_frozen():
+    depth = sys.getrecursionlimit()
+    value = None
+    for _ in range(depth):
+        value = {"a": [value]}
+
+    level = Loose.from_json({"data": value}).data
+    for _ in range(depth):
+        assert isinstance(level, MappingProxyType)
+        assert isinstance(level["a"], tuple)
+        (level,) = level["a"]
+    assert level is None
 
 
 def test_a_received_record_does_not_alias_the_wire_payload_it_was_read_from():

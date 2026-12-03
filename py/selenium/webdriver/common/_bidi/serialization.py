@@ -36,7 +36,7 @@ import dataclasses
 import logging
 import math
 import re
-from collections.abc import Callable, Hashable, Mapping
+from collections.abc import Callable, Hashable, Iterator, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from importlib import import_module
@@ -223,13 +223,32 @@ def _as_json(value: Any) -> Any:
     return value
 
 
+def _entries(container: list | dict) -> Iterator[tuple[Any, Any]]:
+    return iter(container.items() if isinstance(container, dict) else enumerate(container))
+
+
 def _freeze(value: Any) -> Any:
-    """Parsed JSON made read-only all the way down: arrays become tuples, objects read-only mappings."""
-    if isinstance(value, list):
-        return tuple(_freeze(item) for item in value)
-    if isinstance(value, dict):
-        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
-    return value
+    """Parsed JSON made read-only all the way down: arrays become tuples, objects read-only mappings.
+
+    Walks with an explicit stack rather than recursion, so it handles any depth ``json`` can parse.
+    """
+    if not isinstance(value, (list, dict)):
+        return value
+    # Each entry: a container, its unvisited (key, item) pairs, its frozen items so far, and its key in its parent.
+    stack: list[tuple[list | dict, Iterator[tuple[Any, Any]], dict, Any]] = [(value, _entries(value), {}, None)]
+    while True:
+        container, entries, frozen, key_in_parent = stack[-1]
+        for key, item in entries:
+            if isinstance(item, (list, dict)):
+                stack.append((item, _entries(item), {}, key))
+                break
+            frozen[key] = item
+        else:
+            stack.pop()
+            done = MappingProxyType(frozen) if isinstance(container, dict) else tuple(frozen.values())
+            if not stack:
+                return done
+            stack[-1][2][key_in_parent] = done
 
 
 class Record:
