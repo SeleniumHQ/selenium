@@ -242,17 +242,45 @@ impl IntegerKey<'_> {
 
 pub struct BooleanKey<'a>(pub &'a str, pub bool);
 
+/// Parses a boolean option value coming from the environment or the configuration file.
+///
+/// Returns `None` when the value is empty, so the caller keeps its default. An
+/// unrecognized value is rejected instead of silently disabling options such as
+/// `insecure` or `clear-cache`.
+fn parse_bool_value(source: &str, value: &str) -> Option<bool> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "" => None,
+        "1" | "true" | "yes" | "on" => Some(true),
+        "0" | "false" | "no" | "off" => Some(false),
+        _ => panic!(
+            "Invalid boolean value for {source}: \"{value}\". \
+             Use true/false, 1/0, yes/no, or on/off"
+        ),
+    }
+}
+
 impl BooleanKey<'_> {
     pub fn get_value(&self) -> bool {
         let config = get_config().unwrap_or_default();
         let key = self.0;
-        if config.contains_key(key) {
-            config[key].as_bool().unwrap()
+        if let Some(value) = config.get(key) {
+            let source = format!("{} key '{}'", CONFIG_FILE, key);
+            match value {
+                toml::Value::Boolean(value) => *value,
+                toml::Value::String(value) => parse_bool_value(&source, value).unwrap_or(self.1),
+                toml::Value::Integer(value) => {
+                    parse_bool_value(&source, &value.to_string()).unwrap_or(self.1)
+                }
+                other => panic!(
+                    "Invalid boolean value for {source}: {other}. Expected a boolean or a string"
+                ),
+            }
         } else {
-            env::var(get_env_name(key))
-                .unwrap_or_default()
-                .parse::<bool>()
-                .unwrap_or_else(|_| self.1.to_owned())
+            let env_name = get_env_name(key);
+            env::var(&env_name)
+                .ok()
+                .and_then(|value| parse_bool_value(&env_name, &value))
+                .unwrap_or(self.1)
         }
     }
 }
@@ -310,6 +338,33 @@ mod stats_config_tests {
         for value in [None, Some(""), Some("0"), Some("true")] {
             assert!(!should_avoid_stats(false, value));
         }
+    }
+}
+
+#[cfg(test)]
+mod boolean_value_tests {
+    use super::*;
+
+    #[test]
+    fn truthy_and_falsy_spellings_are_recognized() {
+        for value in ["true", "TRUE", "True", "1", "yes", "YES", "on", " On "] {
+            assert_eq!(parse_bool_value("SE_TEST", value), Some(true), "{value}");
+        }
+        for value in ["false", "FALSE", "False", "0", "no", "NO", "off", " Off "] {
+            assert_eq!(parse_bool_value("SE_TEST", value), Some(false), "{value}");
+        }
+    }
+
+    #[test]
+    fn empty_value_keeps_the_default() {
+        assert_eq!(parse_bool_value("SE_TEST", ""), None);
+        assert_eq!(parse_bool_value("SE_TEST", "   "), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "Invalid boolean value for SE_TEST")]
+    fn unrecognized_value_is_rejected() {
+        parse_bool_value("SE_TEST", "sometimes");
     }
 }
 
