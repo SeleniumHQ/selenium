@@ -29,7 +29,6 @@ module Selenium
       ]
 
       it 'creates default capabilities', skip_if: {browser_family: :safari} do
-        driver = local_driver
         caps = driver.capabilities
         expect(caps.proxy).to be_nil
         expect(caps.browser_version).to match(/^\d\d\d?\./)
@@ -366,8 +365,6 @@ module Selenium
               skip_unless: {bidi: true, reason: 'extensions install over the webExtension BiDi command'} do
         let(:extensions) { '../../../../../common/extensions/' }
 
-        after { |example| quit_driver unless example.skipped? }
-
         describe '#install_web_extension' do
           it 'installs an unpacked directory on any browser' do
             ext = File.expand_path("#{extensions}/webextensions-selenium-example-signed", __dir__)
@@ -377,6 +374,8 @@ module Selenium
             driver.navigate.to url_for('blank.html')
             injected = driver.find_element(id: 'webextensions-selenium-example')
             expect(injected.text).to eq 'Content injected by webextensions-selenium-example'
+          ensure
+            driver.uninstall_web_extension(extension) if extension
           end
         end
 

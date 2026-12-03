@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # Licensed to the Software Freedom Conservancy (SFC) under one
 # or more contributor license agreements.  See the NOTICE file
 # distributed with this work for additional information
@@ -15,26 +17,25 @@
 # specific language governing permissions and limitations
 # under the License.
 
+require File.expand_path('../spec_helper', __dir__)
 
-from selenium.webdriver.common.by import By
+module Selenium
+  module WebDriver
+    class BiDi
+      describe Browser do
+        before { allow(WebDriver.logger).to receive(:deprecate) }
 
+        it 'deprecates construction once in favor of BiDi::Protocol::Browser' do
+          described_class.new(instance_double(BiDi))
 
-class ResultsPage:
-    """This class models a google search result page."""
-
-    def __init__(self, driver):
-        self._driver = driver
-
-    def is_loaded(self):
-        return "/search" in self._driver.get_current_url()
-
-    def load(self):
-        raise Exception("This page shouldn't be loaded directly")
-
-    def link_contains_match_for(self, term):
-        result_section = self._driver.find_element(By.ID, "res")
-        elements = result_section.find_elements(By.XPATH, ".//*[@class='l']")
-        for e in elements:
-            if term in e.get_text():
-                return True
-        return False
+          expect(WebDriver.logger).to have_received(:deprecate)
+            .with('BiDi::Browser',
+                  'BiDi::Protocol::Browser.new(driver)',
+                  id: :bidi_browser,
+                  reference: 'https://www.selenium.dev/documentation/warnings/bidi-implementation/')
+            .once
+        end
+      end
+    end
+  end
+end

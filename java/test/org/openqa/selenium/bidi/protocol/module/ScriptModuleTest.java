@@ -37,8 +37,10 @@ import org.openqa.selenium.bidi.protocol.script.EvaluationResultException;
 import org.openqa.selenium.bidi.protocol.script.EvaluationResultSuccess;
 import org.openqa.selenium.bidi.protocol.script.GetRealmsParameters;
 import org.openqa.selenium.bidi.protocol.script.GetRealmsResult;
+import org.openqa.selenium.bidi.protocol.script.MapRemoteValue;
 import org.openqa.selenium.bidi.protocol.script.MessageParameters;
 import org.openqa.selenium.bidi.protocol.script.NumberValue;
+import org.openqa.selenium.bidi.protocol.script.ObjectRemoteValue;
 import org.openqa.selenium.bidi.protocol.script.RealmDestroyedParameters;
 import org.openqa.selenium.bidi.protocol.script.RealmInfo;
 import org.openqa.selenium.bidi.protocol.script.RemoteValue;
@@ -88,6 +90,23 @@ class ScriptModuleTest extends JupiterTestBase {
     assertThat(args).hasSize(2);
     assertThat(((StringValue) args.get(0)).getValue()).isEqualTo("ARGUMENT_STRING_VALUE");
     assertThat(((NumberValue) args.get(1)).getValue()).isEqualTo(42L);
+  }
+
+  @Test
+  @NeedsFreshDriver
+  void canReceiveMapsAndObjectsAsEntries() {
+    Script script = new Script(driver);
+    ContextTarget target = new ContextTarget(driver.getWindowHandle());
+
+    EvaluationResult result =
+        script.callFunction(
+            new CallFunctionParameters(
+                "() => [new Map([[\"key\", 1], [{}, 2]]), {name: \"value\"}]", false, target));
+
+    EvaluationResultSuccess success = (EvaluationResultSuccess) result;
+    List<RemoteValue> items = ((ArrayRemoteValue) success.getResult()).getValue().orElseThrow();
+    assertThat(((MapRemoteValue) items.get(0)).getValue().orElseThrow()).hasSize(2);
+    assertThat(((ObjectRemoteValue) items.get(1)).getValue().orElseThrow()).hasSize(1);
   }
 
   @Test

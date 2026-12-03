@@ -157,8 +157,37 @@ module Selenium
             end
 
             it 'emits a context created event',
-               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                            reason: 'Safari session.subscribe result fails strict deserialization'} do
+               pending_if: {browser_family: :safari, exception: {class: Error::TimeoutError},
+                            reason: 'Safari sends no BiDi events'} do
+              event_name = 'browsingContext.contextCreated'
+              session = Session.new(driver)
+              events = Queue.new
+              listener = browsing_context.add_context_created_listener { |payload| events << payload }
+              subscription = session.subscribe(events: [event_name]).subscription
+
+              context = browsing_context.create(type: :tab).context
+              created = wait.until do
+                payload = events.pop(timeout: 0)
+                payload if payload&.context == context
+              end
+
+              expect(created).to be_a(BrowsingContext::ContextCreatedParameters)
+              expect(created.user_context).to eq('default')
+              expect(created.parent).to be_nil
+            ensure
+              session.unsubscribe(subscriptions: [subscription]) if subscription.is_a?(String)
+              browsing_context.remove_listener(listener) if listener
+            end
+
+            it 'reports whether a created context has a planned navigation',
+               pending_if: [{browser_family: :chromium,
+                             reason: 'Chrome does not send hasPlannedNavigation; when this passes on Firefox too, ' \
+                                     'delete common/bidi/browsing-context-created-params.cddl'},
+                            {browser: :firefox,
+                             reason: 'https://bugzilla.mozilla.org/show_bug.cgi?id=2070248; when this passes on ' \
+                                     'Chrome too, delete common/bidi/browsing-context-created-params.cddl'},
+                            {browser_family: :safari, exception: {class: Error::TimeoutError},
+                             reason: 'Safari sends no BiDi events'}] do
               event_name = 'browsingContext.contextCreated'
               session = Session.new(driver)
               events = Queue.new
@@ -171,9 +200,7 @@ module Selenium
                 payload if payload&.context == context
               end
 
-              expect(created).to be_a(BrowsingContext::ContextCreatedParameters)
-              expect(created.user_context).to eq('default')
-              expect(created.parent).to be_nil
+              expect(created.has_planned_navigation).to be(true).or be(false)
             ensure
               session&.unsubscribe(events: [event_name])
               browsing_context.remove_listener(listener) if listener
@@ -229,9 +256,10 @@ module Selenium
               }.to raise_error(Error::NoSuchAlertError)
             end
 
-            context 'when a prompt is open',
-                    pending_if: {browser_family: :chromium,
-                                 reason: 'https://github.com/GoogleChromeLabs/chromium-bidi/issues/3281'} do
+            context 'when a prompt is open' do
+              # The default unhandled prompt behavior dismisses a prompt before the example can handle it
+              let(:driver) { local_driver(unhandled_prompt_behavior: :ignore) }
+
               it 'accepts user prompts without text' do
                 driver.navigate.to url_for('alerts.html')
                 driver.find_element(id: 'alert').click

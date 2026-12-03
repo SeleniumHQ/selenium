@@ -2511,22 +2511,6 @@
       "outbound": false,
       "inbound": false
     },
-    "session.SubscribeResult": {
-      "kind": "record",
-      "fields": [
-        {
-          "name": "subscription",
-          "wire": "subscription",
-          "required": true,
-          "type": {
-            "ref": "session.Subscription"
-          }
-        }
-      ],
-      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-sessionsubscriberesult",
-      "outbound": false,
-      "inbound": true
-    },
     "session.Unsubscribe": {
       "kind": "record",
       "fields": [
@@ -8075,116 +8059,6 @@
       "outbound": false,
       "inbound": true
     },
-    "network.ResponseData": {
-      "kind": "record",
-      "fields": [
-        {
-          "name": "url",
-          "wire": "url",
-          "required": true,
-          "type": {
-            "primitive": "string"
-          }
-        },
-        {
-          "name": "protocol",
-          "wire": "protocol",
-          "required": true,
-          "type": {
-            "primitive": "string"
-          }
-        },
-        {
-          "name": "status",
-          "wire": "status",
-          "required": true,
-          "type": {
-            "ref": "js-uint"
-          }
-        },
-        {
-          "name": "statusText",
-          "wire": "statusText",
-          "required": true,
-          "type": {
-            "primitive": "string"
-          }
-        },
-        {
-          "name": "fromCache",
-          "wire": "fromCache",
-          "required": true,
-          "type": {
-            "primitive": "boolean"
-          }
-        },
-        {
-          "name": "headers",
-          "wire": "headers",
-          "required": true,
-          "type": {
-            "list": {
-              "ref": "network.Header"
-            }
-          }
-        },
-        {
-          "name": "mimeType",
-          "wire": "mimeType",
-          "required": true,
-          "type": {
-            "primitive": "string"
-          }
-        },
-        {
-          "name": "bytesReceived",
-          "wire": "bytesReceived",
-          "required": true,
-          "type": {
-            "ref": "js-uint"
-          }
-        },
-        {
-          "name": "headersSize",
-          "wire": "headersSize",
-          "required": true,
-          "type": {
-            "ref": "js-uint",
-            "nullable": true
-          }
-        },
-        {
-          "name": "bodySize",
-          "wire": "bodySize",
-          "required": true,
-          "type": {
-            "ref": "js-uint",
-            "nullable": true
-          }
-        },
-        {
-          "name": "content",
-          "wire": "content",
-          "required": true,
-          "type": {
-            "ref": "network.ResponseContent"
-          }
-        },
-        {
-          "name": "authChallenges",
-          "wire": "authChallenges",
-          "required": false,
-          "type": {
-            "list": {
-              "ref": "network.AuthChallenge"
-            }
-          }
-        }
-      ],
-      "specHref": "https://w3c.github.io/webdriver-bidi/#type-network-ResponseData",
-      "outbound": false,
-      "inbound": true
-    },
     "network.SetCookieHeader": {
       "kind": "record",
       "fields": [
@@ -10282,7 +10156,23 @@
               }
             ],
             "scalar": "string"
-          }
+          },
+          "tuple": [
+            {
+              "union": [
+                {
+                  "ref": "script.LocalValue"
+                },
+                {
+                  "primitive": "string"
+                }
+              ],
+              "scalar": "string"
+            },
+            {
+              "ref": "script.LocalValue"
+            }
+          ]
         }
       },
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-scriptmappinglocalvalue"
@@ -11234,7 +11124,23 @@
               }
             ],
             "scalar": "string"
-          }
+          },
+          "tuple": [
+            {
+              "union": [
+                {
+                  "ref": "script.RemoteValue"
+                },
+                {
+                  "primitive": "string"
+                }
+              ],
+              "scalar": "string"
+            },
+            {
+              "ref": "script.RemoteValue"
+            }
+          ]
         }
       },
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-scriptmappingremotevalue"
@@ -16826,7 +16732,136 @@
       "kind": "alias",
       "type": {
         "ref": "digitalCredentials.SetVirtualWalletBehavior"
-      }
+      },
+      "specHref": "https://w3c-fedid.github.io/digital-credentials/#cddl-type-digitalcredentialscommand"
+    },
+    "network.ResponseData": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "url",
+          "wire": "url",
+          "required": true,
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "protocol",
+          "wire": "protocol",
+          "required": true,
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "status",
+          "wire": "status",
+          "required": true,
+          "type": {
+            "primitive": "integer",
+            "min": -1,
+            "max": 9007199254740991
+          }
+        },
+        {
+          "name": "statusText",
+          "wire": "statusText",
+          "required": true,
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "fromCache",
+          "wire": "fromCache",
+          "required": true,
+          "type": {
+            "primitive": "boolean"
+          }
+        },
+        {
+          "name": "headers",
+          "wire": "headers",
+          "required": true,
+          "type": {
+            "list": {
+              "ref": "network.Header"
+            }
+          }
+        },
+        {
+          "name": "mimeType",
+          "wire": "mimeType",
+          "required": true,
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "bytesReceived",
+          "wire": "bytesReceived",
+          "required": true,
+          "type": {
+            "ref": "js-uint"
+          }
+        },
+        {
+          "name": "headersSize",
+          "wire": "headersSize",
+          "required": true,
+          "type": {
+            "ref": "js-uint",
+            "nullable": true
+          }
+        },
+        {
+          "name": "bodySize",
+          "wire": "bodySize",
+          "required": true,
+          "type": {
+            "ref": "js-uint",
+            "nullable": true
+          }
+        },
+        {
+          "name": "content",
+          "wire": "content",
+          "required": true,
+          "type": {
+            "ref": "network.ResponseContent"
+          }
+        },
+        {
+          "name": "authChallenges",
+          "wire": "authChallenges",
+          "required": false,
+          "type": {
+            "list": {
+              "ref": "network.AuthChallenge"
+            }
+          }
+        }
+      ],
+      "specHref": "https://w3c.github.io/webdriver-bidi/#type-network-ResponseData",
+      "outbound": false,
+      "inbound": true
+    },
+    "session.SubscribeResult": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "subscription",
+          "wire": "subscription",
+          "required": false,
+          "type": {
+            "ref": "session.Subscription"
+          }
+        }
+      ],
+      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-sessionsubscriberesult",
+      "outbound": false,
+      "inbound": true
     },
     "BluetoothEvent": {
       "kind": "union",

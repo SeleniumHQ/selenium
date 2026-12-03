@@ -17,6 +17,8 @@
 # specific language governing permissions and limitations
 # under the License.
 
+require 'selenium/webdriver/bidi/protocol/domains'
+
 module Selenium
   module WebDriver
     module Remote
@@ -26,6 +28,7 @@ module Selenium
         autoload :LocatorConverter, 'selenium/webdriver/remote/bridge/locator_converter'
 
         include Atoms
+        include BiDi::Protocol::Domains
 
         PORT = 4444
 
@@ -70,11 +73,18 @@ module Selenium
           response = execute(:new_session, {}, prepare_capabilities_payload(capabilities))
 
           @session_id = response['sessionId']
-          capabilities = response['capabilities']
 
           raise Error::WebDriverError, 'no sessionId in returned payload' unless @session_id
 
-          @capabilities = Capabilities.json_create(capabilities)
+          @capabilities = Capabilities.json_create(response['capabilities'])
+
+          # Added before the browser Features so theirs win, such as Firefox's extension install options
+          if @capabilities[:web_socket_url]
+            extend(BiDiConnection)
+            extend(BiDiCommands)
+
+            connect_bidi
+          end
 
           case @capabilities[:browser_name]
           when 'chrome', 'chrome-headless-shell'
@@ -595,14 +605,11 @@ module Selenium
         end
 
         def bidi(*)
-          raise WebDriver::Error::WebDriverError,
-                'BiDi must be enabled by setting #web_socket_url to true in options class'
+          raise WebDriver::Error::WebDriverError, connection_error_message
         end
         alias connection bidi
-        alias web_extension bidi
         alias install_web_extension bidi
         alias uninstall_web_extension bidi
-        private :web_extension
 
         def bidi?
           !@bidi.nil?
@@ -613,6 +620,10 @@ module Selenium
         end
 
         private
+
+        def connection_error_message
+          'BiDi must be enabled by setting #web_socket_url to true in options class'
+        end
 
         def encode_extension(path)
           if File.directory?(path)
@@ -680,8 +691,15 @@ module Selenium
         end
 
         def prepare_capabilities_payload(capabilities)
-          capabilities = {alwaysMatch: capabilities} if !capabilities['alwaysMatch'] && !capabilities['firstMatch']
-          {capabilities: capabilities}
+          always_match = capabilities.fetch('alwaysMatch', {})
+          top_level = capabilities.except('alwaysMatch', 'firstMatch')
+          first_match = capabilities.fetch('firstMatch', [{}]).map do |entry|
+            merged = always_match.merge(entry) do |key|
+              raise ArgumentError, "#{key} is set in both alwaysMatch and firstMatch"
+            end
+            top_level.merge(merged)
+          end
+          {capabilities: {firstMatch: first_match}}
         end
       end # Bridge
     end # Remote
