@@ -19,6 +19,8 @@
 module Selenium
   module WebDriver
     class Network
+      REFERENCE: String
+
       @network: BiDi::Network
 
       @callbacks: Hash[Integer, Hash[String, String]]

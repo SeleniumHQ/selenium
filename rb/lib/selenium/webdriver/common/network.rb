@@ -20,11 +20,16 @@
 require 'forwardable'
 require 'uri'
 require_relative 'network/url_patterns'
+require_relative 'network/authentication_challenge'
+require_relative 'network/handler_registry'
 
 module Selenium
   module WebDriver
     class Network
       extend Forwardable
+
+      # @api private
+      REFERENCE = 'https://www.selenium.dev/documentation/warnings/bidi-implementation/'
 
       attr_reader :callbacks
 
