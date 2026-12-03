@@ -162,14 +162,20 @@ public class SeleniumExtension
     LOG.info(() -> "<<< Finished  " + displayName(context));
 
     // ExpectedFailureRule
-    if (ExpectedFailureMatcher.matches(context) && !failedWithExpectedFailure) {
+    Optional<ExpectedFailure> matchingExpectedFailure = ExpectedFailureMatcher.findMatch(context);
+    if (matchingExpectedFailure.isPresent() && !failedWithExpectedFailure) {
       Optional<Class<?>> testClass = context.getTestClass();
       Optional<Method> testMethod = context.getTestMethod();
+      Browser current = Objects.requireNonNull(Browser.detect());
+      ExpectedFailure annotation = matchingExpectedFailure.get();
       throw new Exception(
           String.format(
-              "%s.%s matched @ExpectedFailure but already works!",
+              "%s.%s matched @ExpectedFailure for %s but already works! Reason: %s%s",
               testClass.map(Class::getName).orElse(""),
-              testMethod.map(Method::getName).orElse("")));
+              testMethod.map(Method::getName).orElse(""),
+              current,
+              annotation.reason(),
+              annotation.issue().isEmpty() ? "" : " Issue: " + annotation.issue()));
     }
 
     // NotYetImplementedRule
@@ -252,11 +258,25 @@ public class SeleniumExtension
     return ConditionEvaluationResult.enabled("Test enabled");
   }
 
+  private static boolean isAbortedExecution(Throwable throwable) {
+    Throwable cause = throwable;
+    while (cause != null) {
+      String className = cause.getClass().getName();
+      if (className.equals("org.opentest4j.TestAbortedException")
+          || className.equals("org.junit.AssumptionViolatedException")
+          || className.equals("org.junit.jupiter.api.extension.TestAbortedException")) {
+        return true;
+      }
+      cause = cause.getCause();
+    }
+    return false;
+  }
+
   @Override
   public void handleTestExecutionException(ExtensionContext context, Throwable throwable)
       throws Throwable {
     // ExpectedFailureRule
-    if (ExpectedFailureMatcher.matches(context)) {
+    if (!isAbortedExecution(throwable) && ExpectedFailureMatcher.matches(context)) {
       failedWithExpectedFailure = true;
     }
 

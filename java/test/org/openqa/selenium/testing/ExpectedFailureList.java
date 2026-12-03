@@ -24,6 +24,6 @@ import java.lang.annotation.Target;
 
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.METHOD, ElementType.TYPE})
-public @interface ExpectedFailures {
+public @interface ExpectedFailureList {
   ExpectedFailure[] value();
 }

@@ -17,7 +17,6 @@
 
 package org.openqa.selenium.testing;
 
-import java.lang.reflect.AnnotatedElement;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -31,30 +30,42 @@ final class ExpectedFailureMatcher {
   private ExpectedFailureMatcher() {}
 
   static boolean matches(ExtensionContext context) {
+    return findMatch(context).isPresent();
+  }
+
+  static Optional<ExpectedFailure> findMatch(ExtensionContext context) {
     List<ExpectedFailure> annotations = new ArrayList<>();
 
-    context.getTestClass().ifPresent(testClass ->
-        annotations.addAll(AnnotationUtils.findRepeatableAnnotations(testClass, ExpectedFailure.class)));
+    context
+        .getTestClass()
+        .ifPresent(testClass ->
+            annotations.addAll(
+                AnnotationUtils.findRepeatableAnnotations(testClass, ExpectedFailure.class)));
 
-    context.getElement().ifPresent(element ->
-        annotations.addAll(AnnotationUtils.findRepeatableAnnotations(element, ExpectedFailure.class)));
+    context
+        .getElement()
+        .ifPresent(element ->
+            annotations.addAll(
+                AnnotationUtils.findRepeatableAnnotations(element, ExpectedFailure.class)));
 
     Browser currentBrowser = Browser.detect();
     if (currentBrowser == null) {
-      return false;
+      return Optional.empty();
     }
 
-    return annotations.stream().anyMatch(failure -> matches(failure, currentBrowser));
+    return annotations.stream().filter(failure -> matches(failure, currentBrowser)).findFirst();
   }
 
   static boolean matches(ExpectedFailure failure, Browser currentBrowser) {
-    Browser[] browsers =
-        failure.browsers().length == 0 ? failure.value() : failure.browsers();
-    if (!currentBrowser.matches(browsers)) {
+    return matches(failure, currentBrowser, Platform.getCurrent());
+  }
+
+  static boolean matches(
+      ExpectedFailure failure, Browser currentBrowser, Platform currentPlatform) {
+    if (!currentBrowser.matches(failure.value())) {
       return false;
     }
 
-    Platform currentPlatform = Platform.getCurrent();
     boolean platformMatches =
         Arrays.stream(failure.platforms())
             .anyMatch(platform -> platform == Platform.ANY || currentPlatform.is(platform));

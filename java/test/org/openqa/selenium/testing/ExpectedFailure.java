@@ -27,11 +27,9 @@ import org.openqa.selenium.testing.drivers.Browser;
 
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.METHOD, ElementType.TYPE})
-@Repeatable(ExpectedFailures.class)
+@Repeatable(ExpectedFailureList.class)
 public @interface ExpectedFailure {
   Browser[] value() default {Browser.ALL};
-
-  Browser[] browsers() default {};
 
   Platform[] platforms() default {Platform.ANY};
 

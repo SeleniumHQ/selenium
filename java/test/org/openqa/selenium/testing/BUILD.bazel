@@ -19,7 +19,7 @@ java_library(
     srcs = [
         "CloseExtraWindowsAfterTest.java",
         "ExpectedFailure.java",
-        "ExpectedFailures.java",
+        "ExpectedFailureList.java",
         "Ignore.java",
         "IgnoreList.java",
         "NeedsFreshDriver.java",
