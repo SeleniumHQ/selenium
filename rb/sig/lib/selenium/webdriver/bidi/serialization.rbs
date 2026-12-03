@@ -116,6 +116,8 @@ module Selenium
 
             def scalar_value: (untyped field, untyped value) -> untyped
 
+            def frozen_copy: (untyped value) -> untyped
+
             def extra: (Hash[untyped, untyped] json_payload) -> Hash[untyped, untyped]
 
             def warn_undeclared: (Hash[untyped, untyped] undeclared) -> void
