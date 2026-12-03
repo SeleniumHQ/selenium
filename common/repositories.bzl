@@ -12,8 +12,8 @@ def pin_browsers():
 
     http_archive(
         name = "linux_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/161.0/linux-x86_64/en-US/firefox-161.0.tar.xz",
-        sha256 = "3e9b1e5132d7b53b1ad968c7300281e90e6a0ef57d0656b1516202d686d25733",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/161.0.1/linux-x86_64/en-US/firefox-161.0.1.tar.xz",
+        sha256 = "9ea2b36e5d7e5d2b73893d632dee3a74a6d3f35216a2f609b938cb1a8f5f91e9",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -34,8 +34,8 @@ js_library(
 
     dmg_archive(
         name = "mac_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/161.0/mac/en-US/Firefox%20161.0.dmg",
-        sha256 = "18f398ada9ba9faa5458dc01c2a68fc7df35517283be2e7a421a0867c5f47f83",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/161.0.1/mac/en-US/Firefox%20161.0.1.dmg",
+        sha256 = "ca0d765e5c4bbf95015aafedafcbfb3a5dfd610cbf3287d84f84e82812e48956",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -51,8 +51,8 @@ js_library(
 
     http_archive(
         name = "linux_beta_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0b4/linux-x86_64/en-US/firefox-162.0b4.tar.xz",
-        sha256 = "b5c9f24153b163ea1f8138527e7d6a7b35942ec61fd68317deed821e71c222c8",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0b5/linux-x86_64/en-US/firefox-162.0b5.tar.xz",
+        sha256 = "f49864a40ec3d92e54bf9aa6eb36a2fc63a51730549824ae5f4f7b5dd33deaa0",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -73,8 +73,8 @@ js_library(
 
     dmg_archive(
         name = "mac_beta_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0b4/mac/en-US/Firefox%20162.0b4.dmg",
-        sha256 = "5933d6b9548c1a0c5f00673ca3e088770e7120b0348b293f75c695f12e86ce53",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0b5/mac/en-US/Firefox%20162.0b5.dmg",
+        sha256 = "ba3efcf5779e5df95774ac965f83ca1d2a08be4c920d546734ed64f2c1259a1d",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -200,8 +200,8 @@ js_library(
 
     http_archive(
         name = "linux_chrome",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.91/linux64/chrome-linux64.zip",
-        sha256 = "698ca3c5923b1e35eb5dbcb2e7a698b9fb3d68a8dc7cc8d76ad8ca68d652391a",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chrome-linux64.zip",
+        sha256 = "6cd5523dce2a8fe69e1578f36602afcee2ddda3d89ca8030abe25d60929353f7",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -221,8 +221,8 @@ js_library(
     )
     http_archive(
         name = "mac_chrome",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.91/mac-arm64/chrome-mac-arm64.zip",
-        sha256 = "696ffd751ec30de5fabaaf2d4a262a3fbc3ab2eda7df3b013cbde420e4cb47a1",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/mac-arm64/chrome-mac-arm64.zip",
+        sha256 = "e4d6b2ed13ff288fc7500bb6e7398a20c173e74457f8514c0fb930811952f300",
         strip_prefix = "chrome-mac-arm64",
         patch_cmds = [
             "mv 'Google Chrome for Testing.app' Chrome.app",
@@ -242,8 +242,8 @@ js_library(
     )
     http_archive(
         name = "linux_chromedriver",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.91/linux64/chromedriver-linux64.zip",
-        sha256 = "1ae72e2eea6b91685792f5f19258fc9a89663d31c379a1e2d0c4dbaf3e1a7df4",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chromedriver-linux64.zip",
+        sha256 = "704dba58d8bc7a1f9d1492e8fe7a9f843edb49550f7488cb543e8226f9286e26",
         strip_prefix = "chromedriver-linux64",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
@@ -260,8 +260,8 @@ js_library(
 
     http_archive(
         name = "mac_chromedriver",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.91/mac-arm64/chromedriver-mac-arm64.zip",
-        sha256 = "151f6c7c60484ccd0ab8f91c4623efb0cc9d9f85c2ad22092694da8172e9c347",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/mac-arm64/chromedriver-mac-arm64.zip",
+        sha256 = "922f9ebd7929d3b82196294e359725edbf5ebae99a6dcd7d6f171a8a581be4e2",
         strip_prefix = "chromedriver-mac-arm64",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
@@ -278,8 +278,8 @@ js_library(
 
     http_archive(
         name = "linux_beta_chrome",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.33/linux64/chrome-linux64.zip",
-        sha256 = "892ea184f6738de789b1e3fc18f66ac8d7a1f55b473f688cb27fe0b1b55f409e",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.7/linux64/chrome-linux64.zip",
+        sha256 = "887d74e27f32e3e269bb0ee42c28d0ff65c202ac30380ed58120b5e6198fe5ff",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -299,8 +299,8 @@ js_library(
     )
     http_archive(
         name = "mac_beta_chrome",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.33/mac-arm64/chrome-mac-arm64.zip",
-        sha256 = "00b33fd0c8dc9b5ef33301763df177a566424cce328be303c1736581c4a09ffe",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.7/mac-arm64/chrome-mac-arm64.zip",
+        sha256 = "0836724e5522df39d9ca98ba139fedc827f2de897d90d4dddee13b3ef8bd528b",
         strip_prefix = "chrome-mac-arm64",
         patch_cmds = [
             "mv 'Google Chrome for Testing.app' Chrome.app",
@@ -320,8 +320,8 @@ js_library(
     )
     http_archive(
         name = "linux_beta_chromedriver",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.33/linux64/chromedriver-linux64.zip",
-        sha256 = "1fd0b3347d2c697442b42a4cc9aa025e46c0e73bb63b4304e22b9a1b498bdd02",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.7/linux64/chromedriver-linux64.zip",
+        sha256 = "7b30ac3c51d43bd614c4b382d5425c5e950792aa4a1c31bba7c95c752afc885e",
         strip_prefix = "chromedriver-linux64",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
@@ -338,8 +338,8 @@ js_library(
 
     http_archive(
         name = "mac_beta_chromedriver",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.33/mac-arm64/chromedriver-mac-arm64.zip",
-        sha256 = "41feb8a9b419084415161093b8b3377624329145557b083a1acf751c32249577",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.7/mac-arm64/chromedriver-mac-arm64.zip",
+        sha256 = "5552f858a6b3984762bc7677c2be6bcd5b9af61856b6930bc30cc147e94dbbc1",
         strip_prefix = "chromedriver-mac-arm64",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
