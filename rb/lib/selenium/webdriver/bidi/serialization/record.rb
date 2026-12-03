@@ -23,6 +23,7 @@ module Selenium
       module Serialization
         # Immutable value type for the generated protocol classes. +Record.define(spec)+
         # bakes each field's wire facts and returns a +::Data+ subclass with serialization.
+        # +from_json+ freezes every collection it builds (strings stay unfrozen); +new+ keeps what the caller passed.
         #
         #   Cookie = Record.define(name: 'name', value: {wire_key: 'value', ref: 'Network::BytesValue'})
         #
@@ -99,7 +100,7 @@ module Selenium
               else
                 warn_undeclared(undeclared) unless undeclared.empty?
               end
-              construct(**attributes)
+              construct(**frozen_copy(attributes))
             end
 
             private
@@ -406,6 +407,15 @@ module Selenium
 
               raise Error::SerializationError,
                     "#{name}##{field.name} expected #{Array(field.scalar).join(' or ')}, got #{value.inspect}"
+            end
+
+            # Copies rather than freezing in place so the parsed payload the caller passed in stays theirs.
+            def frozen_copy(value)
+              case value
+              when ::Array then value.map { |element| frozen_copy(element) }.freeze
+              when ::Hash then value.transform_values { |element| frozen_copy(element) }.freeze
+              else value
+              end
             end
 
             def extra(json_payload)
