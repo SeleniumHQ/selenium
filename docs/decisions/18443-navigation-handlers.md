@@ -1,7 +1,7 @@
-# NNNN. The navigation async/event API
+# 18443. The navigation async/event API
 
 - Status: Proposed
-- Discussion:
+- Discussion: [#18443](https://github.com/SeleniumHQ/selenium/pull/18443)
 
 ## Context
 
