@@ -202,41 +202,45 @@ module Selenium
           end
 
           it 'gives each thread the response to its own command' do
-            with_numbering_server(first_delay: 0.3) do |url|
+            with_numbering_server(first_delay: 0.3) do |url, received|
               http.server_url = URI(url)
+              http.read_timeout = 2
               slow = Thread.new { bridge.status }
-              sleep 0.05
+              received.pop(timeout: 5)
               fast = Thread.new { bridge.status }
 
-              expect([slow, fast].map(&:value)).to contain_exactly(1, 2)
+              expect([slow.value, fast.value]).to eq([1, 2])
             end
           end
 
-          # Answers the requests of a keep-alive connection in order, numbering each and delaying the first
+          # Yields a queue that receives the number of each request as it arrives
           def with_numbering_server(first_delay:)
             server = TCPServer.new('127.0.0.1', 0)
-            count = 0
+            received = Queue.new
             acceptor = Thread.new do
-              loop do
-                Thread.new(server.accept) do |client|
-                  while client.gets
-                    nil while (line = client.gets) && line != "\r\n"
-                    sleep first_delay if (count += 1) == 1
-                    body = JSON.generate(value: count)
-                    client.write "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" \
-                                 "Content-Length: #{body.bytesize}\r\n\r\n#{body}"
-                  end
-                ensure
-                  client.close
-                end
-              end
+              loop { Thread.new(server.accept) { |client| answer_numbered(client, received, first_delay) } }
             end
 
-            yield "http://127.0.0.1:#{server.addr[1]}/"
+            yield "http://127.0.0.1:#{server.addr[1]}/", received
           ensure
             http.close
             acceptor&.kill
             server&.close
+          end
+
+          # Answers the requests of a keep-alive connection in order, numbering each and delaying the first
+          def answer_numbered(client, received, first_delay)
+            number = 0
+            while client.gets
+              nil while (line = client.gets) && line != "\r\n"
+              received << (number += 1)
+              sleep first_delay if number == 1
+              body = JSON.generate(value: number)
+              client.write "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" \
+                           "Content-Length: #{body.bytesize}\r\n\r\n#{body}"
+            end
+          ensure
+            client.close
           end
         end
 
