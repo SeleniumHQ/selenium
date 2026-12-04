@@ -61,6 +61,7 @@ module Selenium
 
         def initialize(http_client:)
           @http = http_client
+          @http_mutex = Mutex.new
           @file_detector = nil
           @locator_converter = self.class.locator_converter
         end
@@ -654,7 +655,8 @@ module Selenium
           end
 
           WebDriver.logger.debug("-> #{verb.to_s.upcase} #{path}", id: :command)
-          http.call(verb, path, command_hash)['value']
+          # Listener threads send commands too, and the HTTP client, ours or the user's, may not be thread-safe
+          @http_mutex.synchronize { http.call(verb, path, command_hash) }['value']
         end
 
         def escaper

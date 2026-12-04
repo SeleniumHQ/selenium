@@ -26,6 +26,8 @@ module Selenium
         @bidi: WebDriver::BiDi
         @http: untyped
 
+        @http_mutex: Thread::Mutex
+
         @file_detector: untyped
 
         @session_id: untyped

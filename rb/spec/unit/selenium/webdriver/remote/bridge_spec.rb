@@ -193,6 +193,53 @@ module Selenium
           end
         end
 
+        describe '#status' do
+          around do |example|
+            WebMock.disable!
+            example.run
+          ensure
+            WebMock.enable!
+          end
+
+          it 'gives each thread the response to its own command' do
+            with_numbering_server(first_delay: 0.3) do |url|
+              http.server_url = URI(url)
+              slow = Thread.new { bridge.status }
+              sleep 0.05
+              fast = Thread.new { bridge.status }
+
+              expect([slow, fast].map(&:value)).to contain_exactly(1, 2)
+            end
+          end
+
+          # Answers the requests of a keep-alive connection in order, numbering each and delaying the first
+          def with_numbering_server(first_delay:)
+            server = TCPServer.new('127.0.0.1', 0)
+            count = 0
+            acceptor = Thread.new do
+              loop do
+                Thread.new(server.accept) do |client|
+                  while client.gets
+                    nil while (line = client.gets) && line != "\r\n"
+                    sleep first_delay if (count += 1) == 1
+                    body = JSON.generate(value: count)
+                    client.write "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" \
+                                 "Content-Length: #{body.bytesize}\r\n\r\n#{body}"
+                  end
+                ensure
+                  client.close
+                end
+              end
+            end
+
+            yield "http://127.0.0.1:#{server.addr[1]}/"
+          ensure
+            http.close
+            acceptor&.kill
+            server&.close
+          end
+        end
+
         describe 'finding elements' do
           before do
             allow(http).to receive(:request)
