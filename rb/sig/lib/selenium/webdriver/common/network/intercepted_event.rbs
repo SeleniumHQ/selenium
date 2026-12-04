@@ -87,7 +87,7 @@ module Selenium
 
         def wire_cookie: (Hash[Symbol, untyped] cookie) -> untyped
 
-        def cookie_value: (Hash[Symbol, untyped] cookie) -> BiDi::Protocol::Network::StringValue
+        def cookie_value: (Hash[Symbol, untyped] cookie) -> (BiDi::Protocol::Network::StringValue | BiDi::Protocol::Network::Base64Value)
 
         def wire_changes: (Hash[Symbol, untyped] changes) -> Hash[Symbol, untyped]
 

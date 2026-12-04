@@ -239,6 +239,21 @@ module Selenium
             .to eq(method: 'network.provideResponse', params: {'request' => 'request-1', 'statusCode' => 200})
         end
 
+        it 'resends header and cookie values that are not text as base64' do
+          binary = {'type' => 'base64', 'value' => ["\xFF".b].pack('m0')}
+          params = before_request_sent(headers: {})
+          params['request']['headers'] << {'name' => 'X-Binary', 'value' => binary}
+          params['request']['cookies'] << cookie('binary', nil).merge('value' => binary)
+          request = described_class.new(typed('network.beforeRequestSent', params))
+          request.add_header('X-Test', 'yes')
+          request.add_cookie(name: 'b', value: '2')
+
+          expect(settled_with(request)[:params])
+            .to include('headers' => [{'name' => 'X-Binary', 'value' => binary}, *wire_headers('X-Test' => 'yes')],
+                        'cookies' => [{'name' => 'binary', 'value' => binary},
+                                      {'name' => 'b', 'value' => {'type' => 'string', 'value' => '2'}}])
+        end
+
         it 'sends content that is not text as base64' do
           bytes = "\xFF\xD8\x00".b
           request = request_event

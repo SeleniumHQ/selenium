@@ -162,8 +162,7 @@ module Selenium
           headers.flat_map do |name, values|
             values = header_value(name, values)
             (values.is_a?(Array) ? values : [values]).map do |value|
-              value = BiDi::Protocol::Network::StringValue.new(value: value)
-              BiDi::Protocol::Network::Header.new(name: name.to_s, value: value)
+              BiDi::Protocol::Network::Header.new(name: name.to_s, value: bytes_value(value))
             end
           end
         end
@@ -178,7 +177,7 @@ module Selenium
         end
 
         def cookie_value(cookie)
-          BiDi::Protocol::Network::StringValue.new(value: cookie[:value])
+          bytes_value(cookie[:value])
         end
 
         def wire_body(content)
