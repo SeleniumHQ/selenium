@@ -339,10 +339,44 @@ class BaseOptions(metaclass=ABCMeta):
         self.set_capability("pageLoadStrategy", PageLoadStrategy.normal)
         self.mobile_options: dict[str, str] | None = None
         self._ignore_local_proxy = False
+        self._interaction_readiness = False
 
     @property
     def capabilities(self):
         return self._caps
+
+    @property
+    def interaction_readiness(self) -> bool:
+        """Whether navigation installs the interaction-readiness oracle (provisional).
+
+        When on, and the session has BiDi enabled, ``browsing_context.navigate()``
+        registers a preload script that observes pending timers, network requests,
+        DOM mutation and motion from before any page script runs. That preload
+        wraps ``setTimeout``, ``setInterval``, ``requestAnimationFrame``,
+        ``fetch``, XHR, ``WebSocket`` and Web Storage on every page the session
+        loads, which is why it is off by default.
+
+        Provisional: this is client-side only and is not sent to the remote end.
+        It is expected to become the ``se:interactionReadiness`` capability
+        proposed in docs/decisions/17886-interaction-readiness-waits.md.
+
+        Usage:
+            - Get: `self.interaction_readiness`
+            - Set: `self.interaction_readiness = value`
+
+        Args:
+            value: bool
+
+        Returns:
+            bool when getting, None when setting.
+        """
+        return self._interaction_readiness
+
+    @interaction_readiness.setter
+    def interaction_readiness(self, value: bool) -> None:
+        if not isinstance(value, bool):
+            raise TypeError("interaction_readiness must be a boolean")
+        self._interaction_readiness = value
 
     def set_capability(self, name: str, value: object) -> None:
         """Sets a capability."""

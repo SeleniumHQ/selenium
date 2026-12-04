@@ -566,6 +566,10 @@ def driver(request, server):
 
     if selenium_driver is None:
         selenium_driver = Driver(driver_class, request)
+        # Set before the browser starts: the session's options decide whether
+        # navigation installs the quiescence preload.
+        if selenium_driver.bidi and request.node.get_closest_marker("interaction_readiness"):
+            selenium_driver.options.interaction_readiness = True
     if server:
         selenium_driver._server = server
 
