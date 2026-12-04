@@ -15,9 +15,12 @@
 # specific language governing permissions and limitations
 # under the License.
 
+import copy
 import warnings
 from abc import ABCMeta, abstractmethod
 from enum import Enum
+
+from typing_extensions import Self
 
 from selenium.common.exceptions import InvalidArgumentException
 from selenium.webdriver.common.proxy import Proxy
@@ -343,6 +346,12 @@ class BaseOptions(metaclass=ABCMeta):
     @property
     def capabilities(self):
         return self._caps
+
+    def _copy_for_session(self) -> Self:
+        # The browser options serializers only write top-level capabilities.
+        options = copy.copy(self)
+        options._caps = self._caps.copy()
+        return options
 
     def set_capability(self, name: str, value: object) -> None:
         """Sets a capability."""

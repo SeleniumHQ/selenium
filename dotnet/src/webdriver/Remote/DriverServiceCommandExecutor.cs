@@ -18,6 +18,7 @@
 // </copyright>
 
 using System.Diagnostics.CodeAnalysis;
+using OpenQA.Selenium.Internal.Logging;
 
 namespace OpenQA.Selenium.Remote;
 
@@ -26,6 +27,7 @@ namespace OpenQA.Selenium.Remote;
 /// </summary>
 public class DriverServiceCommandExecutor : ICommandExecutor
 {
+    private static readonly ILogger _logger = Log.GetLogger<DriverServiceCommandExecutor>();
     private readonly DriverService service;
     private bool isDisposed;
 
@@ -68,6 +70,75 @@ public class DriverServiceCommandExecutor : ICommandExecutor
         ArgumentNullException.ThrowIfNull(commandExecutor);
         this.service = service;
         this.HttpExecutor = commandExecutor;
+    }
+
+    internal static (ICommandExecutor Executor, ICapabilities Capabilities) PrepareSession(
+        DriverService service, DriverOptions options, TimeSpan commandTimeout)
+    {
+        var (executor, browserPath) = Task.Run(() => StartServiceAsync(service, options, commandTimeout)).GetAwaiter().GetResult();
+        try
+        {
+            if (browserPath == null)
+            {
+                return (executor, options.ToCapabilities());
+            }
+
+            if (!string.IsNullOrEmpty(options.BrowserVersion) && _logger.IsEnabled(LogEventLevel.Debug))
+            {
+                _logger.Debug($"Omitting requested browserVersion {options.BrowserVersion} from the session because a browser binary is set");
+            }
+
+            return (executor, options.ToCapabilitiesForSession(browserPath));
+        }
+        catch
+        {
+            try
+            {
+                executor.Dispose();
+            }
+            catch
+            {
+                // Preserve the exception from converting options to capabilities.
+            }
+
+            throw;
+        }
+    }
+
+    private static async Task<(DriverServiceCommandExecutor Executor, string? BrowserPath)> StartServiceAsync(
+        DriverService service, DriverOptions options, TimeSpan commandTimeout)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(options);
+
+        string? browserPath = null;
+        if (service.DriverServicePath == null && service.DriverPathFromEnvironment == null)
+        {
+            DriverFinder finder = new DriverFinder(options);
+            string driverPath = await finder.GetDriverPathAsync().ConfigureAwait(false);
+            service.DriverServicePath = Path.GetDirectoryName(driverPath);
+            service.DriverServiceExecutableName = Path.GetFileName(driverPath);
+            browserPath = await finder.GetBrowserPathAsync().ConfigureAwait(false);
+        }
+
+        try
+        {
+            await service.StartAsync().ConfigureAwait(false);
+            return (new DriverServiceCommandExecutor(service, commandTimeout), browserPath);
+        }
+        catch
+        {
+            try
+            {
+                await service.DisposeAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // Ignore exceptions thrown while disposing the service to preserve the original exception.
+            }
+
+            throw;
+        }
     }
 
     /// <summary>

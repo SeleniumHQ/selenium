@@ -30,14 +30,14 @@ module Selenium
         let(:service_manager) { instance_double(ServiceManager, uri: 'http://example.com') }
         let(:valid_response) do
           {status: 200,
-           body: {value: {sessionId: 0, capabilities: {browserName: 'chrome'}}}.to_json,
+           body: {value: {sessionId: 'session-id', capabilities: {browserName: 'chrome'}}}.to_json,
            headers: {content_type: 'application/json'}}
         end
         let(:finder) { instance_double(DriverFinder, browser_path?: false, driver_path: '/path/to/driver') }
 
         def expect_request(capabilities: nil, endpoint: nil)
           capabilities ||= {browserName: 'chrome', 'goog:chromeOptions': {}}
-          body = {capabilities: {firstMatch: [capabilities]}}.to_json
+          body = {capabilities: {firstMatch: [capabilities]}}
           endpoint ||= "#{service_manager.uri}/session"
           stub_request(:post, endpoint).with(body: body).to_return(valid_response)
         end
@@ -63,6 +63,82 @@ module Selenium
 
           described_class.new(service: service)
           expect(SeleniumManager).not_to have_received(:binary_paths)
+        end
+
+        it 'keeps the requested version and reuses options for a different browser version' do
+          options = Options.new(browser_version: '157', args: ['--headless'])
+          allow(Platform).to receive(:assert_executable)
+          allow(service_manager).to receive(:stop)
+          allow(SeleniumManager).to receive(:binary_paths).with('--browser', 'chrome', '--browser-version', '157')
+                                                          .and_return({'driver_path' => '/driver',
+                                                                       'browser_path' => '/chrome-157'})
+          allow(SeleniumManager).to receive(:binary_paths).with('--browser', 'chrome', '--browser-version', '156')
+                                                          .and_return({'driver_path' => '/driver',
+                                                                       'browser_path' => '/chrome-156'})
+          allow(WebDriver.logger).to receive(:debug).and_call_original
+          stub_request(:delete, "#{service_manager.uri}/session/session-id")
+            .to_return(body: {value: nil}.to_json, headers: {content_type: 'application/json'})
+
+          %w[157 156].each do |version|
+            options.browser_version = version
+            caps = {browserName: 'chrome', 'goog:chromeOptions': {binary: "/chrome-#{version}", args: ['--headless']}}
+            request = expect_request(capabilities: caps)
+
+            described_class.new(options: options).quit
+
+            expect(request).to have_been_requested.once
+            expect(options.browser_version).to eq(version)
+            expect(options.binary).to be_nil
+            expect(options.as_json).to include('browserVersion' => version)
+            expect(WebDriver.logger).to have_received(:debug).with(
+              /Omitting browserVersion.*#{version}.*chrome-#{version}/, id: :driver_finder
+            )
+          end
+        end
+
+        it 'keeps an explicitly supplied browser binary and only omits the wire version' do
+          options = Options.new(browser_version: '157', binary: '/explicit-chrome')
+          allow(service).to receive(:executable_path).and_return('/driver')
+          allow(Platform).to receive(:assert_executable).with('/driver').and_return(true)
+          request = expect_request(capabilities: {browserName: 'chrome',
+                                                  'goog:chromeOptions': {binary: '/explicit-chrome'}})
+
+          described_class.new(options: options)
+
+          expect(request).to have_been_requested.once
+          expect(options.browser_version).to eq('157')
+          expect(options.binary).to eq('/explicit-chrome')
+          expect(options.as_json).to include('browserVersion' => '157')
+        end
+
+        it 'uses the manager-resolved browser path without overwriting the supplied path' do
+          options = Options.new(browser_version: '157', binary: '/explicit-chrome')
+          allow(Platform).to receive(:assert_executable)
+          allow(SeleniumManager).to receive(:binary_paths)
+            .with('--browser', 'chrome', '--browser-version', '157', '--browser-path', '/explicit-chrome')
+            .and_return({'driver_path' => '/driver', 'browser_path' => '/resolved/chrome'})
+          request = expect_request(capabilities: {browserName: 'chrome',
+                                                  'goog:chromeOptions': {binary: '/resolved/chrome'}})
+
+          described_class.new(options: options)
+
+          expect(request).to have_been_requested.once
+          expect(options.browser_version).to eq('157')
+          expect(options.binary).to eq('/explicit-chrome')
+        end
+
+        it 'sends the requested version when no browser path is available' do
+          options = Options.new(browser_version: '157')
+          allow(service).to receive(:executable_path).and_return('/driver')
+          allow(Platform).to receive(:assert_executable).with('/driver').and_return(true)
+          request = expect_request(capabilities: {browserName: 'chrome', browserVersion: '157',
+                                                  'goog:chromeOptions': {}})
+
+          described_class.new(options: options)
+
+          expect(request).to have_been_requested.once
+          expect(options.browser_version).to eq('157')
+          expect(options.binary).to be_nil
         end
 
         it 'does not require any parameters' do

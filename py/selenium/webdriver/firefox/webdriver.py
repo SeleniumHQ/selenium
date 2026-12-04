@@ -16,6 +16,7 @@
 # under the License.
 
 import base64
+import logging
 import os
 import warnings
 import zipfile
@@ -27,6 +28,8 @@ from selenium.webdriver.common.webdriver import LocalWebDriver
 from selenium.webdriver.firefox.options import Options
 from selenium.webdriver.firefox.remote_connection import FirefoxRemoteConnection
 from selenium.webdriver.firefox.service import Service
+
+logger = logging.getLogger(__name__)
 
 
 class WebDriver(LocalWebDriver):
@@ -52,9 +55,14 @@ class WebDriver(LocalWebDriver):
         self.options = options or Options()
 
         finder = DriverFinder(self.service, self.options)
-        if finder.get_browser_path():
-            self.options.binary_location = finder.get_browser_path()
-            self.options.browser_version = None
+        if browser_path := finder.get_browser_path():
+            self.options = self.options._copy_for_session()
+            self.options.binary_location = browser_path
+            version = self.options.capabilities.pop("browserVersion", None)
+            if version:
+                logger.debug(
+                    "Omitting requested browserVersion %s from the session because a browser binary is set", version
+                )
 
         self.service.path = self.service.env_path() or finder.get_driver_path()
         self.service.start()

@@ -22,7 +22,12 @@
  */
 
 const path = require('node:path')
-const { binaryPaths } = require('./seleniumManager')
+const { Capabilities, Capability } = require('../lib/capabilities')
+const logging = require('../lib/logging')
+const Symbols = require('../lib/symbols')
+const seleniumManager = require('./seleniumManager')
+
+const log = logging.getLogger(logging.Type.DRIVER)
 
 /**
  * Determines the path of the correct Selenium Manager binary
@@ -33,7 +38,7 @@ const { binaryPaths } = require('./seleniumManager')
 function getBinaryPaths(capabilities) {
   try {
     const args = getArgs(capabilities)
-    return binaryPaths(args)
+    return seleniumManager.binaryPaths(args)
   } catch (e) {
     throw new Error(
       `Unable to obtain browser driver.
@@ -73,5 +78,38 @@ function getArgs(options) {
   return args
 }
 
+/**
+ * Copy the capabilities sent to one driver session after Selenium Manager has resolved its browser.
+ * @param {!Capabilities} capabilities The caller's capabilities.
+ * @param {string} vendorCapabilityKey The browser options capability name.
+ * @param {string} browserPath The resolved browser executable path.
+ * @return {!Capabilities} Session capabilities.
+ */
+function withResolvedBrowserPath(capabilities, vendorCapabilityKey, browserPath) {
+  const sessionCapabilities = new Capabilities(capabilities)
+  const vendorOptions = capabilities.get(vendorCapabilityKey)
+  const serialize =
+    typeof vendorOptions?.[Symbols.serialize] === 'function' ? vendorOptions[Symbols.serialize] : vendorOptions?.toJSON
+  // Keep custom wire serializers (including asynchronous ones) on the vendor value, not on the copied options.
+  const sessionVendorOptions =
+    typeof serialize === 'function'
+      ? {
+          async [Symbols.serialize]() {
+            return { ...(await serialize.call(vendorOptions)), binary: browserPath }
+          },
+        }
+      : { ...vendorOptions, binary: browserPath }
+  sessionCapabilities.set(vendorCapabilityKey, sessionVendorOptions)
+
+  const requestedVersion = capabilities.getBrowserVersion()
+  if (requestedVersion) {
+    log.debug(
+      `Omitting browserVersion "${requestedVersion}" from the session because Selenium Manager resolved a browser binary`,
+    )
+  }
+  sessionCapabilities.delete(Capability.BROWSER_VERSION)
+  return sessionCapabilities
+}
+
 // PUBLIC API
-module.exports = { getBinaryPaths }
+module.exports = { getBinaryPaths, withResolvedBrowserPath }
