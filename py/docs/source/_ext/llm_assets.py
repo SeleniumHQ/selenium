@@ -154,6 +154,21 @@ def package_section(title):
     return body.split("\n## ", 1)[0].strip()
 
 
+def source_ref(release):
+    """The git ref the source of `release` lives at, for linking documented objects to it.
+
+    A nightly has no tag, so it links to trunk. A minor release is tagged for all
+    bindings at once, but a patch release ships only the bindings that changed and
+    is tagged per binding, so a Python patch lives at `selenium-X.Y.Z-python`.
+    """
+    parts = release.split(".")
+    if len(parts) != 3:
+        return "trunk"
+    if parts[2] == "0":
+        return f"selenium-{release}"
+    return f"selenium-{release}-python"
+
+
 def _html_pages(outdir):
     """Return every generated HTML page as an output-relative POSIX path."""
     pages = []

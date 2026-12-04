@@ -102,3 +102,16 @@ def test_stamps_the_published_dataset_with_the_release_being_built(tmp_path):
 
 def test_stamping_is_a_no_op_when_no_dataset_was_published(tmp_path):
     assert not llm_assets.stamp_deprecations(str(tmp_path), "4.53.0")
+
+
+@pytest.mark.parametrize(
+    ("release", "expected"),
+    [
+        ("4.54.0", "selenium-4.54.0"),
+        ("4.34.2", "selenium-4.34.2-python"),
+        ("4.55.0.dev0", "trunk"),
+        ("4.55.0.202612041200", "trunk"),
+    ],
+)
+def test_links_source_at_the_tag_the_release_was_cut_from(release, expected):
+    assert llm_assets.source_ref(release) == expected

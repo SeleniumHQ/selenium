@@ -31,6 +31,8 @@ from sphinx.util import logging as sphinx_logging
 sys.path.insert(0, os.path.join(os.getcwd(), "..", ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "_ext"))
 
+from llm_assets import source_ref
+
 # -- General configuration -----------------------------------------------------
 
 # If your documentation needs a minimal Sphinx version, state it here.
@@ -92,11 +94,6 @@ copyright = "Copyright 2004-2011 Selenium committers, 2011-2026 Software Freedom
 # The Bazel docs target overrides these with -D; elsewhere generate_version_module.py writes the module first.
 release = importlib.import_module("selenium").__version__
 version = ".".join(release.split(".")[:2])
-
-
-def source_ref(release):
-    """A released version corresponds to a tag; a nightly does not, so its links point at trunk."""
-    return f"selenium-{release}" if release.count(".") == 2 else "trunk"
 
 
 # Resolved in `setup` rather than here: the Bazel docs target supplies the real
