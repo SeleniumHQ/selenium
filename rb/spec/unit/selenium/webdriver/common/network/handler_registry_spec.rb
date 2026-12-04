@@ -491,15 +491,14 @@ module Selenium
         expect { errors.check }.to raise_error(EncodingError, /could not settle.*not text/m)
       end
 
-      it 'stores a default continue the browser refuses, leaving the outcome to the browser' do
+      it 'stores a default continue the browser refuses, then fails the request' do
         connection.errors['network.continueRequest'] = 'unsupported operation'
-        handle = add
+        handle = add(proc { |request| request.url = 'https://example.com/staged' })
 
         emit_request(intercepts: [registry.intercept(handle)])
-        settled('network.continueRequest')
 
-        expect { stored(errors) }.to raise_error(Error::UnsupportedOperationError, /could not settle/)
-        expect(connection.sent('network.failRequest')).to be_empty
+        expect(settled('network.failRequest')).to eq([{'request' => 'request-1'}])
+        expect { errors.check }.to raise_error(Error::UnsupportedOperationError, /could not settle/)
       end
 
       it 'raises a browser that stopped answering at the next command, sending nothing more' do
