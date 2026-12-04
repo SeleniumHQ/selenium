@@ -44,6 +44,7 @@ from selenium.webdriver.common._bidi.log import Log
 from selenium.webdriver.common._bidi.network import Cookie, InterceptPhase, Network, ResponseContent
 from selenium.webdriver.common._bidi.script import Script
 from selenium.webdriver.common._bidi.serialization import BiDiSerializationError
+from selenium.webdriver.common._bidi.session import CapabilityResponse
 from selenium.webdriver.common._bidi.speculation import Speculation
 from selenium.webdriver.common._bidi.storage import PartialCookie
 from selenium.webdriver.common._bidi.transport import Transport
@@ -310,3 +311,25 @@ def test_a_union_event_type_parses_raw_params_into_its_variant():
 def test_a_generated_domain_requires_a_driver_or_transport():
     with pytest.raises(WebDriverException, match=r"a WebDriver or Transport is required"):
         BrowsingContext(object())
+
+
+def test_a_vendor_field_on_an_extensible_record_decodes_to_its_typed_field():
+    # session.CapabilityResponse is extensible, so a declared vendor field must not be swept into
+    # the extras map with the undeclared keys.
+    capabilities = CapabilityResponse.from_json(
+        {
+            "acceptInsecureCerts": False,
+            "browserName": "firefox",
+            "browserVersion": "140.0",
+            "platformName": "linux",
+            "setWindowRect": True,
+            "userAgent": "Mozilla/5.0",
+            "moz:headless": True,
+            "moz:processID": 4242,
+            "moz:notInTheSpec": "kept",
+        }
+    )
+
+    assert capabilities.moz_headless is True
+    assert capabilities.moz_process_id == 4242
+    assert capabilities.extensions == {"moz:notInTheSpec": "kept"}
