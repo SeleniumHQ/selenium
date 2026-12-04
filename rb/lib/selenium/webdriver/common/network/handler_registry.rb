@@ -197,14 +197,19 @@ module Selenium
           log_gone(event, e)
         rescue Error::WebDriverError => e
           store(event, e, 'settle')
-          # A default leaves the outcome to the browser, and a browser that stopped answering would not answer a failure
-          return if !event.settled? || e.is_a?(Error::TimeoutError) || [command, args] == event.failure
+          # A browser that stopped answering would not answer a failure
+          return if left_to_browser?(event) || e.is_a?(Error::TimeoutError) || [command, args] == event.failure
 
           abandon(event)
         rescue StandardError => e
           # Nothing reached the browser, which still holds the request
           store(event, e, 'settle')
           abandon(event)
+        end
+
+        # A challenge no handler answered is the browser's to decide, so a refusal is not followed by a cancel
+        def left_to_browser?(event)
+          event.is_a?(AuthenticationChallenge) && !event.settled?
         end
 
         # A request the browser still holds must not be left waiting

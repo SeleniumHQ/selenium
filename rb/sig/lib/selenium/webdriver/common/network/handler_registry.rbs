@@ -92,6 +92,8 @@ module Selenium
 
         def settle: (event event) -> void
 
+        def left_to_browser?: (event event) -> bool
+
         def abandon: (event event) -> void
 
         def store: (event event, Exception error, String action) -> void
