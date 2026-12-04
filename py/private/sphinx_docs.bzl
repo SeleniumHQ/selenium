@@ -4,21 +4,17 @@ def _sphinx_docs_impl(ctx):
     html_dir = ctx.actions.declare_directory(ctx.label.name + "/_build/html")
     doctrees_dir = ctx.actions.declare_directory(ctx.label.name + "/_build/doctrees")
 
-    config_dir = ctx.file.config.dirname
-
     args = ctx.actions.args()
-    args.add("-b", "html")
-    args.add("-d", doctrees_dir.path)
-    if ctx.attr.release:
-        args.add("-D", "release=" + ctx.attr.release)
-        args.add("-D", "version=" + ".".join(ctx.attr.release.split(".")[:2]))
-    args.add(config_dir)
-    args.add(html_dir.path)
+    args.add("--config", ctx.file.config)
+    args.add("--html", html_dir.path)
+    args.add("--doctrees", doctrees_dir.path)
+    args.add("--release", ctx.attr.release)
+    args.add_all(ctx.files.srcs)
 
     ctx.actions.run(
         inputs = ctx.files.srcs + [ctx.file.config],
         outputs = [html_dir, doctrees_dir],
-        executable = ctx.executable.sphinx,
+        executable = ctx.attr.sphinx[DefaultInfo].files_to_run,
         arguments = [args],
         mnemonic = "SphinxBuild",
         progress_message = "Building Sphinx HTML docs for %{label}",
