@@ -244,6 +244,31 @@ def test_a_payload_that_fails_validation_is_logged_and_delivered_to_no_listener(
     assert record.getMessage().startswith("Dropped a browsingContext.load payload that failed validation: ")
 
 
+def test_a_payload_that_exceeds_recursion_limit_is_dropped_and_dispatch_continues(logged):
+    received = queue.Queue()
+
+    class Payload:
+        @classmethod
+        def from_json(cls, params):
+            if params["nested"]:
+                raise RecursionError("maximum recursion depth exceeded")
+            return params
+
+    dispatcher = EventDispatcher()
+    dispatcher.add_listener("script.message", Payload, received.put)
+
+    dispatcher.receive("script.message", {"nested": True})
+    dispatcher.receive("script.message", {"nested": False})
+
+    assert received.get(timeout=5) == {"nested": False}
+    assert_nothing_arrives(received)
+    record = logged.get(timeout=5)
+    assert record.levelname == "ERROR"
+    assert record.getMessage() == (
+        "Dropped a script.message payload that failed validation: maximum recursion depth exceeded"
+    )
+
+
 def test_a_payload_for_an_event_with_no_listener_is_dropped_silently(connection, remote_end, logged):
     remote_end.emit("browsingContext.load", {"context": "ctx-1", "url": "https://invalid"})
     await_dispatch(connection)
