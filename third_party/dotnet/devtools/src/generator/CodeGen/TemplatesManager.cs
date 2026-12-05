@@ -2,7 +2,6 @@ using HandlebarsDotNet;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Humanizer;
 using System.Linq;
 using System.Text;
 using OpenQA.Selenium.DevToolsGenerator.ProtocolDefinition;
@@ -59,19 +58,19 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
                     throw new HandlebarsException("{{humanize}} helper must have exactly one argument");
                 }
 
-                var str = arguments[0].ToString()!;
+                var str = arguments[0]?.ToString() ?? throw new HandlebarsException("{{dehumanize}} helper requires a non-null argument");
 
                 //Some overrides for values that start with '-' -- this fixes two instances in Runtime.UnserializableValue
                 if (str.StartsWith("-"))
                 {
-                    str = $"Negative{str.Dehumanize()}";
+                    str = $"Negative{str.ToIdentifier()}";
                 }
                 else
                 {
-                    str = str.Dehumanize();
+                    str = str.ToIdentifier();
                 }
 
-                writer.WriteSafeString(str.Dehumanize());
+                writer.WriteSafeString(str.ToIdentifier());
             });
 
             Handlebars.RegisterHelper("xml-code-comment", (writer, context, arguments) =>
@@ -81,17 +80,17 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
                     throw new HandlebarsException("{{code-comment}} helper must have at least one argument");
                 }
 
-                var str = arguments[0] == null ? "" : arguments[0].ToString();
+                var str = arguments[0]?.ToString();
 
                 if (string.IsNullOrWhiteSpace(str))
                 {
-                    switch (context)
+                    switch (context.Value)
                     {
                         case ProtocolDefinitionItem pdi:
                             str = $"{pdi.Name}";
                             break;
                         default:
-                            str = context.className;
+                            str = ((dynamic)context.Value!).className;
                             break;
                     }
                 }
@@ -110,7 +109,7 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
 
             Handlebars.RegisterHelper("typemap", (writer, context, arguments) =>
             {
-                if (context is not TypeDefinition typeDefinition)
+                if (context.Value is not TypeDefinition typeDefinition)
                 {
                     throw new HandlebarsException("{{typemap}} helper expects to be in the context of a TypeDefinition.");
                 }
@@ -130,7 +129,8 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
             });
 
             Handlebars.Configuration.TextEncoder = null;
-            var generator = Handlebars.Compile(templateContents);
+            var template = Handlebars.Compile(templateContents);
+            Func<object, string> generator = context => template(context);
             m_templateGenerators[templatePath] = generator;
             return generator;
         }

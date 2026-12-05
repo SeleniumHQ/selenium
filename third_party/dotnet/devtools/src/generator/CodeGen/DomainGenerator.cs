@@ -1,4 +1,3 @@
-using Humanizer;
 using Microsoft.Extensions.DependencyInjection;
 using OpenQA.Selenium.DevToolsGenerator.ProtocolDefinition;
 using System;
@@ -54,7 +53,7 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
 
             var domainGenerator = TemplatesManager.GetGeneratorForTemplate(Settings.DefinitionTemplates.DomainTemplate);
 
-            var className = domainDefinition.Name.Dehumanize();
+            var className = domainDefinition.Name.ToIdentifier();
 
             string codeResult = domainGenerator(new
             {

@@ -1,4 +1,3 @@
-using Humanizer;
 using OpenQA.Selenium.DevToolsGenerator.ProtocolDefinition;
 using System;
 using System.Collections.Generic;
@@ -26,7 +25,7 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
 
             var commandGenerator = TemplatesManager.GetGeneratorForTemplate(Settings.DefinitionTemplates.CommandTemplate);
 
-            var className = commandDefinition.Name.Dehumanize();
+            var className = commandDefinition.Name.ToIdentifier();
             string codeResult = commandGenerator(new
             {
                 command = commandDefinition,
