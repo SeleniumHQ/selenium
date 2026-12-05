@@ -49,7 +49,7 @@ bazel test //javascript/selenium-webdriver:test-element-finding-test.js-chrome
 bazel test //javascript/selenium-webdriver:test-element-finding-test.js-edge
 bazel test //javascript/selenium-webdriver:test-element-finding-test.js-firefox
 
-# Against a Grid (chrome and firefox only). Each target starts its own Selenium
+# Against a Grid. Each target starts its own Selenium
 # standalone server and routes every session through it.
 bazel test //javascript/selenium-webdriver:test-upload-test.js-chrome-remote
 bazel test //javascript/selenium-webdriver/... --test_tag_filters=chrome-remote
@@ -64,7 +64,7 @@ bazel test //javascript/selenium-webdriver/... --test_output=all
 
 Each large test file gets a target per browser it runs against: chrome, edge and firefox, or
 the ones its `suite()` is limited to (`{ browsers: [...] }`), as recorded in
-`test/test_browsers.bzl`. It also gets chrome and firefox `-remote` targets, except the files in
+`test/test_browsers.bzl`. Each also has a matching `-remote` target, except the files in
 `NO_GRID_TESTS` in `BUILD.bazel`, which test a local driver service itself.
 
 By default on x64 Linux, Bazel uses pinned versions of the browser and driver, so tests do not

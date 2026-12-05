@@ -77,7 +77,7 @@ function startSeleniumServer(jar) {
  *
  * This function uses a mixin to re-enable `setFileDetector` by calling the
  * original method on the WebDriver prototype directly. This is used only when
- * the builder creates a Chrome or Firefox instance that communicates with a
+ * the builder creates a Chrome, Edge or Firefox instance that communicates with a
  * remote end (and thus, support for remote file detectors is unknown).
  *
  * @param {function(new: webdriver.WebDriver, ...?)} ctor
@@ -677,6 +677,11 @@ class Builder {
 
       if (browser === Browser.CHROME) {
         const driver = ensureFileDetectorsAreEnabled(chrome.Driver)
+        return createDriver(driver, capabilities, executor)
+      }
+
+      if (browser === Browser.EDGE) {
+        const driver = ensureFileDetectorsAreEnabled(edge.Driver)
         return createDriver(driver, capabilities, executor)
       }
 
