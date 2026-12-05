@@ -62,6 +62,29 @@ module Selenium
           .to raise_error(Error::WebDriverError, /already answered/)
         expect(challenge.answer).to eq(action: :cancel)
       end
+
+      describe 'what it sends' do
+        it 'sends the credentials it is answered with' do
+          challenge.authenticate(username: 'user', password: 'pass')
+
+          expect(settled_with(challenge))
+            .to eq(method: 'network.continueWithAuth',
+                   params: {'request' => 'request-1', 'action' => 'provideCredentials',
+                            'credentials' => {'type' => 'password', 'username' => 'user', 'password' => 'pass'}})
+        end
+
+        it 'leaves the challenge to the browser when no handler answers it' do
+          expect(settled_with(challenge))
+            .to eq(method: 'network.continueWithAuth', params: {'request' => 'request-1', 'action' => 'default'})
+        end
+
+        it 'cancels when a handler raised, since a challenge cannot be failed' do
+          challenge.authenticate(username: 'user', password: 'pass')
+
+          expect(failed_with(challenge))
+            .to eq(method: 'network.continueWithAuth', params: {'request' => 'request-1', 'action' => 'cancel'})
+        end
+      end
     end
   end
 end

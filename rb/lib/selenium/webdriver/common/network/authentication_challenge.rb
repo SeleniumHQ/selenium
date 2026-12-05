@@ -81,6 +81,24 @@ module Selenium
           answer_with(action: :cancel)
         end
 
+        # @api private
+        def settled?
+          !@answer.nil?
+        end
+
+        # @api private
+        # @return [Array(Symbol, Hash)] the command to send once the handlers return, leaving one no handler answered
+        #   to the browser
+        def settlement
+          [:continue_with_auth, {request: id, **(@answer || {action: :default})}]
+        end
+
+        # @api private
+        # The remote end refuses to fail a request waiting for credentials, so a challenge is cancelled instead
+        def failure
+          [:continue_with_auth, {request: id, action: :cancel}]
+        end
+
         private
 
         # TODO: make public once the request and response handlers settle what the unmodified event looks like
