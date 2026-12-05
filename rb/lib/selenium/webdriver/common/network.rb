@@ -258,13 +258,17 @@ module Selenium
                                                 credentials: credentials)
       end
 
-      # @deprecated Use BiDi::Protocol::Network.new(driver) instead.
+      # @deprecated Use the handler methods on this class. BiDi::Protocol::Network.new(driver) gives direct protocol
+      #   access, but is internal and unsupported.
+      # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
       # @return [BiDi::Network]
       def network
         deprecate_network_accessor('Network#network')
       end
 
-      # @deprecated Use BiDi::Protocol::Network.new(driver) instead.
+      # @deprecated Use the handler methods on this class. BiDi::Protocol::Network.new(driver) gives direct protocol
+      #   access, but is internal and unsupported.
+      # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
       # @return [BiDi::Network]
       def bidi
         deprecate_network_accessor('Network#bidi')
@@ -285,7 +289,9 @@ module Selenium
       end
 
       def deprecate_network_accessor(old)
-        WebDriver.logger.deprecate(old, 'BiDi::Protocol::Network.new(driver)', id: :network_bidi, reference: REFERENCE)
+        WebDriver.logger.deprecate(old, 'the handler methods on Network (or, for direct protocol access, the ' \
+                                        'internal and unsupported BiDi::Protocol::Network.new(driver))',
+                                   id: :network_bidi, reference: REFERENCE)
         legacy_network
       end
 

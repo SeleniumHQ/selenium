@@ -93,14 +93,18 @@ module Selenium
       #
       # Returns the WebDriver BiDi connection for this session.
       #
-      # @deprecated Use BiDi::Protocol::<Domain>.new(driver) instead.
+      # @deprecated Use the high-level methods on the driver, such as #network. BiDi::Protocol::<Domain>.new(driver)
+      #   gives direct protocol access, but is internal and unsupported.
+      # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
       # @return [BiDi]
       # @raise [Error::WebDriverError] if BiDi was not enabled for this session
       #
 
       def bidi
         WebDriver.logger.deprecate('Driver#bidi',
-                                   'BiDi::Protocol::<Domain>.new(driver)',
+                                   'the high-level methods on the driver, such as #network (or, for direct ' \
+                                   'protocol access, the internal and unsupported ' \
+                                   'BiDi::Protocol::<Domain>.new(driver))',
                                    id: :driver_bidi,
                                    reference: 'https://www.selenium.dev/documentation/warnings/bidi-implementation/')
         @bridge.bidi
