@@ -540,13 +540,13 @@ module Selenium
           add(handler, collect_body: true, **)
         end
 
-        it 'adds a collector for request bodies up to 10 MB before the intercept' do
+        it 'adds a collector for request bodies up to 20 MB before the intercept' do
           collect
 
           expect(connection.sent.map { |payload| payload[:method] })
             .to eq(%w[session.subscribe network.addDataCollector network.addIntercept])
           expect(connection.sent('network.addDataCollector').first[:params])
-            .to eq('dataTypes' => ['request'], 'maxEncodedDataSize' => 10 * 1024 * 1024)
+            .to eq('dataTypes' => ['request'], 'maxEncodedDataSize' => 20_000_000)
         end
 
         it 'scopes the collector like the handler' do
@@ -554,8 +554,8 @@ module Selenium
           collect(user_context: 'context-1')
 
           expect(connection.sent('network.addDataCollector').map { |payload| payload[:params].except('dataTypes') })
-            .to eq([{'maxEncodedDataSize' => 10 * 1024 * 1024, 'contexts' => ['window-2']},
-                    {'maxEncodedDataSize' => 10 * 1024 * 1024, 'userContexts' => ['context-1']}])
+            .to eq([{'maxEncodedDataSize' => 20_000_000, 'contexts' => ['window-2']},
+                    {'maxEncodedDataSize' => 20_000_000, 'userContexts' => ['context-1']}])
         end
 
         it 'removes the collector with the handler' do

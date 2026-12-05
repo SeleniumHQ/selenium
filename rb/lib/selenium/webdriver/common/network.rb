@@ -59,7 +59,7 @@ module Selenium
       # @param window_handle [String] limits the handler to one window
       # @param user_context [String] limits the handler to the windows of one user context
       # @param collect_body [Boolean] makes the body the browser sent readable as InterceptedRequest#body; bodies over
-      #   10 MB are not collected, nor, in Chrome and Edge, those of navigations such as form submissions
+      #   20 MB are not collected, nor, in Chrome and Edge, those of navigations such as form submissions
       # @yieldparam request [InterceptedRequest]
       # @return [Object] the handle to pass to #remove_request_handler
       #

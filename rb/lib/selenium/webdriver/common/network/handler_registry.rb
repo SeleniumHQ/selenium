@@ -37,7 +37,7 @@ module Selenium
         private_constant :Handler
 
         # The largest request body collected for a handler
-        BODY_SIZE_LIMIT = 10 * 1024 * 1024
+        BODY_SIZE_LIMIT = 20_000_000
 
         # Their network.getData waits for a held navigation request to be settled, so it cannot answer the handler
         WITHOUT_HELD_NAVIGATION_BODIES = %i[chrome chrome_headless_shell msedge microsoftedge].freeze
