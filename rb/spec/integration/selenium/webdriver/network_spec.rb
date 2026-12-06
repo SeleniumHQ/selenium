@@ -218,12 +218,15 @@ module Selenium
         expect(network.callbacks.count).to be 1
       end
 
-      it 'fails a request' do
-        driver = local_driver(web_socket_url: true)
+      it 'fails a request',
+         pending_if: {browser: :firefox, reason: 'geckodriver waits for the page load timeout'} do
+        driver = local_driver(web_socket_url: true, timeouts: {page_load: 5000})
         network = driver.network
         network.add_request_handler(&:fail)
         expect(network.callbacks.count).to be 1
-        expect { driver.navigate.to url_for('formPage.html') }.to raise_error(Error::WebDriverError)
+        driver.navigate.to url_for('formPage.html')
+
+        expect(driver.title).not_to eq('We Leave From Here')
       end
 
       it 'removes a request handler' do

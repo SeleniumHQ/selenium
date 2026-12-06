@@ -51,7 +51,6 @@ module Selenium
             @connection = @bidi.ws
             @connection.before_send << ->(_payload) { @listener_errors.check }
             @context_tree = BiDi::ContextTree.new(@connection)
-            @current_window = window_handle
           rescue StandardError
             quit
             raise

@@ -21,7 +21,7 @@ require_relative 'spec_helper'
 
 module Selenium
   module WebDriver
-    describe Timeouts, skip_unless: {bidi: false, reason: 'Not yet implemented with BiDi'} do
+    describe Timeouts do
       before do
         driver.navigate.to url_for('dynamic.html')
         driver.manage.timeouts.implicit_wait = 6

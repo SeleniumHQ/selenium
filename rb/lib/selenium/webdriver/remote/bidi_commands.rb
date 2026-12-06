@@ -26,17 +26,6 @@ module Selenium
       # The includer supplies #connection.
       # @api private
       module BiDiCommands
-        READINESS_STATE = {
-          'none' => :none,
-          'eager' => :interactive,
-          'normal' => :complete
-        }.freeze
-
-        # Read on first use unless the bridge assigned it when the session started.
-        def current_window
-          @current_window ||= window_handle
-        end
-
         def install_web_extension(path)
           result = bidi_web_extension.install(extension_data: web_extension_data(path))
           WebExtension.new(result.extension)
@@ -45,38 +34,6 @@ module Selenium
         def uninstall_web_extension(id)
           bidi_web_extension.uninstall(extension: id)
           nil
-        end
-
-        def get(url)
-          bidi_browsing_context.navigate(context: current_window, url: url, wait: readiness_state)
-          nil
-        rescue Error::NoSuchFrameError => e
-          raise Error::NoSuchWindowError, e.message
-        end
-
-        def go_back
-          bidi_browsing_context.traverse_history(context: current_window, delta: -1)
-          nil
-        rescue Error::NoSuchFrameError => e
-          raise Error::NoSuchWindowError, e.message
-        end
-
-        def go_forward
-          bidi_browsing_context.traverse_history(context: current_window, delta: 1)
-          nil
-        rescue Error::NoSuchFrameError => e
-          raise Error::NoSuchWindowError, e.message
-        end
-
-        def refresh
-          bidi_browsing_context.reload(context: current_window, wait: readiness_state)
-          nil
-        rescue Error::NoSuchFrameError => e
-          raise Error::NoSuchWindowError, e.message
-        end
-
-        def switch_to_window(name)
-          super.tap { @current_window = name }
         end
 
         private
@@ -88,10 +45,6 @@ module Selenium
 
           path = upload(path) if respond_to?(:upload)
           bidi_web_extension.extension_path(path: path)
-        end
-
-        def readiness_state
-          READINESS_STATE.fetch(capabilities[:page_load_strategy] || 'normal')
         end
       end # BiDiCommands
     end # Remote
