@@ -126,7 +126,7 @@ module Selenium
 
       def stop_server
         connect_to_server do |http|
-          headers = WebDriver::Remote::Http::Common::DEFAULT_HEADERS.dup
+          headers = Remote::Http::Common::DEFAULT_HEADERS.merge('User-Agent' => ClientConfig.default_user_agent)
           WebDriver.logger.debug('Sending shutdown request to server', id: :driver_service)
           http.get('/shutdown', headers)
         end
@@ -160,7 +160,7 @@ module Selenium
 
       def check_connection_error
         response = Net::HTTP.start(@host, @port, open_timeout: 0.5, read_timeout: 1) do |http|
-          http.get('/status', {'Connection' => 'close'})
+          http.get('/status', {'Connection' => 'close', 'User-Agent' => ClientConfig.default_user_agent})
         end
 
         return "status returned #{response.code}\n#{response.body}" unless response.is_a?(Net::HTTPSuccess)
