@@ -37,7 +37,7 @@
     },
     {
       "description": "Only propose Node.js runtime updates within the supported Node 22 line.",
-      "matchManagers": ["node-version", "npm", "github-actions"],
+      "matchManagers": ["nvm", "npm", "github-actions"],
       "matchPackageNames": ["node"],
       "allowedVersions": "<23"
     },
