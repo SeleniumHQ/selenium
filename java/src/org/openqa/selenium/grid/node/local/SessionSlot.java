@@ -233,7 +233,13 @@ public class SessionSlot
   private static void stopUnusableSession(ActiveSession session) {
     try {
       // stop() alone only closes the client for Relay sessions, leaving the remote session open
-      session.execute(new HttpRequest(DELETE, "/session/" + session.getId()));
+      HttpResponse response =
+          session.execute(new HttpRequest(DELETE, "/session/" + session.getId()));
+      if (!response.isSuccessful()) {
+        LOG.warning(
+            String.format(
+                "Unable to delete session %s: HTTP %d", session.getId(), response.getStatus()));
+      }
     } catch (Exception e) {
       LOG.log(Level.WARNING, "Unable to delete session " + session.getId(), e);
     }
