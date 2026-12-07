@@ -119,6 +119,49 @@ module Selenium
         expect(driver.title).to eq('We Leave From Here')
       end
 
+      it 'waits for a page a script navigates to before the next command',
+         skip_if: {browser: :firefox, reason: 'geckodriver does not wait for a navigation in progress'} do
+        driver.navigate.to url_for('formPage.html')
+        driver.execute_script("location.href = 'slowImage?time=2'")
+        sleep 0.2
+
+        expect(driver.execute_script('return document.readyState')).to eq('complete')
+      end
+
+      it 'does not wait for a page a script restores from history' do
+        driver = local_driver(timeouts: {page_load: 5000})
+        driver.navigate.to url_for('formPage.html')
+        driver.navigate.to url_for('xhtmlTest.html')
+        driver.execute_script('history.back()')
+        sleep 0.2
+
+        expect(driver.title).to eq('We Leave From Here')
+      end
+
+      context 'when a page opens a prompt while it loads' do
+        let(:driver) { local_driver(unhandled_prompt_behavior: :ignore, timeouts: {page_load: 5000}) }
+
+        it 'returns with the prompt open after navigating' do
+          driver.navigate.to url_for('pageWithOnLoad.html')
+
+          expect(driver.switch_to.alert.text).to eq('onload')
+        end
+
+        it 'returns with the prompt open after a click' do
+          driver.navigate.to url_for('alerts.html')
+          driver.find_element(id: 'open-page-with-onload-alert').click
+
+          expect(driver.switch_to.alert.text).to eq('onload')
+        end
+
+        it 'waits for the rest of the page once the prompt is handled' do
+          driver.navigate.to url_for('pageWithOnLoad.html')
+          driver.switch_to.alert.accept
+
+          expect(driver.execute_script('return document.readyState')).to eq('complete')
+        end
+      end
+
       describe 'page load strategy' do
         it 'reports normal when none was given' do
           expect(driver.capabilities.page_load_strategy).to eq('normal')

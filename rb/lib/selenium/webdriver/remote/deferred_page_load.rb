@@ -29,6 +29,13 @@ module Selenium
       #
 
       module DeferredPageLoad
+        # Navigating replaces a loading page, and the rest neither read the page nor can wait for it behind a prompt
+        UNWAITED_COMMANDS = %i[
+          new_session delete_session get refresh back forward
+          get_window_handle get_window_handles switch_to_window close_window new_window
+          dismiss_alert accept_alert get_alert_text send_alert_text
+        ].freeze
+
         def get(url)
           return super if !page_load_deferred? || same_document?(url)
 
@@ -57,16 +64,23 @@ module Selenium
         def go_back
           return super unless page_load_deferred?
 
-          navigation_tracker.await_traversal(current_window, page_load_timeout) { super }
+          navigation_tracker.await(current_window, page_load_timeout, from_history: true) { super }
         end
 
         def go_forward
           return super unless page_load_deferred?
 
-          navigation_tracker.await_traversal(current_window, page_load_timeout) { super }
+          navigation_tracker.await(current_window, page_load_timeout, from_history: true) { super }
         end
 
         private
+
+        def execute(command, *)
+          if page_load_deferred? && !UNWAITED_COMMANDS.include?(command)
+            navigation_tracker.await_pending(current_window, page_load_timeout)
+          end
+          super
+        end
 
         def prepare_capabilities_payload(capabilities)
           payload = super

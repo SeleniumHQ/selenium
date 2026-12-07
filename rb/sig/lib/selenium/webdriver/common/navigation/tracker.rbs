@@ -29,9 +29,11 @@ module Selenium
 
           attr_accessor started: Integer?
 
-          attr_accessor finished: bool?
+          attr_accessor committed: bool?
 
-          attr_accessor failed: Float?
+          attr_accessor checked: bool?
+
+          attr_accessor finished: bool?
 
           attr_accessor order: Integer
         end
@@ -44,6 +46,8 @@ module Selenium
 
         @records: Hash[String, Record]
 
+        @prompts: Set[String]
+
         @version: Integer
 
         @mutex: Thread::Mutex
@@ -52,9 +56,9 @@ module Selenium
 
         def initialize: (untyped bridge, String page_load_strategy) -> void
 
-        def await: (String window, Float | Integer timeout, ?always_navigates: bool, ?start_within: Float) { () -> void } -> nil
+        def await_pending: (String window, Float | Integer timeout) -> nil
 
-        def await_traversal: (String window, Float | Integer timeout) { () -> void } -> nil
+        def await: (String window, Float | Integer timeout, ?always_navigates: bool, ?start_within: Float, ?from_history: bool) { () -> void } -> nil
 
         private
 
@@ -62,21 +66,29 @@ module Selenium
 
         def record: (BiDi::Protocol::BrowsingContext::NavigationInfo info) { (Record entry) -> void } -> void
 
+        def prompt: (String context, open: bool) -> void
+
+        def pending_in: (String window) -> String?
+
         def version: () -> Integer
 
         def started_since: (Integer mark, Float deadline) { (String context) -> boolish } -> String?
 
-        def await_load: (String navigation, Integer mark, Float deadline, Float | Integer timeout) -> void
+        def await_load: (String window, String navigation, Float deadline, Float | Integer timeout, from_history: bool) -> void
 
-        def replacement_of: (Record failed, Integer mark) -> String?
+        def restored?: (Record record) -> bool
+
+        def finish: (Record record) -> nil
+
+        def prompt_open?: (String window) -> bool
 
         def wait_for_change: (Integer seen, Float deadline) -> void
 
         def in_window?: (String context, String window) -> bool
 
-        def loaded?: (Array[untyped]? state, Array[untyped]? before) -> boolish
+        def top_level: (String context) -> String
 
-        def document_state: (String window) -> Array[untyped]?
+        def ready_state: (String context) -> String?
 
         def timeout_error: (Float | Integer timeout) -> Error::TimeoutError
 

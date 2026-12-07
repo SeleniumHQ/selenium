@@ -22,218 +22,269 @@ require_relative '../network/network_spec_support'
 
 module Selenium
   module WebDriver
-    class Navigation
-      describe Tracker do
-        subject!(:tracker) { described_class.new(bridge, strategy) }
+    describe Navigation::Tracker do
+      subject!(:tracker) { described_class.new(bridge, strategy) }
 
-        let(:strategy) { 'normal' }
-        let(:connection) { NetworkSpecSupport::RecordingConnection.new }
-        let(:context_tree) { Struct.new(:windows) { def top_level(context) = windows.fetch(context, context) } }
-        let(:bridge) do
-          Struct.new(:bidi_browsing_context, :bidi_session, :bidi_script, :context_tree)
-                .new(BiDi::Protocol::BrowsingContext.new(connection), BiDi::Protocol::Session.new(connection),
-                     BiDi::Protocol::Script.new(connection), context_tree.new({'frame-1' => 'window-1'}))
+      let(:strategy) { 'normal' }
+      let(:connection) { NetworkSpecSupport::RecordingConnection.new }
+      let(:context_tree) { Struct.new(:windows) { def top_level(context) = windows.fetch(context, context) } }
+      let(:bridge) do
+        Struct.new(:bidi_browsing_context, :bidi_session, :bidi_script, :context_tree)
+              .new(BiDi::Protocol::BrowsingContext.new(connection), BiDi::Protocol::Session.new(connection),
+                   BiDi::Protocol::Script.new(connection), context_tree.new({'frame-1' => 'window-1'}))
+      end
+
+      def emit(event, navigation, context: 'window-1', timestamp: 1)
+        params = {'context' => context, 'navigation' => navigation, 'timestamp' => timestamp,
+                  'url' => 'https://example.com/'}
+        connection.emit("browsingContext.#{event}", params)
+      end
+
+      def prompt(event, context: 'window-1')
+        params = {'context' => context, 'type' => 'alert', 'handler' => 'ignore', 'message' => 'hi',
+                  'accepted' => true}
+        connection.emit("browsingContext.#{event}", params)
+      end
+
+      def in_background(&block)
+        Thread.new(&block).tap { |thread| thread.report_on_exception = false }
+      end
+
+      def ready_state(value)
+        connection.results['script.evaluate'] = {
+          'type' => 'success', 'realm' => 'realm-1', 'result' => {'type' => 'string', 'value' => value}
+        }
+      end
+
+      it 'subscribes to the events of its page load strategy' do
+        events = connection.sent('session.subscribe').flat_map { |payload| payload[:params]['events'] }
+        expect(events).to contain_exactly('browsingContext.navigationStarted', 'browsingContext.navigationCommitted',
+                                          'browsingContext.load',
+                                          'browsingContext.navigationFailed', 'browsingContext.navigationAborted',
+                                          'browsingContext.userPromptOpened', 'browsingContext.userPromptClosed')
+      end
+
+      describe '#await' do
+        it 'returns once the navigation the command started has loaded' do
+          thread = in_background { tracker.await('window-1', 2) { emit('navigationStarted', 'navigation-1') } }
+          sleep 0.2
+
+          expect(thread).to be_alive
+          emit('load', 'navigation-1')
+          expect(thread.join(5)).to be_truthy
         end
 
-        def emit(event, navigation, context: 'window-1', timestamp: 1)
-          params = {'context' => context, 'navigation' => navigation, 'timestamp' => timestamp,
-                    'url' => 'https://example.com/'}
-          connection.emit("browsingContext.#{event}", params)
-        end
+        context 'with eager' do
+          let(:strategy) { 'eager' }
 
-        def in_background(&block)
-          Thread.new(&block).tap { |thread| thread.report_on_exception = false }
-        end
-
-        def document(time_origin, ready_state = 'complete')
-          connection.results['script.evaluate'] = {
-            'type' => 'success', 'realm' => 'realm-1',
-            'result' => {'type' => 'string',
-                         'value' => JSON.generate([time_origin, 'https://example.com/', ready_state])}
-          }
-        end
-
-        it 'subscribes to the events of its page load strategy' do
-          events = connection.sent('session.subscribe').flat_map { |payload| payload[:params]['events'] }
-          expect(events).to contain_exactly('browsingContext.navigationStarted', 'browsingContext.load',
-                                            'browsingContext.navigationFailed', 'browsingContext.navigationAborted')
-        end
-
-        describe '#await' do
-          it 'returns once the navigation the command started has loaded' do
+          it 'returns once the document has loaded' do
             thread = in_background { tracker.await('window-1', 2) { emit('navigationStarted', 'navigation-1') } }
             sleep 0.2
 
             expect(thread).to be_alive
-            emit('load', 'navigation-1')
+            emit('domContentLoaded', 'navigation-1')
             expect(thread.join(5)).to be_truthy
-          end
-
-          context 'with eager' do
-            let(:strategy) { 'eager' }
-
-            it 'returns once the document has loaded' do
-              thread = in_background { tracker.await('window-1', 2) { emit('navigationStarted', 'navigation-1') } }
-              sleep 0.2
-
-              expect(thread).to be_alive
-              emit('domContentLoaded', 'navigation-1')
-              expect(thread.join(5)).to be_truthy
-            end
-          end
-
-          it 'waits for a navigation in a frame of the window' do
-            thread = in_background do
-              tracker.await('window-1', 2) { emit('navigationStarted', 'navigation-1', context: 'frame-1') }
-            end
-            sleep 0.2
-
-            expect(thread).to be_alive
-            emit('load', 'navigation-1', context: 'frame-1')
-            expect(thread.join(5)).to be_truthy
-          end
-
-          it 'returns when the command starts no navigation' do
-            expect(tracker.await('window-1', 2) { nil }).to be_nil
-          end
-
-          it 'waits for a navigation that starts within the time it is given' do
-            thread = in_background do
-              tracker.await('window-1', 2, start_within: 0.5) do
-                in_background do
-                  sleep 0.2
-                  emit('navigationStarted', 'navigation-1')
-                end
-              end
-            end
-            sleep 0.4
-
-            expect(thread).to be_alive
-            emit('load', 'navigation-1')
-            expect(thread.join(5)).to be_truthy
-          end
-
-          it 'does not wait for a navigation in another window' do
-            expect(tracker.await('window-1', 2) { emit('navigationStarted', 'navigation-1', context: 'window-2') })
-              .to be_nil
-          end
-
-          it 'does not wait for a navigation started before the command' do
-            emit('navigationStarted', 'navigation-1')
-            sleep 0.1
-
-            expect(tracker.await('window-1', 2) { nil }).to be_nil
-          end
-
-          it 'waits for a command that always navigates to start one' do
-            thread = in_background { tracker.await('window-1', 2, always_navigates: true) { nil } }
-            sleep 0.2
-
-            expect(thread).to be_alive
-            emit('navigationStarted', 'navigation-1')
-            emit('load', 'navigation-1')
-            expect(thread.join(5)).to be_truthy
-          end
-
-          it 'raises when a command that always navigates starts none' do
-            expect { tracker.await('window-1', 0.3, always_navigates: true) { nil } }
-              .to raise_error(Error::TimeoutError)
-          end
-
-          it 'waits for the window when a command that always navigates also starts a frame navigation' do
-            thread = in_background do
-              tracker.await('window-1', 2, always_navigates: true) do
-                emit('navigationStarted', 'navigation-1', context: 'frame-1')
-                emit('navigationStarted', 'navigation-2', timestamp: 2)
-              end
-            end
-            emit('load', 'navigation-1', context: 'frame-1')
-            sleep 0.2
-
-            expect(thread).to be_alive
-            emit('load', 'navigation-2')
-            expect(thread.join(5)).to be_truthy
-          end
-
-          it 'follows the navigation that replaced it' do
-            thread = in_background do
-              tracker.await('window-1', 2) do
-                emit('navigationStarted', 'navigation-1')
-                emit('navigationStarted', 'navigation-2', timestamp: 2)
-                emit('navigationAborted', 'navigation-1', timestamp: 3)
-              end
-            end
-            sleep 0.3
-
-            expect(thread).to be_alive
-            emit('load', 'navigation-2', timestamp: 4)
-            expect(thread.join(5)).to be_truthy
-          end
-
-          it 'follows a replacement recorded after the failure in the same millisecond' do
-            thread = in_background do
-              tracker.await('window-1', 2) do
-                emit('navigationStarted', 'navigation-1')
-                emit('navigationAborted', 'navigation-1')
-                in_background do
-                  sleep 0.02
-                  emit('navigationStarted', 'navigation-2')
-                end
-              end
-            end
-            sleep 0.3
-
-            expect(thread).to be_alive
-            emit('load', 'navigation-2')
-            expect(thread.join(5)).to be_truthy
-          end
-
-          it 'returns when the navigation fails and nothing replaces it' do
-            thread = in_background do
-              tracker.await('window-1', 2) do
-                emit('navigationStarted', 'navigation-1')
-                emit('navigationFailed', 'navigation-1')
-              end
-            end
-
-            expect(thread.join(5)).to be_truthy
-          end
-
-          it 'raises when the page does not load within the timeout' do
-            expect { tracker.await('window-1', 0.3) { emit('navigationStarted', 'navigation-1') } }
-              .to raise_error(Error::TimeoutError, 'timed out waiting for the page to load after 0.3 seconds')
           end
         end
 
-        describe '#await_traversal' do
-          it 'returns once the new document is ready' do
-            document(1)
-            thread = in_background do
-              tracker.await_traversal('window-1', 2) do
-                document(2, 'loading')
+        it 'waits for a navigation in a frame of the window' do
+          thread = in_background do
+            tracker.await('window-1', 2) { emit('navigationStarted', 'navigation-1', context: 'frame-1') }
+          end
+          sleep 0.2
+
+          expect(thread).to be_alive
+          emit('load', 'navigation-1', context: 'frame-1')
+          expect(thread.join(5)).to be_truthy
+        end
+
+        it 'returns when the command starts no navigation' do
+          expect(tracker.await('window-1', 2) { nil }).to be_nil
+        end
+
+        it 'waits for a navigation that starts within the time it is given' do
+          thread = in_background do
+            tracker.await('window-1', 2, start_within: 0.5) do
+              in_background do
+                sleep 0.2
                 emit('navigationStarted', 'navigation-1')
               end
             end
-            sleep 0.2
+          end
+          sleep 0.4
 
-            expect(thread).to be_alive
-            document(2)
-            expect(thread.join(5)).to be_truthy
+          expect(thread).to be_alive
+          emit('load', 'navigation-1')
+          expect(thread.join(5)).to be_truthy
+        end
+
+        it 'does not wait for a navigation in another window' do
+          expect(tracker.await('window-1', 2) { emit('navigationStarted', 'navigation-1', context: 'window-2') })
+            .to be_nil
+        end
+
+        it 'does not wait for a navigation started before the command' do
+          emit('navigationStarted', 'navigation-1')
+          sleep 0.1
+
+          expect(tracker.await('window-1', 2) { nil }).to be_nil
+        end
+
+        it 'waits for a command that always navigates to start one' do
+          thread = in_background { tracker.await('window-1', 2, always_navigates: true) { nil } }
+          sleep 0.2
+
+          expect(thread).to be_alive
+          emit('navigationStarted', 'navigation-1')
+          emit('load', 'navigation-1')
+          expect(thread.join(5)).to be_truthy
+        end
+
+        it 'raises when a command that always navigates starts none' do
+          expect { tracker.await('window-1', 0.3, always_navigates: true) { nil } }
+            .to raise_error(Error::TimeoutError)
+        end
+
+        it 'waits for the window when a command that always navigates also starts a frame navigation' do
+          thread = in_background do
+            tracker.await('window-1', 2, always_navigates: true) do
+              emit('navigationStarted', 'navigation-1', context: 'frame-1')
+              emit('navigationStarted', 'navigation-2', timestamp: 2)
+            end
+          end
+          emit('load', 'navigation-1', context: 'frame-1')
+          sleep 0.2
+
+          expect(thread).to be_alive
+          emit('load', 'navigation-2')
+          expect(thread.join(5)).to be_truthy
+        end
+
+        it 'leaves the navigation that replaced it to the next command' do
+          tracker.await('window-1', 2) do
+            emit('navigationStarted', 'navigation-1')
+            emit('navigationStarted', 'navigation-2', timestamp: 2)
+            emit('navigationAborted', 'navigation-1', timestamp: 3)
+          end
+          thread = in_background { tracker.await_pending('window-1', 2) }
+          sleep 0.2
+
+          expect(thread).to be_alive
+          emit('load', 'navigation-2', timestamp: 4)
+          expect(thread.join(5)).to be_truthy
+        end
+
+        it 'returns when the navigation fails and nothing replaces it' do
+          thread = in_background do
+            tracker.await('window-1', 2) do
+              emit('navigationStarted', 'navigation-1')
+              emit('navigationFailed', 'navigation-1')
+            end
           end
 
-          it 'returns when the command starts no navigation' do
-            document(1)
+          expect(thread.join(5)).to be_truthy
+        end
 
-            expect(tracker.await_traversal('window-1', 2) { nil }).to be_nil
-          end
+        it 'returns when a prompt opens while the page loads' do
+          thread = in_background { tracker.await('window-1', 2) { emit('navigationStarted', 'navigation-1') } }
+          sleep 0.2
 
-          it 'raises when the window is closed' do
-            connection.errors['script.evaluate'] = 'no such frame'
+          expect(thread).to be_alive
+          prompt('userPromptOpened', context: 'frame-1')
+          expect(thread.join(5)).to be_truthy
+        end
 
-            expect { tracker.await_traversal('window-1', 2) { nil } }.to raise_error(Error::NoSuchWindowError)
-          end
+        it 'returns when the navigation commits a page that is already ready, as one restored from history is' do
+          ready_state('complete')
+
+          expect(tracker.await('window-1', 2, from_history: true) do
+            emit('navigationStarted', 'navigation-1')
+            emit('navigationCommitted', 'navigation-1')
+          end).to be_nil
+        end
+
+        it 'raises when the window is closed' do
+          connection.errors['script.evaluate'] = 'no such frame'
+
+          expect {
+            tracker.await('window-1', 2, from_history: true) do
+              emit('navigationStarted', 'navigation-1')
+              emit('navigationCommitted', 'navigation-1')
+            end
+          }.to raise_error(Error::NoSuchWindowError)
+        end
+
+        it 'raises when the page does not load within the timeout' do
+          expect { tracker.await('window-1', 0.3) { emit('navigationStarted', 'navigation-1') } }
+            .to raise_error(Error::TimeoutError, 'timed out waiting for the page to load after 0.3 seconds')
         end
       end
-    end # Navigation
+
+      describe '#await_pending' do
+        it 'waits for a navigation still loading in the window' do
+          emit('navigationStarted', 'navigation-1')
+          thread = in_background { tracker.await_pending('window-1', 2) }
+          sleep 0.2
+
+          expect(thread).to be_alive
+          emit('load', 'navigation-1')
+          expect(thread.join(5)).to be_truthy
+        end
+
+        it 'returns when no navigation is loading' do
+          emit('navigationStarted', 'navigation-1')
+          emit('load', 'navigation-1')
+
+          expect(tracker.await_pending('window-1', 2)).to be_nil
+        end
+
+        it 'does not wait for a navigation in a frame' do
+          emit('navigationStarted', 'navigation-1', context: 'frame-1')
+
+          expect(tracker.await_pending('window-1', 2)).to be_nil
+        end
+
+        it 'does not wait while a prompt is open, and waits again once it closes' do
+          emit('navigationStarted', 'navigation-1')
+          prompt('userPromptOpened')
+
+          expect(tracker.await_pending('window-1', 2)).to be_nil
+          prompt('userPromptClosed')
+          thread = in_background { tracker.await_pending('window-1', 2) }
+          sleep 0.2
+
+          expect(thread).to be_alive
+          emit('load', 'navigation-1')
+          expect(thread.join(5)).to be_truthy
+        end
+
+        it 'returns when a committed navigation is already ready, as a page restored from history is' do
+          emit('navigationStarted', 'navigation-1')
+          emit('navigationCommitted', 'navigation-1')
+          ready_state('complete')
+
+          expect(tracker.await_pending('window-1', 2)).to be_nil
+        end
+
+        it 'waits for a committed navigation that is still loading' do
+          emit('navigationStarted', 'navigation-1')
+          emit('navigationCommitted', 'navigation-1')
+          ready_state('loading')
+          thread = in_background { tracker.await_pending('window-1', 2) }
+          sleep 0.2
+
+          expect(thread).to be_alive
+          emit('load', 'navigation-1')
+          expect(thread.join(5)).to be_truthy
+        end
+
+        it 'does not wait again for a navigation a wait timed out on' do
+          expect { tracker.await('window-1', 0.3) { emit('navigationStarted', 'navigation-1') } }
+            .to raise_error(Error::TimeoutError)
+
+          expect(tracker.await_pending('window-1', 2)).to be_nil
+        end
+      end
+    end
   end # WebDriver
 end # Selenium

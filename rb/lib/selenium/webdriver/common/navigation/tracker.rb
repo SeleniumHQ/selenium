@@ -31,7 +31,7 @@ module Selenium
         # The latest a navigation was measured to start after a classic click returned was 17.5 ms
         NAVIGATION_START = 0.05
 
-        Record = Struct.new(:context, :started, :finished, :failed, :order)
+        Record = Struct.new(:context, :started, :committed, :checked, :finished, :order)
         private_constant :Record
 
         def initialize(bridge, page_load_strategy)
@@ -40,6 +40,7 @@ module Selenium
           eager = page_load_strategy == 'eager'
           @ready_states = eager ? %w[interactive complete] : %w[complete]
           @records = {}
+          @prompts = Set.new
           @version = 0
           @mutex = Mutex.new
           @changed = ConditionVariable.new
@@ -47,14 +48,30 @@ module Selenium
         end
 
         #
-        # Runs the command in the block, then waits for the navigation it starts in the window to load as far as the
-        # page load strategy waits for, following a navigation that replaces it. A command that may not navigate
-        # gets start_within seconds to start one.
+        # Waits for the window's latest navigation while it is still loading, as a remote end that waits for page
+        # loads does before running a command. A page showing a prompt is not waited for, so the prompt can be handled.
         #
         # @raise [Error::TimeoutError] when the page has not loaded within the timeout
         #
 
-        def await(window, timeout, always_navigates: false, start_within: NAVIGATION_START)
+        def await_pending(window, timeout)
+          navigation = @mutex.synchronize { pending_in(window) }
+          await_load(window, navigation, now + timeout, timeout, from_history: true) if navigation
+          nil
+        rescue Error::NoSuchFrameError
+          nil
+        end
+
+        #
+        # Runs the command in the block, then waits for the navigation it starts in the window to load as far as the
+        # page load strategy waits for, to fail, or to open a prompt. A command that may not navigate gets
+        # start_within seconds to start one; a navigation that replaces it is waited for by the next command.
+        # A command that may restore a page from history says so with from_history.
+        #
+        # @raise [Error::TimeoutError] when the page has not loaded within the timeout
+        #
+
+        def await(window, timeout, always_navigates: false, start_within: NAVIGATION_START, from_history: false)
           deadline = now + timeout
           mark = version
           yield
@@ -63,25 +80,8 @@ module Selenium
                        else
                          started_since(mark, now + start_within) { |context| in_window?(context, window) }
                        end
-          await_load(navigation, mark, deadline, timeout) if navigation
+          await_load(window, navigation, deadline, timeout, from_history: from_history) if navigation
           nil
-        end
-
-        # A page restored from the back/forward cache reports no load, so the document is asked instead
-        def await_traversal(window, timeout)
-          deadline = now + timeout
-          before = document_state(window)
-          mark = version
-          yield
-          return unless started_since(mark, now + NAVIGATION_START) { |context| in_window?(context, window) }
-
-          loop do
-            seen = version
-            return if loaded?(document_state(window), before)
-            raise timeout_error(timeout) if now >= deadline
-
-            wait_for_change(seen, [now + 0.05, deadline].min)
-          end
         rescue Error::NoSuchFrameError => e
           raise Error::NoSuchWindowError, e.message
         end
@@ -89,19 +89,21 @@ module Selenium
         private
 
         def listen(browsing_context, session, finished_event)
-          failed_events = %i[navigation_failed navigation_aborted]
+          ended_events = [finished_event, :navigation_failed, :navigation_aborted]
           browsing_context.add_navigation_started_listener do |info|
             record(info) { |entry| entry.started = info.timestamp }
           end
-          browsing_context.public_send(:"add_#{finished_event}_listener") do |info|
-            record(info) { |entry| entry.finished = true }
+          browsing_context.add_navigation_committed_listener do |info|
+            record(info) { |entry| entry.committed = true }
           end
-          failed_events.each do |event|
+          ended_events.each do |event|
             browsing_context.public_send(:"add_#{event}_listener") do |info|
-              record(info) { |entry| entry.failed = now }
+              record(info) { |entry| entry.finished = true }
             end
           end
-          events = [:navigation_started, finished_event, *failed_events]
+          browsing_context.add_user_prompt_opened_listener { |info| prompt(info.context, open: true) }
+          browsing_context.add_user_prompt_closed_listener { |info| prompt(info.context, open: false) }
+          events = [:navigation_started, :navigation_committed, *ended_events, :user_prompt_opened, :user_prompt_closed]
           session.subscribe(events: events.map { |event| BiDi::Protocol::BrowsingContext::EVENTS.fetch(event) })
         end
 
@@ -114,6 +116,24 @@ module Selenium
             @records.shift while @records.size > 200
             @changed.broadcast
           end
+        end
+
+        def prompt(context, open:)
+          window = top_level(context)
+          @mutex.synchronize do
+            open ? @prompts.add(window) : @prompts.delete(window)
+            @version += 1
+            @changed.broadcast
+          end
+        end
+
+        # The latest navigation of the window itself, while it has not finished
+        def pending_in(window)
+          return if @prompts.include?(window)
+
+          latest = @records.select { |_, entry| entry.context == window && entry.started }
+                           .max_by { |_, entry| entry.started }
+          latest&.first unless latest&.last&.finished
         end
 
         # Counts the navigation events recorded, so a navigation seen after a mark has a higher order
@@ -135,44 +155,40 @@ module Selenium
           end
         end
 
-        def await_load(navigation, mark, deadline, timeout)
-          @mutex.synchronize do
-            loop do
-              record = @records[navigation]
-              return if record.nil? || record.finished
+        def await_load(window, navigation, deadline, timeout, from_history:)
+          loop do
+            seen, record = @mutex.synchronize { [@version, @records[navigation]] }
+            return if record.nil? || record.finished || prompt_open?(window)
+            return finish(record) if from_history && restored?(record)
 
-              wait_until = deadline
-              if (failed_at = record.failed)
-                replacement = replacement_of(record, mark)
-                if replacement
-                  navigation = replacement
-                  next
-                end
-
-                # Events run on their own threads, so the replacement's start can be recorded after the failure
-                replaced_by = failed_at + NAVIGATION_START
-                return if now >= replaced_by
-
-                wait_until = replaced_by if replaced_by < deadline
-              end
-              raise timeout_error(timeout) if now >= deadline
-
-              remaining = wait_until - now
-              @changed.wait(@mutex, remaining) if remaining.positive?
+            if now >= deadline
+              finish(record)
+              raise timeout_error(timeout)
             end
+
+            wait_for_change(seen, deadline)
           end
         end
 
-        # The latest navigation in the same context that started after the failed one, such as a script redirect
-        def replacement_of(failed, mark)
-          since = failed.started
-          return unless since
+        # A page restored from the back/forward cache is ready when it commits and never reports its load. Reading the
+        # page is left to navigations that may restore one, since it blocks while a page loading anew shows a prompt.
+        def restored?(record)
+          unchecked = @mutex.synchronize do
+            next false if !record.committed || record.checked
 
-          later = @records.select do |_, record|
-            !record.equal?(failed) && record.started && record.order > mark &&
-              record.context == failed.context && record.started >= since
+            record.checked = true
           end
-          later.max_by { |_, record| record.started }&.first
+          unchecked && @ready_states.include?(ready_state(record.context))
+        end
+
+        # Taken as done, so later commands do not wait for it again
+        def finish(record)
+          @mutex.synchronize { record.finished = true }
+          nil
+        end
+
+        def prompt_open?(window)
+          @mutex.synchronize { @prompts.include?(window) }
         end
 
         def wait_for_change(seen, deadline)
@@ -180,22 +196,19 @@ module Selenium
         end
 
         def in_window?(context, window)
-          context == window || @context_tree.top_level(context) == window
+          context == window || top_level(context) == window
+        end
+
+        def top_level(context)
+          @context_tree.top_level(context)
         rescue Error::WebDriverError
-          false
+          context
         end
 
-        def loaded?(state, before)
-          state && state.first(2) != before&.first(2) && @ready_states.include?(state[2])
-        end
-
-        # @return [Array, nil] the document's time origin, URL and ready state, or nil while it is being replaced
-        def document_state(window)
-          result = @script.evaluate(
-            expression: 'JSON.stringify([performance.timeOrigin, location.href, document.readyState])',
-            target: @script.context_target(context: window), await_promise: false
-          )
-          JSON.parse(result.result.value) if result.type == 'success'
+        def ready_state(context)
+          target = @script.context_target(context: context)
+          result = @script.evaluate(expression: 'document.readyState', target: target, await_promise: false)
+          result.result.value if result.type == 'success'
         rescue Error::TimeoutError, Error::NoSuchFrameError
           raise
         rescue Error::WebDriverError

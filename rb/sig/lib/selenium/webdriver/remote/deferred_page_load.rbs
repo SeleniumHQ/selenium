@@ -20,6 +20,8 @@ module Selenium
   module WebDriver
     module Remote
       module DeferredPageLoad : Bridge, BiDiCommands
+        UNWAITED_COMMANDS: Array[Symbol]
+
         def get: (String url) -> void
 
         def refresh: () -> void
@@ -33,6 +35,8 @@ module Selenium
         def go_forward: () -> void
 
         private
+
+        def execute: (Symbol command, *untyped) -> untyped
 
         def prepare_capabilities_payload: (untyped capabilities) -> { capabilities: untyped }
 
