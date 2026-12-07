@@ -100,6 +100,13 @@ module Selenium
           expect { driver.navigate.to url_for('sleep?time=3') }.to raise_error(WebDriver::Error::TimeoutError)
         end
 
+        it 'stops loading the page when it times out',
+           pending_if: {browser: :firefox, reason: 'geckodriver does not stop a page that timed out'} do
+          expect { driver.navigate.to url_for('slowImage?time=5') }.to raise_error(WebDriver::Error::TimeoutError)
+
+          expect(driver.execute_script('return document.readyState')).to eq('complete')
+        end
+
         it 'times out if page takes too long to load after click', pending_if: {browser_family: :safari} do
           driver.navigate.to url_for('page_with_link_to_slow_loading_page.html')
 

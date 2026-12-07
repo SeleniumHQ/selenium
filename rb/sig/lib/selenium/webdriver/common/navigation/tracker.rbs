@@ -35,6 +35,8 @@ module Selenium
 
           attr_accessor finished: bool?
 
+          attr_accessor error: String?
+
           attr_accessor order: Integer
         end
 
@@ -58,15 +60,15 @@ module Selenium
 
         def await_pending: (String window, Float | Integer timeout) -> nil
 
-        def await: (String window, Float | Integer timeout, ?always_navigates: bool, ?start_within: Float, ?from_history: bool) { () -> void } -> nil
+        def await: (String window, Float | Integer timeout, ?always_navigates: bool, ?start_within: Float, ?from_history: bool, ?raise_for: Array[String]) { () -> void } -> nil
 
         def await_prompt_closed: (String window) -> nil
 
         private
 
-        def listen: (BiDi::Protocol::BrowsingContext browsing_context, BiDi::Protocol::Session session, Symbol finished_event) -> void
+        def listen: (untyped bridge, Symbol finished_event) -> void
 
-        def record: (BiDi::Protocol::BrowsingContext::NavigationInfo info) { (Record entry) -> void } -> void
+        def record: (BiDi::Protocol::BrowsingContext::NavigationInfo | BiDi::Protocol::Network::FetchErrorParameters info) { (Record entry) -> void } -> void
 
         def prompt: (String context, open: bool) -> void
 
@@ -81,6 +83,8 @@ module Selenium
         def restored?: (Record record) -> bool
 
         def finish: (Record record) -> nil
+
+        def stop_loading: (Record record) -> nil
 
         def prompt_open?: (String window) -> bool
 

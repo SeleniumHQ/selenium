@@ -29,15 +29,25 @@ module Selenium
       let(:connection) { NetworkSpecSupport::RecordingConnection.new }
       let(:context_tree) { Struct.new(:windows) { def top_level(context) = windows.fetch(context, context) } }
       let(:bridge) do
-        Struct.new(:bidi_browsing_context, :bidi_session, :bidi_script, :context_tree)
-              .new(BiDi::Protocol::BrowsingContext.new(connection), BiDi::Protocol::Session.new(connection),
-                   BiDi::Protocol::Script.new(connection), context_tree.new({'frame-1' => 'window-1'}))
+        Struct.new(:bidi_browsing_context, :bidi_network, :bidi_session, :bidi_script, :context_tree)
+              .new(BiDi::Protocol::BrowsingContext.new(connection), BiDi::Protocol::Network.new(connection),
+                   BiDi::Protocol::Session.new(connection), BiDi::Protocol::Script.new(connection),
+                   context_tree.new({'frame-1' => 'window-1'}))
       end
 
       def emit(event, navigation, context: 'window-1', timestamp: 1)
         params = {'context' => context, 'navigation' => navigation, 'timestamp' => timestamp,
                   'url' => 'https://example.com/'}
         connection.emit("browsingContext.#{event}", params)
+      end
+
+      def fetch_error(navigation, error_text)
+        request = {'request' => 'request-1', 'url' => 'https://example.com/', 'method' => 'GET', 'headers' => [],
+                   'cookies' => [], 'headersSize' => 0, 'bodySize' => nil, 'destination' => '',
+                   'initiatorType' => nil, 'timings' => NetworkSpecSupport::TIMINGS}
+        connection.emit('network.fetchError', {'context' => 'window-1', 'isBlocked' => false,
+                                               'navigation' => navigation, 'redirectCount' => 0,
+                                               'request' => request, 'timestamp' => 1, 'errorText' => error_text})
       end
 
       def prompt(event, context: 'window-1')
@@ -61,7 +71,8 @@ module Selenium
         expect(events).to contain_exactly('browsingContext.navigationStarted', 'browsingContext.navigationCommitted',
                                           'browsingContext.load',
                                           'browsingContext.navigationFailed', 'browsingContext.navigationAborted',
-                                          'browsingContext.userPromptOpened', 'browsingContext.userPromptClosed')
+                                          'browsingContext.userPromptOpened', 'browsingContext.userPromptClosed',
+                                          'network.fetchError')
       end
 
       describe '#await' do
@@ -185,6 +196,24 @@ module Selenium
           expect(thread.join(5)).to be_truthy
         end
 
+        it 'raises when the navigation fails with an error it is told to raise for' do
+          expect {
+            tracker.await('window-1', 2, always_navigates: true, raise_for: ['net::ERR_CONNECTION_REFUSED']) do
+              emit('navigationStarted', 'navigation-1')
+              fetch_error('navigation-1', 'net::ERR_CONNECTION_REFUSED')
+              emit('navigationFailed', 'navigation-1')
+            end
+          }.to raise_error(Error::UnknownError, 'net::ERR_CONNECTION_REFUSED')
+        end
+
+        it 'returns when the navigation fails with an error it is not told to raise for' do
+          expect(tracker.await('window-1', 2, always_navigates: true, raise_for: ['net::ERR_CONNECTION_REFUSED']) do
+            emit('navigationStarted', 'navigation-1')
+            fetch_error('navigation-1', 'net::ERR_ABORTED')
+            emit('navigationFailed', 'navigation-1')
+          end).to be_nil
+        end
+
         it 'returns when a prompt opens while the page loads' do
           thread = in_background { tracker.await('window-1', 2) { emit('navigationStarted', 'navigation-1') } }
           sleep 0.2
@@ -217,6 +246,25 @@ module Selenium
         it 'raises when the page does not load within the timeout' do
           expect { tracker.await('window-1', 0.3) { emit('navigationStarted', 'navigation-1') } }
             .to raise_error(Error::TimeoutError, 'timed out waiting for the page to load after 0.3 seconds')
+        end
+
+        it 'stops loading a committed page that does not load within the timeout' do
+          connection.results['script.evaluate'] = {'type' => 'success', 'realm' => 'realm-1',
+                                                   'result' => {'type' => 'undefined'}}
+          expect {
+            tracker.await('window-1', 0.3) do
+              emit('navigationStarted', 'navigation-1')
+              emit('navigationCommitted', 'navigation-1')
+            end
+          }.to raise_error(Error::TimeoutError)
+          expect(connection.sent('script.evaluate').map { |payload| payload[:params]['expression'] })
+            .to eq(['window.stop()'])
+        end
+
+        it 'leaves a page that has not committed when it does not load within the timeout' do
+          expect { tracker.await('window-1', 0.3) { emit('navigationStarted', 'navigation-1') } }
+            .to raise_error(Error::TimeoutError)
+          expect(connection.sent('script.evaluate')).to be_empty
         end
       end
 

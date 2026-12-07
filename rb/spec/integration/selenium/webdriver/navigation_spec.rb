@@ -111,6 +111,21 @@ module Selenium
         expect(driver.current_url).to eq(url_for('formPage.html#checky'))
       end
 
+      it 'navigates to a fragment of the window from inside a frame' do
+        driver = local_driver(timeouts: {page_load: 5000})
+        driver.navigate.to url_for('iframes.html')
+        driver.switch_to.frame(0)
+        driver.navigate.to url_for('iframes.html#x')
+
+        expect(driver.current_url).to eq(url_for('iframes.html#x'))
+      end
+
+      it 'raises when the server refuses the connection' do
+        port = TCPServer.open('127.0.0.1', 0).then { |server| server.addr[1].tap { server.close } }
+
+        expect { driver.navigate.to "http://127.0.0.1:#{port}/" }.to raise_error(Error::UnknownError)
+      end
+
       it 'returns when the page turns into a download',
          skip_if: {browser: :firefox, reason: 'geckodriver waits for the page load timeout'} do
         driver.navigate.to url_for('formPage.html')

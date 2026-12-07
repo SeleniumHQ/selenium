@@ -31,7 +31,7 @@ module Selenium
         # The latest a navigation was measured to start after a classic click returned was 17.5 ms
         NAVIGATION_START = 0.05
 
-        Record = Struct.new(:context, :started, :committed, :checked, :finished, :order)
+        Record = Struct.new(:context, :started, :committed, :checked, :finished, :error, :order)
         private_constant :Record
 
         def initialize(bridge, page_load_strategy)
@@ -44,7 +44,7 @@ module Selenium
           @version = 0
           @mutex = Mutex.new
           @changed = ConditionVariable.new
-          listen(bridge.bidi_browsing_context, bridge.bidi_session, eager ? :dom_content_loaded : :load)
+          listen(bridge, eager ? :dom_content_loaded : :load)
         end
 
         #
@@ -69,9 +69,11 @@ module Selenium
         # A command that may restore a page from history says so with from_history.
         #
         # @raise [Error::TimeoutError] when the page has not loaded within the timeout
+        # @raise [Error::UnknownError] when the navigation fails with a network error listed in raise_for
         #
 
-        def await(window, timeout, always_navigates: false, start_within: NAVIGATION_START, from_history: false)
+        def await(window, timeout, always_navigates: false, start_within: NAVIGATION_START, from_history: false,
+                  raise_for: [])
           deadline = now + timeout
           mark = version
           yield
@@ -80,7 +82,12 @@ module Selenium
                        else
                          started_since(mark, now + start_within) { |context| in_window?(context, window) }
                        end
-          await_load(window, navigation, deadline, timeout, from_history: from_history) if navigation
+          return unless navigation
+
+          await_load(window, navigation, deadline, timeout, from_history: from_history)
+          error = @mutex.synchronize { @records[navigation]&.error }
+          raise Error::UnknownError, error if raise_for.include?(error)
+
           nil
         rescue Error::NoSuchFrameError => e
           raise Error::NoSuchWindowError, e.message
@@ -101,7 +108,8 @@ module Selenium
 
         private
 
-        def listen(browsing_context, session, finished_event)
+        def listen(bridge, finished_event)
+          browsing_context = bridge.bidi_browsing_context
           ended_events = [finished_event, :navigation_failed, :navigation_aborted]
           browsing_context.add_navigation_started_listener do |info|
             record(info) { |entry| entry.started = info.timestamp }
@@ -116,16 +124,22 @@ module Selenium
           end
           browsing_context.add_user_prompt_opened_listener { |info| prompt(info.context, open: true) }
           browsing_context.add_user_prompt_closed_listener { |info| prompt(info.context, open: false) }
+          bridge.bidi_network.add_fetch_error_listener do |info|
+            record(info) { |entry| entry.error = info.error_text }
+          end
           events = [:navigation_started, :navigation_committed, *ended_events, :user_prompt_opened, :user_prompt_closed]
-          session.subscribe(events: events.map { |event| BiDi::Protocol::BrowsingContext::EVENTS.fetch(event) })
+          events = events.map { |event| BiDi::Protocol::BrowsingContext::EVENTS.fetch(event) }
+          bridge.bidi_session.subscribe(events: [*events, BiDi::Protocol::Network::EVENTS.fetch(:fetch_error)])
         end
 
         def record(info)
-          return unless info.navigation
+          navigation = info.navigation
+          context = info.context
+          return unless navigation && context
 
           @mutex.synchronize do
             @version += 1
-            yield(@records[info.navigation] ||= Record.new(context: info.context, order: @version))
+            yield(@records[navigation] ||= Record.new(context: context, order: @version))
             @records.shift while @records.size > 200
             @changed.broadcast
           end
@@ -176,6 +190,7 @@ module Selenium
 
             if now >= deadline
               finish(record)
+              stop_loading(record)
               raise timeout_error(timeout)
             end
 
@@ -197,6 +212,16 @@ module Selenium
         # Taken as done, so later commands do not wait for it again
         def finish(record)
           @mutex.synchronize { record.finished = true }
+          nil
+        end
+
+        # As ChromeDriver does on a page load timeout; a page that has not committed runs no script until it does
+        def stop_loading(record)
+          return unless @mutex.synchronize { record.committed }
+
+          target = @script.context_target(context: record.context)
+          @script.evaluate(expression: 'window.stop()', target: target, await_promise: false)
+        rescue Error::WebDriverError
           nil
         end
 

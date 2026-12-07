@@ -24,6 +24,10 @@ module Selenium
 
         UNWAITED_COMMANDS: Array[Symbol]
 
+        CONNECTION_ERRORS: Array[String]
+
+        SAME_DOCUMENT: String
+
         def get: (String url) -> void
 
         def refresh: () -> void
