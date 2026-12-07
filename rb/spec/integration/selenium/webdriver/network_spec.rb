@@ -231,7 +231,7 @@ module Selenium
 
       it 'runs a script that fetches through a request handler',
          pending_if: {browser: %i[chrome edge],
-                      reason: 'ChromeDriver does not deliver the reply: https://issues.chromium.org/issues/425906330'} do
+                      reason: 'ChromeDriver drops the reply: https://issues.chromium.org/issues/425906330'} do
         driver = local_driver(web_socket_url: true, timeouts: {script: 2000})
         driver.navigate.to url_for('formPage.html')
         driver.network.add_request_handler(&:continue)

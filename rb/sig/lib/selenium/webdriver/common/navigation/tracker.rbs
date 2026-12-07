@@ -40,7 +40,7 @@ module Selenium
           attr_accessor order: Integer
         end
 
-        @script: untyped
+        @document: Document
 
         @context_tree: BiDi::ContextTree
 
@@ -70,6 +70,8 @@ module Selenium
 
         def listen: (untyped bridge, Symbol finished_event) -> void
 
+        def subscribe: (untyped session, Array[Symbol] ended_events) -> void
+
         def record: (BiDi::Protocol::BrowsingContext::NavigationInfo | BiDi::Protocol::Network::FetchErrorParameters info) { (Record entry) -> void } -> void
 
         def prompt: (String context, open: bool) -> void
@@ -94,8 +96,6 @@ module Selenium
         def in_window?: (String context, String window) -> bool
 
         def top_level: (String context) -> String
-
-        def ready_state: (String context) -> String?
 
         def timeout_error: (Float | Integer timeout) -> Error::TimeoutError
 

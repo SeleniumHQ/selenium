@@ -35,7 +35,7 @@ module Selenium
         private_constant :Record
 
         def initialize(bridge, page_load_strategy)
-          @script = bridge.bidi_script
+          @document = Document.new(bridge.bidi_script)
           @context_tree = bridge.context_tree
           eager = page_load_strategy == 'eager'
           @ready_states = eager ? %w[interactive complete] : %w[complete]
@@ -126,14 +126,17 @@ module Selenium
               record(info) { |entry| entry.finished = true }
             end
           end
-          browsing_context.add_user_prompt_opened_listener { |info| prompt(info.context, open: true) }
-          browsing_context.add_user_prompt_closed_listener { |info| prompt(info.context, open: false) }
-          bridge.bidi_network.add_fetch_error_listener do |info|
-            record(info) { |entry| entry.error = info.error_text }
+          {user_prompt_opened: true, user_prompt_closed: false}.each do |event, open|
+            browsing_context.public_send(:"add_#{event}_listener") { |info| prompt(info.context, open: open) }
           end
+          bridge.bidi_network.add_fetch_error_listener { |info| record(info) { |entry| entry.error = info.error_text } }
+          subscribe(bridge.bidi_session, ended_events)
+        end
+
+        def subscribe(session, ended_events)
           events = [:navigation_started, :navigation_committed, *ended_events, :user_prompt_opened, :user_prompt_closed]
           events = events.map { |event| BiDi::Protocol::BrowsingContext::EVENTS.fetch(event) }
-          bridge.bidi_session.subscribe(events: [*events, BiDi::Protocol::Network::EVENTS.fetch(:fetch_error)])
+          session.subscribe(events: [*events, BiDi::Protocol::Network::EVENTS.fetch(:fetch_error)])
         end
 
         def record(info)
@@ -210,7 +213,7 @@ module Selenium
 
             record.checked = true
           end
-          unchecked && @ready_states.include?(ready_state(record.context))
+          unchecked && @ready_states.include?(@document.ready_state(record.context))
         end
 
         # Taken as done, so later commands do not wait for it again
@@ -221,12 +224,7 @@ module Selenium
 
         # As ChromeDriver does on a page load timeout; a page that has not committed runs no script until it does
         def stop_loading(record)
-          return unless @mutex.synchronize { record.committed }
-
-          target = @script.context_target(context: record.context)
-          @script.evaluate(expression: 'window.stop()', target: target, await_promise: false)
-        rescue Error::WebDriverError
-          nil
+          @document.stop(record.context) if @mutex.synchronize { record.committed }
         end
 
         def wait_for_change(seen, deadline)
@@ -241,16 +239,6 @@ module Selenium
           @context_tree.top_level(context)
         rescue Error::WebDriverError
           context
-        end
-
-        def ready_state(context)
-          target = @script.context_target(context: context)
-          result = @script.evaluate(expression: 'document.readyState', target: target, await_promise: false)
-          result.result.value if result.type == 'success'
-        rescue Error::TimeoutError, Error::NoSuchFrameError
-          raise
-        rescue Error::WebDriverError
-          nil
         end
 
         def timeout_error(timeout)
