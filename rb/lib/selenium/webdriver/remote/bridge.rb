@@ -72,7 +72,8 @@ module Selenium
         #
 
         def create_session(capabilities)
-          response = execute(:new_session, {}, prepare_capabilities_payload(capabilities))
+          payload = prepare_capabilities_payload(capabilities)
+          response = execute(:new_session, {}, payload)
 
           @session_id = response['sessionId']
 
@@ -81,13 +82,7 @@ module Selenium
           @capabilities = Capabilities.json_create(response['capabilities'])
 
           # Added before the browser Features so theirs win, such as Firefox's extension install options
-          if @capabilities[:web_socket_url]
-            restore_bidi_overrides(@capabilities)
-            extend(BiDiConnection)
-            extend(BiDiCommands)
-
-            connect_bidi
-          end
+          add_bidi(payload)
 
           case @capabilities[:browser_name]
           when 'chrome', 'chrome-headless-shell'
@@ -718,6 +713,35 @@ module Selenium
             @bidi_overrides[name] ||= [value, reported]
             candidate.merge(key => value)
           end
+        end
+
+        def add_bidi(payload)
+          return unless bidi_required?(payload) || bidi_available?
+
+          restore_bidi_overrides(@capabilities)
+          extend(BiDiConnection)
+          extend(BiDiCommands)
+
+          connect_bidi
+        end
+
+        # The response does not say which firstMatch entry matched, so BiDi is required only if every entry asks for it
+        def bidi_required?(payload)
+          payload[:capabilities][:firstMatch].all? { |candidate| candidate['webSocketUrl'] }
+        end
+
+        def bidi_available?
+          url = @capabilities[:web_socket_url]
+          return false unless url
+          return true if valid_socket_url?(url)
+
+          WebDriver.logger.warn('BiDi is not available because the remote end did not return a valid ' \
+                                "webSocketUrl: #{url.inspect}", id: :invalid_web_socket_url)
+          false
+        end
+
+        def valid_socket_url?(url)
+          url.is_a?(String) && url.start_with?('ws://', 'wss://')
         end
 
         def restore_bidi_overrides(capabilities)

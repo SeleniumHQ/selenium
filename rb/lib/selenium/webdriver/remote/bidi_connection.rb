@@ -65,10 +65,10 @@ module Selenium
 
         def validated_socket_url
           url = @capabilities[:web_socket_url]
-          return url if url.is_a?(String) && url.start_with?('ws://', 'wss://')
+          return url if valid_socket_url?(url)
 
-          raise Error::WebDriverError,
-                "BiDi was enabled, but the remote end did not return a valid webSocketUrl: #{url.inspect}."
+          raise Error::SessionNotCreatedError,
+                "BiDi was enabled, but the remote end did not return a valid webSocketUrl: #{url.inspect}"
         end
       end # BiDiConnection
     end # Remote
