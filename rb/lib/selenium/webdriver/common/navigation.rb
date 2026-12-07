@@ -17,6 +17,8 @@
 # specific language governing permissions and limitations
 # under the License.
 
+require_relative 'navigation/tracker'
+
 module Selenium
   module WebDriver
     class Navigation

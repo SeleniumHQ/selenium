@@ -1,0 +1,87 @@
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+
+module Selenium
+  module WebDriver
+    class Navigation
+      class Tracker
+        NAVIGATION_START: Float
+
+        class Record < Struct[untyped]
+          def self.new: (context: String, order: Integer) -> Record
+
+          attr_accessor context: String
+
+          attr_accessor started: Integer?
+
+          attr_accessor finished: bool?
+
+          attr_accessor failed: bool?
+
+          attr_accessor order: Integer
+        end
+
+        @script: untyped
+
+        @context_tree: BiDi::ContextTree
+
+        @ready_states: Array[String]
+
+        @records: Hash[String, Record]
+
+        @version: Integer
+
+        @mutex: Thread::Mutex
+
+        @changed: Thread::ConditionVariable
+
+        def initialize: (untyped bridge, String page_load_strategy) -> void
+
+        def await: (String window, Float | Integer timeout, ?always_navigates: bool, ?start_within: Float) { () -> void } -> nil
+
+        def await_traversal: (String window, Float | Integer timeout) { () -> void } -> nil
+
+        private
+
+        def listen: (BiDi::Protocol::BrowsingContext browsing_context, BiDi::Protocol::Session session, Symbol finished_event) -> void
+
+        def record: (BiDi::Protocol::BrowsingContext::NavigationInfo info) { (Record entry) -> void } -> void
+
+        def version: () -> Integer
+
+        def started_since: (Integer mark, Float deadline) { (String context) -> boolish } -> String?
+
+        def await_load: (String navigation, Integer mark, Float deadline, Float | Integer timeout) -> void
+
+        def replacement_of: (Record failed, Integer mark) -> String?
+
+        def wait_for_change: (Integer seen, Float deadline) -> void
+
+        def in_window?: (String context, String window) -> bool
+
+        def loaded?: (Array[untyped]? state, Array[untyped]? before) -> boolish
+
+        def document_state: (String window) -> Array[untyped]?
+
+        def timeout_error: (Float | Integer timeout) -> Error::TimeoutError
+
+        def now: () -> Float
+      end
+    end
+  end
+end
