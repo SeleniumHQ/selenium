@@ -48,7 +48,8 @@ module Selenium
         def document(time_origin, ready_state = 'complete')
           connection.results['script.evaluate'] = {
             'type' => 'success', 'realm' => 'realm-1',
-            'result' => {'type' => 'string', 'value' => JSON.generate([time_origin, 'https://example.com/', ready_state])}
+            'result' => {'type' => 'string',
+                         'value' => JSON.generate([time_origin, 'https://example.com/', ready_state])}
           }
         end
 
@@ -73,8 +74,10 @@ module Selenium
 
             it 'returns once the document has loaded' do
               thread = in_background { tracker.await('window-1', 2) { emit('navigationStarted', 'navigation-1') } }
-              emit('domContentLoaded', 'navigation-1')
+              sleep 0.2
 
+              expect(thread).to be_alive
+              emit('domContentLoaded', 'navigation-1')
               expect(thread.join(5)).to be_truthy
             end
           end
@@ -164,6 +167,24 @@ module Selenium
 
             expect(thread).to be_alive
             emit('load', 'navigation-2', timestamp: 4)
+            expect(thread.join(5)).to be_truthy
+          end
+
+          it 'follows a replacement recorded after the failure in the same millisecond' do
+            thread = in_background do
+              tracker.await('window-1', 2) do
+                emit('navigationStarted', 'navigation-1')
+                emit('navigationAborted', 'navigation-1')
+                in_background do
+                  sleep 0.02
+                  emit('navigationStarted', 'navigation-2')
+                end
+              end
+            end
+            sleep 0.3
+
+            expect(thread).to be_alive
+            emit('load', 'navigation-2')
             expect(thread.join(5)).to be_truthy
           end
 

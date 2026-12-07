@@ -85,19 +85,18 @@ module Selenium
           strategy unless strategy == 'none'
         end
 
+        # A remote end that drops webSocketUrl leaves no BiDi events to wait on
         def page_load_deferred?
-          @bidi_overrides.key?(:page_load_strategy)
+          @bidi_overrides.key?(:page_load_strategy) && bidi?
         end
 
-        # A fragment navigation starts no navigation to wait for
+        # A fragment navigation starts no navigation to wait for; the browser resolves the URL as it navigates
         def same_document?(url)
-          target = URI(url)
-          return false unless target.fragment
-
-          current = URI(self.url)
-          [target, current].each { |uri| uri.fragment = nil }
-          target == current
-        rescue URI::Error
+          url.include?('#') && execute_script(<<~JS, url)
+            const withoutFragment = (href) => href.replace(/#.*$/, '');
+            return withoutFragment(new URL(arguments[0], location.href).href) === withoutFragment(location.href);
+          JS
+        rescue Error::JavascriptError
           false
         end
       end # DeferredPageLoad

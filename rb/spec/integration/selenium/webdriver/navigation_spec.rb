@@ -104,6 +104,13 @@ module Selenium
         expect(driver.current_url).to eq(url_for('formPage.html#checky'))
       end
 
+      it 'navigates to a fragment of the current page by a URL written another way' do
+        driver.navigate.to url_for('formPage.html')
+        driver.navigate.to url_for('xhtmlTest/../formPage.html#checky')
+
+        expect(driver.current_url).to eq(url_for('formPage.html#checky'))
+      end
+
       it 'returns when the page turns into a download',
          skip_if: {browser: :firefox, reason: 'geckodriver waits for the page load timeout'} do
         driver.navigate.to url_for('formPage.html')

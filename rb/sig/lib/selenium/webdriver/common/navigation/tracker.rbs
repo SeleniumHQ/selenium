@@ -31,7 +31,7 @@ module Selenium
 
           attr_accessor finished: bool?
 
-          attr_accessor failed: bool?
+          attr_accessor failed: Float?
 
           attr_accessor order: Integer
         end

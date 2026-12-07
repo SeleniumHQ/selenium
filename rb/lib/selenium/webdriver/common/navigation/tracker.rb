@@ -98,7 +98,7 @@ module Selenium
           end
           failed_events.each do |event|
             browsing_context.public_send(:"add_#{event}_listener") do |info|
-              record(info) { |entry| entry.failed = true }
+              record(info) { |entry| entry.failed = now }
             end
           end
           events = [:navigation_started, finished_event, *failed_events]
@@ -141,15 +141,24 @@ module Selenium
               record = @records[navigation]
               return if record.nil? || record.finished
 
-              if record.failed
-                navigation = replacement_of(record, mark)
-                return unless navigation
+              wait_until = deadline
+              if (failed_at = record.failed)
+                replacement = replacement_of(record, mark)
+                if replacement
+                  navigation = replacement
+                  next
+                end
 
-                next
+                # Events run on their own threads, so the replacement's start can be recorded after the failure
+                replaced_by = failed_at + NAVIGATION_START
+                return if now >= replaced_by
+
+                wait_until = replaced_by if replaced_by < deadline
               end
               raise timeout_error(timeout) if now >= deadline
 
-              @changed.wait(@mutex, deadline - now)
+              remaining = wait_until - now
+              @changed.wait(@mutex, remaining) if remaining.positive?
             end
           end
         end
@@ -160,7 +169,8 @@ module Selenium
           return unless since
 
           later = @records.select do |_, record|
-            record.started && record.order > mark && record.context == failed.context && record.started > since
+            !record.equal?(failed) && record.started && record.order > mark &&
+              record.context == failed.context && record.started >= since
           end
           later.max_by { |_, record| record.started }&.first
         end
