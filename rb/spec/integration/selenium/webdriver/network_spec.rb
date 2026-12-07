@@ -309,7 +309,7 @@ module Selenium
       it 'adds a response handler that provides a response',
          pending_if: {browser: :firefox,
                       reason: 'https://github.com/w3c/webdriver-bidi/issues/747'} do
-        driver = local_driver(web_socket_url: true)
+        driver = local_driver(web_socket_url: true, timeouts: {page_load: 10_000})
         network = driver.network
         network.add_response_handler do |response|
           response.status = 200
@@ -338,6 +338,65 @@ module Selenium
         2.times { network.add_response_handler(&:continue) }
         network.clear_handlers
         expect(network.callbacks.count).to be 0
+      end
+
+      # https://issues.chromium.org/issues/425906330: ChromeDriver did not deliver the handler's reply while it waited
+      context 'when a request handler intercepts a navigation' do
+        def intercepting_driver(**opts)
+          local_driver(web_socket_url: true, timeouts: {page_load: 10_000}, **opts)
+        end
+
+        it 'navigates to the page' do
+          driver = intercepting_driver
+          driver.navigate.to url_for('formPage.html')
+          driver.network.add_request_handler(url_for('resultPage.html'), &:continue)
+          driver.navigate.to url_for('resultPage.html')
+
+          expect(driver.title).to eq('We Arrive Here')
+        end
+
+        it 'navigates while the previous page is still loading' do
+          driver = intercepting_driver(page_load_strategy: :eager)
+          driver.navigate.to url_for('slowImage?time=1')
+          driver.network.add_request_handler(url_for('resultPage.html')) do |request|
+            sleep 2
+            request.continue
+          end
+          driver.navigate.to url_for('resultPage.html')
+
+          expect(driver.title).to eq('We Arrive Here')
+        end
+
+        it 'lands on the page a clicked link goes to' do
+          driver = intercepting_driver
+          driver.navigate.to url_for('xhtmlTest.html')
+          driver.network.add_request_handler(url_for('resultPage.html'), &:continue)
+          driver.find_element(id: 'linkId').click
+
+          expect(driver.title).to eq('We Arrive Here')
+        end
+
+        it 'navigates back and forward' do
+          driver = intercepting_driver
+          driver.navigate.to url_for('formPage.html')
+          driver.navigate.to url_for('resultPage.html')
+          driver.network.add_request_handler(&:continue)
+
+          driver.navigate.back
+          expect(driver.title).to eq('We Leave From Here')
+
+          driver.navigate.forward
+          expect(driver.title).to eq('We Arrive Here')
+        end
+
+        it 'refreshes the page' do
+          driver = intercepting_driver
+          driver.navigate.to url_for('resultPage.html')
+          driver.network.add_request_handler(&:continue)
+          driver.navigate.refresh
+
+          expect(driver.title).to eq('We Arrive Here')
+        end
       end
     end
   end

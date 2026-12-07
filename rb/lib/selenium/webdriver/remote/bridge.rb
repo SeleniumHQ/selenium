@@ -65,6 +65,7 @@ module Selenium
           @file_detector = nil
           @locator_converter = self.class.locator_converter
           @bidi_overrides = {}
+          extend(DeferredPageLoad)
         end
 
         #

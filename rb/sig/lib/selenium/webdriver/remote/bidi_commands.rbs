@@ -20,6 +20,18 @@ module Selenium
   module WebDriver
     module Remote
       module BiDiCommands : Bridge
+        DEFAULT_PAGE_LOAD_TIMEOUT: Integer
+
+        @current_window: String?
+
+        @navigation_tracker: Navigation::Tracker?
+
+        @page_load_timeout: Float | Integer
+
+        def switch_to_window: (String name) -> void
+
+        def timeouts=: (Hash[String | Symbol, Integer] timeouts) -> void
+
         def install_web_extension: (String path) -> WebExtension
 
         def uninstall_web_extension: (String id) -> void
@@ -27,6 +39,12 @@ module Selenium
         private
 
         def web_extension_data: (String path) -> untyped
+
+        def current_window: () -> String
+
+        def navigation_tracker: () -> Navigation::Tracker
+
+        def page_load_timeout: () -> (Float | Integer)
       end
     end
   end

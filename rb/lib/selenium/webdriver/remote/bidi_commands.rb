@@ -26,6 +26,19 @@ module Selenium
       # The includer supplies #connection.
       # @api private
       module BiDiCommands
+        DEFAULT_PAGE_LOAD_TIMEOUT = 300
+
+        def switch_to_window(name)
+          super.tap { @current_window = name }
+        end
+
+        def timeouts=(timeouts)
+          super.tap do
+            page_load = timeouts['pageLoad'] || timeouts[:pageLoad]
+            @page_load_timeout = page_load / 1000.0 if page_load
+          end
+        end
+
         def install_web_extension(path)
           result = bidi_web_extension.install(extension_data: web_extension_data(path))
           WebExtension.new(result.extension)
@@ -45,6 +58,21 @@ module Selenium
 
           path = upload(path) if respond_to?(:upload)
           bidi_web_extension.extension_path(path: path)
+        end
+
+        def current_window
+          @current_window ||= window_handle
+        end
+
+        def navigation_tracker
+          @navigation_tracker ||= Navigation::Tracker.new(self, capabilities[:page_load_strategy])
+        end
+
+        def page_load_timeout
+          @page_load_timeout ||= begin
+            timeout = capabilities.page_load_timeout
+            timeout ? timeout / 1000.0 : DEFAULT_PAGE_LOAD_TIMEOUT
+          end
         end
       end # BiDiCommands
     end # Remote

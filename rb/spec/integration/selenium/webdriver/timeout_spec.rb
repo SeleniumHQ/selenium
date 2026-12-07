@@ -86,6 +86,20 @@ module Selenium
           expect { driver.navigate.to url_for('sleep?time=3') }.to raise_error(WebDriver::Error::TimeoutError)
         end
 
+        it 'times out at the configured value' do
+          driver.manage.timeouts.page_load = 4
+          started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+          expect { driver.navigate.to url_for('sleep?time=8') }.to raise_error(WebDriver::Error::TimeoutError)
+          expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be_between(4, 7)
+        end
+
+        it 'times out at the value the session started with' do
+          driver = local_driver(timeouts: {page_load: 1000})
+
+          expect { driver.navigate.to url_for('sleep?time=3') }.to raise_error(WebDriver::Error::TimeoutError)
+        end
+
         it 'times out if page takes too long to load after click', pending_if: {browser_family: :safari} do
           driver.navigate.to url_for('page_with_link_to_slow_loading_page.html')
 
