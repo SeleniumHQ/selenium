@@ -156,8 +156,9 @@ module Selenium
           @bidi_overrides.key?(:page_load_strategy) && bidi? && CHROMIUM_BROWSERS.include?(@capabilities[:browser_name])
         end
 
+        # A script gets no answer while a prompt is open, and navigating then raises for the prompt
         def same_document?(url)
-          return false unless url.include?('#')
+          return false if !url.include?('#') || navigation_tracker.prompt_open?(current_window)
 
           target = bidi_script.context_target(context: current_window)
           result = bidi_script.evaluate(expression: "(#{SAME_DOCUMENT})(#{JSON.generate(url)})", target: target,

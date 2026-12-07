@@ -64,6 +64,8 @@ module Selenium
 
         def await_prompt_closed: (String window) -> nil
 
+        def prompt_open?: (String window) -> bool
+
         private
 
         def listen: (untyped bridge, Symbol finished_event) -> void
@@ -86,7 +88,6 @@ module Selenium
 
         def stop_loading: (Record record) -> nil
 
-        def prompt_open?: (String window) -> bool
 
         def wait_for_change: (Integer seen, Float deadline) -> void
 

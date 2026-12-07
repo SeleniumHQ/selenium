@@ -169,6 +169,12 @@ module Selenium
           expect(driver.switch_to.alert.text).to eq('onload')
         end
 
+        it 'raises for a prompt that is open when navigating to a fragment' do
+          driver.navigate.to url_for('pageWithOnLoad.html')
+
+          expect { driver.navigate.to url_for('pageWithOnLoad.html#x') }.to raise_error(Error::UnexpectedAlertOpenError)
+        end
+
         it 'waits for the rest of the page once the prompt is handled' do
           driver.navigate.to url_for('pageWithOnLoad.html')
           driver.switch_to.alert.accept

@@ -106,6 +106,10 @@ module Selenium
           nil
         end
 
+        def prompt_open?(window)
+          @mutex.synchronize { @prompts.include?(window) }
+        end
+
         private
 
         def listen(bridge, finished_event)
@@ -223,10 +227,6 @@ module Selenium
           @script.evaluate(expression: 'window.stop()', target: target, await_promise: false)
         rescue Error::WebDriverError
           nil
-        end
-
-        def prompt_open?(window)
-          @mutex.synchronize { @prompts.include?(window) }
         end
 
         def wait_for_change(seen, deadline)

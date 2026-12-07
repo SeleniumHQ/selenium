@@ -229,6 +229,17 @@ module Selenium
         expect(driver.title).not_to eq('We Leave From Here')
       end
 
+      it 'runs a script that fetches through a request handler',
+         pending_if: {browser: %i[chrome edge],
+                      reason: 'ChromeDriver does not deliver the reply: https://issues.chromium.org/issues/425906330'} do
+        driver = local_driver(web_socket_url: true, timeouts: {script: 2000})
+        driver.navigate.to url_for('formPage.html')
+        driver.network.add_request_handler(&:continue)
+
+        expect(driver.execute_script('return fetch(arguments[0]).then((response) => response.status)',
+                                     url_for('xhtmlTest.html'))).to eq(200)
+      end
+
       it 'removes a request handler' do
         driver = local_driver(web_socket_url: true)
         network = driver.network
