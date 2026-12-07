@@ -34,6 +34,8 @@ module Selenium
 
         @capabilities: untyped
 
+        @bidi_overrides: Hash[Symbol, [untyped, untyped]]
+
         @browser: untyped
 
         @manage: untyped
@@ -276,6 +278,10 @@ module Selenium
         def shadow_root_id_from: (untyped id) -> untyped
 
         def prepare_capabilities_payload: (untyped capabilities) -> { capabilities: untyped }
+
+        def override_for_bidi: (Array[Hash[String, untyped]] first_match, Symbol name, untyped value) { (Hash[String, untyped]) -> untyped } -> Array[Hash[String, untyped]]
+
+        def restore_bidi_overrides: (Capabilities capabilities) -> void
 
         def convert_locator: (untyped how, untyped what) -> ::Array[untyped]
 
