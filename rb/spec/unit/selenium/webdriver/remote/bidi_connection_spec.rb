@@ -32,6 +32,10 @@ module Selenium
             .and_return('value' => {'sessionId' => 'foo', 'capabilities' => capabilities})
         end
 
+        def store_error
+          expect { bridge.listener_errors.add(error) }.to have_error(:listener_error)
+        end
+
         describe '#create_session' do
           it 'raises a clear error when webSocketUrl is returned as a boolean' do
             stub_new_session(true)
@@ -68,7 +72,7 @@ module Selenium
                                             .and_return('value' => 'title')
             allow(BiDi).to receive(:new).and_return(instance_double(BiDi, ws: connection, close: nil))
             bridge.create_session({})
-            bridge.listener_errors.add(error)
+            store_error
           end
 
           it 'raises a stored error at the next classic command, without sending it' do

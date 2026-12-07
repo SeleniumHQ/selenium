@@ -64,6 +64,7 @@ module Selenium
           @http_mutex = Mutex.new
           @file_detector = nil
           @locator_converter = self.class.locator_converter
+          @bidi_overrides = {}
         end
 
         #
@@ -81,6 +82,7 @@ module Selenium
 
           # Added before the browser Features so theirs win, such as Firefox's extension install options
           if @capabilities[:web_socket_url]
+            restore_bidi_overrides(@capabilities)
             extend(BiDiConnection)
             extend(BiDiCommands)
 
@@ -702,6 +704,26 @@ module Selenium
             top_level.merge(merged)
           end
           {capabilities: {firstMatch: first_match}}
+        end
+
+        # Sends the remote end a value for a capability in each firstMatch entry that asks for BiDi;
+        # the block returns the value to report once the session starts, or nil to leave the entry as it is
+        def override_for_bidi(first_match, name, value)
+          key = Capabilities.camel_case(name)
+          first_match.map do |candidate|
+            reported = yield(candidate) if candidate['webSocketUrl']
+            next candidate if reported.nil?
+
+            # The response does not say which entry matched, so the first one's value is reported
+            @bidi_overrides[name] ||= [value, reported]
+            candidate.merge(key => value)
+          end
+        end
+
+        def restore_bidi_overrides(capabilities)
+          @bidi_overrides.each do |name, (value, reported)|
+            capabilities[name] = reported if capabilities[name] == value
+          end
         end
       end # Bridge
     end # Remote

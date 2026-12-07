@@ -24,26 +24,35 @@ module Selenium
     describe ListenerErrors do
       subject(:errors) { described_class.new }
 
+      def store(error)
+        expect { errors.add(error) }.to have_error(:listener_error)
+      end
+
       it 'raises nothing when no error is stored' do
         expect { errors.check }.not_to raise_error
       end
 
       it 'raises a stored error once' do
-        errors.add(ArgumentError.new('boom'))
+        store(ArgumentError.new('boom'))
 
         expect { errors.check }.to raise_error(ArgumentError, 'boom')
         expect { errors.check }.not_to raise_error
       end
 
       it 'keeps the first error until it is raised' do
-        errors.add(ArgumentError.new('first'))
-        errors.add(ArgumentError.new('second'))
+        store(ArgumentError.new('first'))
+        store(ArgumentError.new('second'))
 
         expect { errors.check }.to raise_error(ArgumentError, 'first')
       end
 
+      it 'logs every error when it is stored, whether or not it is the one kept' do
+        expect { errors.add(ArgumentError.new('first')) }.to have_error(:listener_error, /ArgumentError: first/)
+        expect { errors.add(KeyError.new('second')) }.to have_error(:listener_error, /KeyError: second/)
+      end
+
       it 'leaves a stored error for the driving thread when checked on a listener thread' do
-        errors.add(ArgumentError.new('boom'))
+        store(ArgumentError.new('boom'))
 
         Thread.new {
           described_class.listener_thread!
@@ -54,7 +63,7 @@ module Selenium
       end
 
       it 'leaves a stored error alone when checked from a fiber on a listener thread' do
-        errors.add(ArgumentError.new('boom'))
+        store(ArgumentError.new('boom'))
 
         Thread.new {
           described_class.listener_thread!

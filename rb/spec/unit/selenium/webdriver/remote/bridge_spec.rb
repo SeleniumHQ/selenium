@@ -150,6 +150,40 @@ module Selenium
           end
         end
 
+        describe 'overriding a capability for BiDi' do
+          def override(*first_match)
+            bridge.send(:override_for_bidi, first_match, :page_load_strategy, 'none') do |candidate|
+              candidate.fetch('pageLoadStrategy', 'normal')
+            end
+          end
+
+          def restore(response)
+            Capabilities.json_create(response).tap { |capabilities| bridge.send(:restore_bidi_overrides, capabilities) }
+          end
+
+          it 'sends the value only in entries that ask for BiDi' do
+            sent = override({'browserName' => 'chrome', 'webSocketUrl' => true}, {'browserName' => 'chrome'})
+
+            expect(sent).to eq([{'browserName' => 'chrome', 'webSocketUrl' => true, 'pageLoadStrategy' => 'none'},
+                                {'browserName' => 'chrome'}])
+          end
+
+          it 'reports the value of the first entry it changed' do
+            override({'browserName' => 'chrome', 'webSocketUrl' => true, 'pageLoadStrategy' => 'eager'},
+                     {'browserName' => 'firefox', 'webSocketUrl' => true})
+            capabilities = restore('browserName' => 'chrome', 'pageLoadStrategy' => 'none')
+
+            expect(capabilities[:page_load_strategy]).to eq('eager')
+          end
+
+          it 'keeps the reported value when it is not the one sent' do
+            override({'webSocketUrl' => true, 'pageLoadStrategy' => 'eager'})
+            capabilities = restore('pageLoadStrategy' => 'normal')
+
+            expect(capabilities[:page_load_strategy]).to eq('normal')
+          end
+        end
+
         describe '#upload_if_necessary' do
           before do
             bridge.extend(WebDriver::Remote::Features)
