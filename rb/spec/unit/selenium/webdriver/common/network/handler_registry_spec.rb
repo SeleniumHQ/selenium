@@ -44,6 +44,14 @@ module Selenium
         connection.emit('network.authRequired', auth_required(**))
       end
 
+      # The error is stored, and so logged, before the answer that follows it is sent
+      def emit_failing_challenge(answers: 1, **)
+        expect {
+          emit_challenge(**)
+          answered(count: answers)
+        }.to have_error(:listener_error)
+      end
+
       def answered(count: 1)
         connection.await('network.continueWithAuth', count: count).map { |payload| payload[:params] }
       end
@@ -238,7 +246,7 @@ module Selenium
           first = add(logging(:first))
           second = add(proc { raise ArgumentError, 'boom' })
 
-          emit_challenge(intercepts: [registry.intercept(first), registry.intercept(second)])
+          emit_failing_challenge(intercepts: [registry.intercept(first), registry.intercept(second)])
 
           expect(answered).to eq([{'request' => 'request-1', 'action' => 'cancel'}])
           expect(log).to be_empty
@@ -248,8 +256,7 @@ module Selenium
         it 'cancels the challenge when a handler raises outside StandardError, as a failed assertion does' do
           handle = add(proc { raise Exception, 'assertion' }) # rubocop:disable Lint/RaiseException
 
-          emit_challenge(intercepts: [registry.intercept(handle)])
-          answered
+          emit_failing_challenge(intercepts: [registry.intercept(handle)])
 
           expect { errors.check }.to raise_error(Exception, 'assertion')
         end
@@ -257,7 +264,7 @@ module Selenium
         it 'cancels the challenge and stores the error when a handler gives credentials of the wrong type' do
           handle = add(proc { |challenge| challenge.authenticate(username: 1, password: 'pass') })
 
-          emit_challenge(intercepts: [registry.intercept(handle)])
+          emit_failing_challenge(intercepts: [registry.intercept(handle)])
 
           expect(answered).to eq([{'request' => 'request-1', 'action' => 'cancel'}])
           expect { errors.check }.to raise_error(ArgumentError, /username expected string/)
@@ -269,7 +276,7 @@ module Selenium
             raise ArgumentError, 'boom'
           })
 
-          emit_challenge(intercepts: [registry.intercept(handle)])
+          emit_failing_challenge(intercepts: [registry.intercept(handle)])
 
           expect(answered).to eq([{'request' => 'request-1', 'action' => 'cancel'}])
           expect { errors.check }.to raise_error(ArgumentError, 'boom')
@@ -279,7 +286,7 @@ module Selenium
           connection.errors['network.continueWithAuth'] = 'unknown error'
           handle = add(proc { |challenge| challenge.authenticate(username: 'user', password: 'pass') })
 
-          emit_challenge(intercepts: [registry.intercept(handle)])
+          emit_failing_challenge(answers: 2, intercepts: [registry.intercept(handle)])
 
           expect(answered(count: 2).map { |answer| answer['action'] }).to eq(%w[provideCredentials cancel])
           expect { errors.check }.to raise_error(Error::UnknownError)
@@ -304,8 +311,10 @@ module Selenium
           connection.errors['network.continueWithAuth'] = 'unknown error'
           handle = add
 
-          emit_challenge(intercepts: [registry.intercept(handle)])
-          stored.pop(timeout: 5)
+          expect {
+            emit_challenge(intercepts: [registry.intercept(handle)])
+            stored.pop(timeout: 5)
+          }.to have_error(:listener_error)
 
           expect { errors.check }.to raise_error(Error::UnknownError)
         end

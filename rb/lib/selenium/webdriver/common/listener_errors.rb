@@ -43,8 +43,12 @@ module Selenium
         @error = nil
       end
 
-      # Keeps only the first error until it is raised, since later ones are often its consequences
+      # Logs every error as it happens, since it may be raised much later or not at all. Keeps only the first until it
+      # is raised, since later ones are often its consequences
       def add(error)
+        backtrace = Array(error.backtrace).first(5).join("\n")
+        WebDriver.logger.error("Raised on a BiDi listener thread: #{error.class}: #{error.message}\n#{backtrace}",
+                               id: :listener_error)
         @mutex.synchronize { @error ||= error }
         nil
       end

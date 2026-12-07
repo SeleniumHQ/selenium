@@ -86,7 +86,8 @@ module Selenium
         driver = local_driver(web_socket_url: true)
         driver.network.add_authentication_handler { raise ArgumentError, 'handler failed' }
 
-        driver.navigate.to url_for('basicAuth')
+        expect { driver.navigate.to url_for('basicAuth') }
+          .to have_error(:listener_error, /ArgumentError: handler failed/)
 
         expect { driver.find_element(tag_name: 'pre') }.to raise_error(ArgumentError, 'handler failed')
         expect(driver.find_element(tag_name: 'pre').text).to eq('Login please')
