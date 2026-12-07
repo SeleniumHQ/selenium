@@ -23,6 +23,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.openqa.selenium.remote.Dialect.W3C;
+import static org.openqa.selenium.remote.http.HttpMethod.DELETE;
 import static org.openqa.selenium.remote.http.HttpMethod.GET;
 import static org.openqa.selenium.remote.http.HttpMethod.POST;
 
@@ -516,6 +517,9 @@ class LocalNodeTest {
         .isInstanceOf(SessionNotCreatedException.class)
         .isNotInstanceOf(RetrySessionRequestException.class)
         .hasMessageContaining("did not return a webSocketUrl");
+    HttpRequest deleteSession = factory.session.lastRequest;
+    assertThat(deleteSession.getMethod()).isEqualTo(DELETE);
+    assertThat(deleteSession.getUri()).isEqualTo("/session/" + factory.session.getId());
     assertThat(factory.session.stopped).isTrue();
     createSession(localNode, stereotype);
   }

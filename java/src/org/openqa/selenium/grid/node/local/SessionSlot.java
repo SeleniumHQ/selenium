@@ -17,6 +17,8 @@
 
 package org.openqa.selenium.grid.node.local;
 
+import static org.openqa.selenium.remote.http.HttpMethod.DELETE;
+
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Instant;
@@ -229,6 +231,12 @@ public class SessionSlot
   }
 
   private static void stopUnusableSession(ActiveSession session) {
+    try {
+      // stop() alone only closes the client for Relay sessions, leaving the remote session open
+      session.execute(new HttpRequest(DELETE, "/session/" + session.getId()));
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Unable to delete session " + session.getId(), e);
+    }
     try {
       session.stop();
     } catch (Exception e) {
