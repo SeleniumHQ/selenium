@@ -107,7 +107,10 @@ module Selenium
           expect(driver.execute_script('return document.readyState')).to eq('complete')
         end
 
-        it 'times out if page takes too long to load after click', pending_if: {browser_family: :safari} do
+        it 'times out if page takes too long to load after click',
+           flaky: {browser_family: :chromium, bidi: true,
+                   reason: 'A click navigation starting after 50 ms times out on the next command'},
+           pending_if: {browser_family: :safari} do
           driver.navigate.to url_for('page_with_link_to_slow_loading_page.html')
 
           expect {
