@@ -60,6 +60,8 @@ module Selenium
 
         def await: (String window, Float | Integer timeout, ?always_navigates: bool, ?start_within: Float, ?from_history: bool) { () -> void } -> nil
 
+        def await_prompt_closed: (String window) -> nil
+
         private
 
         def listen: (BiDi::Protocol::BrowsingContext browsing_context, BiDi::Protocol::Session session, Symbol finished_event) -> void

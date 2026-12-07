@@ -20,6 +20,8 @@ module Selenium
   module WebDriver
     module Remote
       module DeferredPageLoad : Bridge, BiDiCommands
+        CHROMIUM_BROWSERS: Array[String]
+
         UNWAITED_COMMANDS: Array[Symbol]
 
         def get: (String url) -> void
@@ -33,6 +35,10 @@ module Selenium
         def go_back: () -> void
 
         def go_forward: () -> void
+
+        def accept_alert: () -> untyped
+
+        def dismiss_alert: () -> untyped
 
         private
 

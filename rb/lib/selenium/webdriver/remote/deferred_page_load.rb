@@ -29,9 +29,11 @@ module Selenium
       #
 
       module DeferredPageLoad
+        CHROMIUM_BROWSERS = %w[chrome chrome-headless-shell msedge MicrosoftEdge].freeze
+
         # Navigating replaces a loading page, and the rest neither read the page nor can wait for it behind a prompt
         UNWAITED_COMMANDS = %i[
-          new_session delete_session get refresh back forward
+          new_session delete_session status get refresh back forward
           get_window_handle get_window_handles switch_to_window close_window new_window
           dismiss_alert accept_alert get_alert_text send_alert_text
         ].freeze
@@ -73,6 +75,18 @@ module Selenium
           navigation_tracker.await(current_window, page_load_timeout, from_history: true) { super }
         end
 
+        def accept_alert
+          return super unless page_load_deferred?
+
+          super.tap { navigation_tracker.await_prompt_closed(current_window) }
+        end
+
+        def dismiss_alert
+          return super unless page_load_deferred?
+
+          super.tap { navigation_tracker.await_prompt_closed(current_window) }
+        end
+
         private
 
         def execute(command, *)
@@ -93,15 +107,15 @@ module Selenium
         end
 
         def deferred_page_load_strategy(candidate)
-          return unless %w[chrome chrome-headless-shell msedge MicrosoftEdge].include?(candidate['browserName'])
+          return unless CHROMIUM_BROWSERS.include?(candidate['browserName'])
 
           strategy = candidate.fetch('pageLoadStrategy', 'normal').to_s
-          strategy unless strategy == 'none'
+          strategy if %w[normal eager].include?(strategy)
         end
 
-        # A remote end that drops webSocketUrl leaves no BiDi events to wait on
+        # A remote end that drops webSocketUrl leaves no BiDi events to wait on, and another firstMatch entry may match
         def page_load_deferred?
-          @bidi_overrides.key?(:page_load_strategy) && bidi?
+          @bidi_overrides.key?(:page_load_strategy) && bidi? && CHROMIUM_BROWSERS.include?(@capabilities[:browser_name])
         end
 
         # A fragment navigation starts no navigation to wait for; the browser resolves the URL as it navigates

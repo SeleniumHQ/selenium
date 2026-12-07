@@ -18,6 +18,7 @@
 # under the License.
 
 require File.expand_path('../spec_helper', __dir__)
+require_relative '../common/network/network_spec_support'
 
 module Selenium
   module WebDriver
@@ -160,6 +161,13 @@ module Selenium
             expect(http).to have_received(:request).with(any_args, payload)
           end
 
+          it 'leaves an unknown page load strategy for the remote end to reject' do
+            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'eagre', webSocketUrl: true})
+
+            bridge.create_session('browserName' => 'chrome', 'pageLoadStrategy' => 'eagre', 'webSocketUrl' => true)
+            expect(http).to have_received(:request).with(any_args, payload)
+          end
+
           it 'keeps the page load strategy for a Firefox remote end with BiDi' do
             payload = stub_first_match({browserName: 'firefox', pageLoadStrategy: 'eager', webSocketUrl: true})
 
@@ -186,6 +194,30 @@ module Selenium
             it 'reports normal when it was given no page load strategy' do
               bridge.create_session('browserName' => 'chrome', 'webSocketUrl' => true)
               expect(bridge.capabilities[:page_load_strategy]).to eq('normal')
+            end
+          end
+
+          context 'when a Firefox entry in firstMatch is the one that matched' do
+            let(:connection) do
+              NetworkSpecSupport::RecordingConnection.new.tap do |recording|
+                recording.define_singleton_method(:before_send) { [] }
+              end
+            end
+
+            before do
+              capabilities = {'browserName' => 'firefox', 'pageLoadStrategy' => 'normal',
+                              'timeouts' => {'pageLoad' => 100}, 'webSocketUrl' => 'ws://localhost/session/foo'}
+              allow(http).to receive(:request).and_return('value' => {'sessionId' => 'foo',
+                                                                      'capabilities' => capabilities})
+              allow(BiDi).to receive(:new).and_return(instance_double(BiDi, ws: connection, close: nil))
+            end
+
+            it 'leaves waiting for navigation to the remote end' do
+              bridge.create_session('firstMatch' => [{'browserName' => 'chrome', 'webSocketUrl' => true},
+                                                     {'browserName' => 'firefox', 'webSocketUrl' => true}])
+              bridge.get('https://example.com/')
+              events = connection.sent('session.subscribe').flat_map { |payload| payload[:params]['events'] }
+              expect(events).not_to include('browsingContext.navigationStarted')
             end
           end
 

@@ -220,6 +220,25 @@ module Selenium
         end
       end
 
+      describe '#await_prompt_closed' do
+        it 'waits for the prompt to be reported closed' do
+          stub_const('Selenium::WebDriver::Navigation::Tracker::NAVIGATION_START', 2)
+          prompt('userPromptOpened')
+          thread = in_background { tracker.await_prompt_closed('window-1') }
+          sleep 0.2
+
+          expect(thread).to be_alive
+          prompt('userPromptClosed')
+          expect(thread.join(5)).to be_truthy
+        end
+
+        it 'stops waiting when the close is not reported in time' do
+          prompt('userPromptOpened')
+
+          expect(in_background { tracker.await_prompt_closed('window-1') }.join(5)).to be_truthy
+        end
+      end
+
       describe '#await_pending' do
         it 'waits for a navigation still loading in the window' do
           emit('navigationStarted', 'navigation-1')

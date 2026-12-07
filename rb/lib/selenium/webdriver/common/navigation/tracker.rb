@@ -86,6 +86,19 @@ module Selenium
           raise Error::NoSuchWindowError, e.message
         end
 
+        #
+        # Waits briefly for the prompt a classic command closed to be reported closed, since the report arrives over
+        # BiDi and may come after the command returns.
+        #
+
+        def await_prompt_closed(window)
+          deadline = now + NAVIGATION_START
+          @mutex.synchronize do
+            @changed.wait(@mutex, deadline - now) while @prompts.include?(window) && deadline > now
+          end
+          nil
+        end
+
         private
 
         def listen(browsing_context, session, finished_event)
