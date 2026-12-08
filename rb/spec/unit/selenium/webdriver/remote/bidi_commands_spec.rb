@@ -61,6 +61,36 @@ module Selenium
             expect(socket).not_to have_received(:send_cmd)
           end
         end
+
+        describe '#script_timeout' do
+          def bridge_with(capabilities)
+            bridge_class.new(http_client: http).tap { |bridge| bridge.create_session(capabilities) }
+          end
+
+          it 'reads the script timeout the session started with, in seconds' do
+            expect(bridge_with(Capabilities.new(timeouts: {script: 5000})).script_timeout).to eq(5)
+          end
+
+          it 'lets scripts run indefinitely when the session script timeout is null or negative' do
+            expect(bridge_with(Capabilities.new(timeouts: {script: nil})).script_timeout).to be_nil
+            expect(bridge_with(Capabilities.new(timeouts: {script: -1})).script_timeout).to be_nil
+          end
+
+          it 'waits 30 seconds when the session reported no script timeout' do
+            expect(bridge_with(Capabilities.new).script_timeout).to eq(30)
+          end
+
+          it 'follows the script timeout set during the session, without asking the remote end' do
+            bridge = bridge_with(Capabilities.new(timeouts: {script: 5000}))
+
+            bridge.timeouts = {'script' => 2500}
+            bridge.timeouts = {'implicit' => 0}
+
+            expect(bridge.script_timeout).to eq(2.5)
+            expect(http).not_to have_received(:request).with(:get, URI('http://localhost/session/foo/timeouts'),
+                                                             any_args)
+          end
+        end
       end
     end # Remote
   end # WebDriver

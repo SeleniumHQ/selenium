@@ -28,6 +28,12 @@ module Selenium
       module BiDiCommands
         DEFAULT_PAGE_LOAD_TIMEOUT = 300
 
+        DEFAULT_SCRIPT_TIMEOUT = 30
+
+        def current_window
+          @current_window ||= window_handle
+        end
+
         def switch_to_window(name)
           super.tap { @current_window = name }
         end
@@ -36,7 +42,18 @@ module Selenium
           super.tap do
             page_load = timeouts['pageLoad'] || timeouts[:pageLoad]
             @page_load_timeout = page_load / 1000.0 if page_load
+            script = [:script, 'script'].find { |name| timeouts.key?(name) }
+            @script_timeout = seconds(timeouts[script]) if script
           end
+        end
+
+        # Kept locally, since BiDi has no script timeout to ask the remote end for
+        # @return [Numeric, nil] seconds; nil when scripts may run indefinitely
+        def script_timeout
+          return @script_timeout if defined?(@script_timeout)
+
+          timeouts = capabilities.timeouts
+          @script_timeout = timeouts.key?(:script) ? seconds(timeouts[:script]) : DEFAULT_SCRIPT_TIMEOUT
         end
 
         def install_web_extension(path)
@@ -51,6 +68,11 @@ module Selenium
 
         private
 
+        # Negative, like nil, lets a script run indefinitely
+        def seconds(milliseconds)
+          milliseconds / 1000.0 if milliseconds && milliseconds >= 0
+        end
+
         # A directory only resolves on the machine running the browser, so upload it to the remote
         # end and reference the returned path; archives and base64 bytes travel inline.
         def web_extension_data(path)
@@ -58,10 +80,6 @@ module Selenium
 
           path = upload(path) if respond_to?(:upload)
           bidi_web_extension.extension_path(path: path)
-        end
-
-        def current_window
-          @current_window ||= window_handle
         end
 
         def navigation_tracker

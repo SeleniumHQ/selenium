@@ -22,15 +22,23 @@ module Selenium
       module BiDiCommands : Bridge
         DEFAULT_PAGE_LOAD_TIMEOUT: Integer
 
+        DEFAULT_SCRIPT_TIMEOUT: Integer
+
         @current_window: String?
 
         @navigation_tracker: Navigation::Tracker?
 
         @page_load_timeout: Float | Integer
 
+        @script_timeout: Float | Integer | nil
+
+        def current_window: () -> String
+
         def switch_to_window: (String name) -> void
 
-        def timeouts=: (Hash[String | Symbol, Integer] timeouts) -> void
+        def timeouts=: (Hash[String | Symbol, untyped] timeouts) -> void
+
+        def script_timeout: () -> (Float | Integer | nil)
 
         def install_web_extension: (String path) -> WebExtension
 
@@ -38,9 +46,9 @@ module Selenium
 
         private
 
-        def web_extension_data: (String path) -> untyped
+        def seconds: (Integer? milliseconds) -> Float?
 
-        def current_window: () -> String
+        def web_extension_data: (String path) -> untyped
 
         def navigation_tracker: () -> Navigation::Tracker
 

@@ -1,0 +1,107 @@
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+
+module Selenium
+  module WebDriver
+    class Script
+      class ConsoleMessage
+        include LegacyEntry
+
+        LEGACY_FIELDS: Array[String]
+
+        @entry: Hash[String, untyped]
+
+        attr_reader level: String
+
+        attr_reader text: String?
+
+        attr_reader arguments: Array[untyped]
+
+        attr_reader timestamp: Integer
+
+        attr_reader window_handle: String?
+
+        def initialize: (Hash[String, untyped] entry, arguments: Array[untyped], window_handle: String?) -> void
+
+        def type: () -> String
+
+        def method: (?Symbol? name) -> untyped
+
+        def args: () -> untyped
+
+        def source: () -> untyped
+
+        def stack_trace: () -> untyped
+      end
+
+      class JavaScriptError
+        include LegacyEntry
+
+        LEGACY_FIELDS: Array[String]
+
+        @entry: Hash[String, untyped]
+
+        attr_reader message: String?
+
+        attr_reader stacktrace: String?
+
+        attr_reader level: String
+
+        attr_reader timestamp: Integer
+
+        attr_reader window_handle: String?
+
+        def initialize: (Hash[String, untyped] entry, window_handle: String?) -> void
+
+        def self.format: (untyped stack_trace) -> String?
+
+        def type: () -> String
+
+        def text: () -> String?
+
+        def stack_trace: () -> untyped
+
+        def source: () -> untyped
+      end
+
+      class DomMutation < Data
+        attr_reader kind: Symbol
+
+        attr_reader element: Element?
+
+        attr_reader attribute_name: String?
+
+        attr_reader old_value: String?
+
+        attr_reader new_value: String?
+
+        attr_reader added_nodes: Array[Element]?
+
+        attr_reader removed_nodes: Array[Element]?
+
+        attr_reader window_handle: String?
+
+        def self.new: (kind: Symbol, element: Element?, attribute_name: String?, old_value: String?,
+                       new_value: String?, added_nodes: Array[Element]?, removed_nodes: Array[Element]?,
+                       window_handle: String?) -> DomMutation
+
+        def self.from: (Hash[String, untyped] value, String? window_handle) -> DomMutation
+      end
+    end
+  end
+end

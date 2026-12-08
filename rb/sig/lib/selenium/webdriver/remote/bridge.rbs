@@ -53,6 +53,8 @@ module Selenium
 
         attr_reader capabilities: untyped
 
+        def self.element_class: () -> untyped
+
         def initialize: (http_client: untyped) -> void
 
         def bidi: -> BiDi

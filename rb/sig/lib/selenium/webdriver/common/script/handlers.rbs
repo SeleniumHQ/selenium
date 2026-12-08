@@ -1,0 +1,111 @@
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+
+module Selenium
+  module WebDriver
+    class Script
+      class Handlers
+        class Handler < Data
+          attr_reader kind: Symbol
+
+          attr_reader block: Proc
+
+          attr_reader window_handle: String?
+
+          attr_reader subscription: untyped
+
+          attr_reader channel: String?
+
+          attr_reader preload: String?
+
+          def self.new: (Symbol kind, Proc block, String? window_handle, untyped subscription, String? channel,
+                         String? preload) -> Handler
+        end
+
+        LOG_EVENT: String
+
+        LOG_KINDS: Hash[String, Symbol]
+
+        MESSAGE_EVENT: String
+
+        STARTED: String
+
+        @bridge: untyped
+
+        @values: Values
+
+        @session: BiDi::Protocol::Session
+
+        @log: BiDi::Protocol::Log
+
+        @script: BiDi::Protocol::Script
+
+        @handlers: Hash[Object, Handler]
+
+        @mutex: Thread::Mutex
+
+        @log_listener: String?
+
+        @message_listener: String?
+
+        def initialize: (untyped bridge, Values values) -> void
+
+        def add_log_handler: (Symbol kind, String? window_handle, Proc? block) -> Object
+
+        def add_channel_handler: (Symbol kind, String source, Proc? block, window_handle: String?, sandbox: String?,
+                                  persistent: bool) -> Object
+
+        def remove: (Symbol kind, untyped handle) -> nil
+
+        private
+
+        def check_kind: (Handler handler, Symbol kind, untyped handle) -> void
+
+        def channel_argument: (String channel) -> untyped
+
+        def message_listener: () -> String
+
+        def register: (Handler handler) -> Object
+
+        def subscribe: (String event, String? window_handle) -> untyped
+
+        def unsubscribe: (untyped subscription) -> void
+
+        def add_preload: (String source, untyped argument, String? window_handle, String? sandbox) -> String
+
+        def once: (String source, String channel) -> String
+
+        def run_now: (String source, untyped argument, String? window_handle, String? sandbox) -> void
+
+        def each_context: (Array[untyped] contexts) { (String) -> void } -> void
+
+        def dispatch_log: (untyped entry) -> void
+
+        def dispatch_message: (untyped message) -> void
+
+        def matching: () { (Handler) -> bool } -> Array[Handler]
+
+        def window_of: (Hash[String, untyped]? source) -> String?
+
+        def call: (Handler handler) { (Proc) -> untyped } -> void
+
+        def unset: () -> untyped
+      end
+    end
+  end
+end
