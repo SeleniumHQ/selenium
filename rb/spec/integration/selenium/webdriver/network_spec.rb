@@ -152,7 +152,6 @@ module Selenium
       context 'with request and response handlers' do
         let(:network) { driver.network }
 
-        # Chrome stops answering a blocked navigation that starts from the error page of a failed one
         before { driver.navigate.to url_for('simpleTest.html') }
 
         after do
@@ -162,6 +161,16 @@ module Selenium
 
         def mock(content)
           "<html><head><title>#{content}</title></head><body>#{content}</body></html>"
+        end
+
+        # A failed navigation raises nothing, as in classic, so a failure is seen through a fetch
+        def fetched(url, read: 'reply.status')
+          driver.execute_script(<<~JS, url)
+            window.fetched = null;
+            fetch(arguments[0]).then(reply => #{read})
+              .then(value => { window.fetched = value; }, () => { window.fetched = 'failed'; });
+          JS
+          short_wait { driver.execute_script('return window.fetched') }
         end
 
         it 'lets a request no handler settles proceed with the changes staged' do
@@ -180,7 +189,7 @@ module Selenium
         it 'fails a request' do
           network.add_request_handler(&:fail)
 
-          expect { driver.navigate.to url_for('formPage.html') }.to raise_error(Error::WebDriverError)
+          expect(fetched(url_for('formPage.html'))).to eq('failed')
         end
 
         it 'responds to a request with a mock, so it does not reach the server' do
@@ -222,21 +231,17 @@ module Selenium
           network.add_request_handler { |request| request.respond(content: mock('Never')) }
           network.add_request_handler { raise ArgumentError, 'handler failed' }
 
-          expect { driver.navigate.to url_for('formPage.html') }.to raise_error(Error::WebDriverError)
-          expect { driver.title }.to raise_error(ArgumentError, 'handler failed')
-          expect { driver.title }.not_to raise_error
+          expect { fetched(url_for('formPage.html')) }.to raise_error(ArgumentError, 'handler failed')
+          expect(driver.execute_script('return window.fetched')).to eq('failed')
         end
 
         it 'applies a handler to the URLs its patterns match' do
           network.add_request_handler(url_patterns: [url_for('formPage.html'), {pathname: '/xhtmlTest.html'}],
                                       &:fail)
 
-          %w[formPage.html xhtmlTest.html].each do |failed|
-            driver.navigate.to url_for('simpleTest.html')
-            expect(driver.title).to eq('Hello WebDriver')
-            expect { driver.navigate.to url_for(failed) }
-              .to raise_error(Error::WebDriverError) { |error| expect(error).not_to be_a(Error::TimeoutError) }
-          end
+          statuses = %w[formPage.html xhtmlTest.html simpleTest.html].map { |page| fetched(url_for(page)) }
+
+          expect(statuses).to eq(['failed', 'failed', 200])
         end
 
         it 'stops consulting a removed handler' do
@@ -352,9 +357,7 @@ module Selenium
             response.submit(content: mock('Replaced'))
           end
 
-          driver.navigate.to url_for('formPage.html')
-
-          expect(driver.title).to eq('Replaced')
+          expect(fetched(url_for('formPage.html'), read: 'reply.text()')).to eq(mock('Replaced'))
         end
 
         # Chrome sends no handler's answer while a script command waits on the request, so the fetch is not awaited
@@ -370,7 +373,7 @@ module Selenium
         it 'fails a response' do
           network.add_response_handler(&:fail)
 
-          expect { driver.navigate.to url_for('formPage.html') }.to raise_error(Error::WebDriverError)
+          expect(fetched(url_for('formPage.html'))).to eq('failed')
         end
       end
 
