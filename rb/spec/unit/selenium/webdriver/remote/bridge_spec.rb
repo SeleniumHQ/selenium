@@ -64,10 +64,17 @@ module Selenium
         describe '#create_session' do
           def stub_first_match(*first_match)
             payload = JSON.generate(capabilities: {firstMatch: first_match})
+            capabilities = first_match.any? { |entry| entry[:webSocketUrl] } ? stub_bidi : {}
             allow(http).to receive(:request)
               .with(any_args, payload)
-              .and_return('status' => 200, 'value' => {'sessionId' => 'foo', 'capabilities' => {}})
+              .and_return('status' => 200, 'value' => {'sessionId' => 'foo', 'capabilities' => capabilities})
             payload
+          end
+
+          def stub_bidi
+            connection = instance_double(WebSocketConnection, before_send: [])
+            allow(BiDi).to receive(:new).and_return(instance_double(BiDi, ws: connection, close: nil))
+            {'webSocketUrl' => 'ws://localhost/session/foo'}
           end
 
           it 'sends a Hash as a single firstMatch entry' do
