@@ -45,6 +45,7 @@ _OS_SENSITIVE = [
 # specs whose classes have both bidi implementations
 _BIDI_IMPLEMENTATIONS = [
     "navigation_spec.rb",
+    "target_locator_spec.rb",
     "timeout_spec.rb",
 ]
 
@@ -55,6 +56,7 @@ _GRID_BIDI = [
 
 # tests that require bidi enabled
 _BIDI_ONLY = [
+    "alert_spec.rb",
     "bidi_spec.rb",
     "network_spec.rb",
 ]

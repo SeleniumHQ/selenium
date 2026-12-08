@@ -39,6 +39,17 @@ module Selenium
           end
         end
 
+        def alert_text
+          behavior = capabilities.unhandled_prompt_behavior
+          if %w[accept dismiss].include?(behavior)
+            raise Error::WebDriverError,
+                  "unhandledPromptBehavior #{behavior.inspect} closes every alert as it opens when BiDi is enabled; " \
+                  "start the session with 'ignore' to use the Alert API"
+          end
+
+          super
+        end
+
         def install_web_extension(path)
           result = bidi_web_extension.install(extension_data: web_extension_data(path))
           WebExtension.new(result.extension)

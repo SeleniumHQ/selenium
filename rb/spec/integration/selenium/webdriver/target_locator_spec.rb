@@ -21,7 +21,7 @@ require_relative 'spec_helper'
 
 module Selenium
   module WebDriver
-    describe TargetLocator, skip_unless: {bidi: false, reason: 'Not yet implemented with BiDi'} do
+    describe TargetLocator do
       before { @original_window = driver.window_handle }
 
       after { reset_windows(keep: @original_window) }
