@@ -18,6 +18,7 @@
 # under the License.
 
 require File.expand_path('../spec_helper', __dir__)
+require_relative '../common/network/network_spec_support'
 
 module Selenium
   module WebDriver
@@ -63,10 +64,17 @@ module Selenium
         describe '#create_session' do
           def stub_first_match(*first_match)
             payload = JSON.generate(capabilities: {firstMatch: first_match})
+            capabilities = first_match.any? { |entry| entry[:webSocketUrl] } ? stub_bidi : {}
             allow(http).to receive(:request)
               .with(any_args, payload)
-              .and_return('status' => 200, 'value' => {'sessionId' => 'foo', 'capabilities' => {}})
+              .and_return('status' => 200, 'value' => {'sessionId' => 'foo', 'capabilities' => capabilities})
             payload
+          end
+
+          def stub_bidi
+            connection = instance_double(WebSocketConnection, before_send: [])
+            allow(BiDi).to receive(:new).and_return(instance_double(BiDi, ws: connection, close: nil))
+            {'webSocketUrl' => 'ws://localhost/session/foo'}
           end
 
           it 'sends a Hash as a single firstMatch entry' do
@@ -130,6 +138,94 @@ module Selenium
 
             bridge.create_session({})
             expect(bridge.capabilities[:browser_name]).to eq('firefox')
+          end
+
+          it 'tells a Chrome remote end with BiDi not to wait on navigation' do
+            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'none', webSocketUrl: true})
+
+            bridge.create_session('browserName' => 'chrome', 'pageLoadStrategy' => 'eager', 'webSocketUrl' => true)
+            expect(http).to have_received(:request).with(any_args, payload)
+          end
+
+          it 'tells an Edge remote end with BiDi not to wait on navigation' do
+            payload = stub_first_match({browserName: 'MicrosoftEdge', webSocketUrl: true, pageLoadStrategy: 'none'})
+
+            bridge.create_session('browserName' => 'MicrosoftEdge', 'webSocketUrl' => true)
+            expect(http).to have_received(:request).with(any_args, payload)
+          end
+
+          it 'keeps the page load strategy for a Chrome remote end without BiDi' do
+            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'eager'})
+
+            bridge.create_session('browserName' => 'chrome', 'pageLoadStrategy' => 'eager')
+            expect(http).to have_received(:request).with(any_args, payload)
+          end
+
+          it 'keeps none for a Chrome remote end with BiDi' do
+            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'none', webSocketUrl: true})
+
+            bridge.create_session('browserName' => 'chrome', 'pageLoadStrategy' => 'none', 'webSocketUrl' => true)
+            expect(http).to have_received(:request).with(any_args, payload)
+          end
+
+          it 'leaves an unknown page load strategy for the remote end to reject' do
+            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'eagre', webSocketUrl: true})
+
+            bridge.create_session('browserName' => 'chrome', 'pageLoadStrategy' => 'eagre', 'webSocketUrl' => true)
+            expect(http).to have_received(:request).with(any_args, payload)
+          end
+
+          it 'keeps the page load strategy for a Firefox remote end with BiDi' do
+            payload = stub_first_match({browserName: 'firefox', pageLoadStrategy: 'eager', webSocketUrl: true})
+
+            bridge.create_session('browserName' => 'firefox', 'pageLoadStrategy' => 'eager', 'webSocketUrl' => true)
+            expect(http).to have_received(:request).with(any_args, payload)
+          end
+
+          context 'when the remote end was told not to wait on navigation' do
+            let(:connection) { instance_double(WebSocketConnection, before_send: []) }
+
+            before do
+              capabilities = {'browserName' => 'chrome', 'pageLoadStrategy' => 'none',
+                              'webSocketUrl' => 'ws://localhost/session/foo'}
+              allow(http).to receive(:request).and_return('value' => {'sessionId' => 'foo',
+                                                                      'capabilities' => capabilities})
+              allow(BiDi).to receive(:new).and_return(instance_double(BiDi, ws: connection, close: nil))
+            end
+
+            it 'reports the page load strategy it was given' do
+              bridge.create_session('browserName' => 'chrome', 'pageLoadStrategy' => 'eager', 'webSocketUrl' => true)
+              expect(bridge.capabilities[:page_load_strategy]).to eq('eager')
+            end
+
+            it 'reports normal when it was given no page load strategy' do
+              bridge.create_session('browserName' => 'chrome', 'webSocketUrl' => true)
+              expect(bridge.capabilities[:page_load_strategy]).to eq('normal')
+            end
+          end
+
+          context 'when a Firefox entry in firstMatch is the one that matched' do
+            let(:connection) do
+              NetworkSpecSupport::RecordingConnection.new.tap do |recording|
+                recording.define_singleton_method(:before_send) { [] }
+              end
+            end
+
+            before do
+              capabilities = {'browserName' => 'firefox', 'pageLoadStrategy' => 'normal',
+                              'timeouts' => {'pageLoad' => 100}, 'webSocketUrl' => 'ws://localhost/session/foo'}
+              allow(http).to receive(:request).and_return('value' => {'sessionId' => 'foo',
+                                                                      'capabilities' => capabilities})
+              allow(BiDi).to receive(:new).and_return(instance_double(BiDi, ws: connection, close: nil))
+            end
+
+            it 'leaves waiting for navigation to the remote end' do
+              bridge.create_session('firstMatch' => [{'browserName' => 'chrome', 'webSocketUrl' => true},
+                                                     {'browserName' => 'firefox', 'webSocketUrl' => true}])
+              bridge.get('https://example.com/')
+              events = connection.sent('session.subscribe').flat_map { |payload| payload[:params]['events'] }
+              expect(events).not_to include('browsingContext.navigationStarted')
+            end
           end
 
           it 'does not add BiDi when a subclass creates the session itself' do
