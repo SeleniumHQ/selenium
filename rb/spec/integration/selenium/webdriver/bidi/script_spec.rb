@@ -22,18 +22,14 @@ require_relative '../spec_helper'
 module Selenium
   module WebDriver
     describe Script, skip_unless: {bidi: true, reason: 'only executed when bidi is enabled'} do
-      # Helper to match the expected pattern of `script.StackFrame` objects.
-      # https://w3c.github.io/webdriver-bidi/#type-script-StackFrame
-      #
-      # Pass in any fields you want to check more specific values for, e.g:
-      #   a_stack_frame('functionName' => 'someFunction')
-      def a_stack_frame(**options)
-        include({
-          'columnNumber' => an_instance_of(Integer),
-          'functionName' => an_instance_of(String),
-          'lineNumber' => an_instance_of(Integer),
-          'url' => an_instance_of(String)
-        }.merge(options))
+      let(:log_page) { url_for('bidi/logEntryAdded.html') }
+
+      def close_other_windows(original)
+        (driver.window_handles - [original]).each do |handle|
+          driver.switch_to.window(handle)
+          driver.close
+        end
+        driver.switch_to.window(original)
       end
 
       it 'errors when bidi not enabled' do
@@ -42,125 +38,251 @@ module Selenium
         expect { driver.script }.to raise_error(WebDriver::Error::WebDriverError, msg)
       end
 
-      context 'with log handlers' do
-        after do
-          driver.send(:bridge).bidi.callbacks['log.entryAdded'].map(&:object_id).each do |id|
-            driver.script.remove_console_message_handler(id)
-          end
+      describe '#execute' do
+        before { driver.navigate.to log_page }
+
+        it 'returns the result of a function' do
+          expect(driver.script.execute('(a, b) => a + b', 1, 2)).to eq(3)
         end
 
-        it 'logs console messages',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
-          driver.navigate.to url_for('bidi/logEntryAdded.html')
+        it 'passes and returns elements' do
+          button = driver.find_element(id: 'consoleLog')
 
-          log_entries = []
-          driver.script.add_console_message_handler { |log| log_entries << log }
-
-          driver.find_element(id: 'jsException').click
-          driver.find_element(id: 'consoleLog').click
-
-          wait.until { log_entries.any? }
-          expect(log_entries.size).to eq(1)
-          log_entry = log_entries.first
-          expect(log_entry).to be_a BiDi::LogHandler::ConsoleLogEntry
-          expect(log_entry.type).to eq 'console'
-          expect(log_entry.level).to eq 'info'
-          expect(log_entry.method).to eq 'log'
-          expect(log_entry.text).to eq 'Hello, world!'
-          expect(log_entry.args).to eq [
-            {'type' => 'string', 'value' => 'Hello, world!'}
-          ]
-          expect(log_entry.timestamp).to be_an_integer
-          expect(log_entry.source).to include(
-            'context' => an_instance_of(String),
-            'realm' => an_instance_of(String)
-          )
-          # Stack traces on console messages are optional.
-          expect(log_entry.stack_trace).to be_nil.or match(
-            # Some browsers include stack traces from parts of the runtime, and
-            # Firefox beta may only report the first user-code frame here.
-            'callFrames' => start_with(
-              a_stack_frame('functionName' => 'helloWorld')
-            )
-          )
+          expect(driver.script.execute('(el) => el.id', button)).to eq('consoleLog')
+          expect(driver.script.execute('() => document.getElementById("consoleLog")')).to eq(button)
         end
 
-        it 'logs multiple console messages',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
-          driver.navigate.to url_for('bidi/logEntryAdded.html')
-
-          log_entries = []
-          driver.script.add_console_message_handler { |log| log_entries << log }
-          driver.script.add_console_message_handler { |log| log_entries << log }
-
-          driver.find_element(id: 'jsException').click
-          driver.find_element(id: 'consoleLog').click
-
-          wait.until { log_entries.size > 1 }
-          expect(log_entries.size).to eq(2)
+        it 'awaits a promise' do
+          expect(driver.script.execute('() => new Promise((resolve) => setTimeout(() => resolve(7), 10))')).to eq(7)
         end
 
-        it 'removes console message handler',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
-          driver.navigate.to url_for('bidi/logEntryAdded.html')
-
-          log_entries = []
-          id = driver.script.add_console_message_handler { |log| log_entries << log }
-          driver.script.add_console_message_handler { |log| log_entries << log }
-
-          driver.find_element(id: 'consoleLog').click
-
-          wait.until { log_entries.size > 1 }
-
-          driver.script.remove_console_message_handler(id)
-
-          driver.find_element(id: 'consoleLog').click
-
-          wait.until { log_entries.size > 2 }
-          expect(log_entries.size).to eq(3)
+        it 'takes an execute_script body' do
+          expect(driver.script.execute('return arguments[0] * 2', 21, body: true)).to eq(42)
         end
 
-        it 'logs javascript errors',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
-          driver.navigate.to url_for('bidi/logEntryAdded.html')
+        it 'raises what the script throws' do
+          expect { driver.script.execute('() => { throw new Error("boom") }') }
+            .to raise_error(Error::JavascriptError, /boom/)
+        end
 
-          log_entries = []
-          driver.script.add_javascript_error_handler { |log| log_entries << log }
+        it 'raises a script timeout when the result does not arrive in time' do
+          expect { driver.script.execute('() => new Promise(() => {})', timeout: 1) }
+            .to raise_error(Error::ScriptTimeoutError)
+        end
 
-          driver.find_element(id: 'consoleLog').click
-          driver.find_element(id: 'jsException').click
+        it 'returns a result, but times out a promise, when the timeout is 0' do
+          expect(driver.script.execute('() => 1', timeout: 0)).to eq(1)
+          expect { driver.script.execute('async () => 1', timeout: 0) }.to raise_error(Error::ScriptTimeoutError)
+        end
 
-          wait.until { log_entries.any? }
-          expect(log_entries.size).to eq(1)
-          log_entry = log_entries.first
-          expect(log_entry).to be_a BiDi::LogHandler::JavaScriptLogEntry
-          expect(log_entry.type).to eq 'javascript'
-          expect(log_entry.level).to eq 'error'
-          expect(log_entry.text).to eq 'Error: Not working'
-          expect(log_entry.timestamp).to be_an_integer
-          expect(log_entry.source).to include(
-            'context' => an_instance_of(String),
-            'realm' => an_instance_of(String)
-          )
-          expect(log_entry.stack_trace).to match(
-            # Some browsers include stack traces from parts of the runtime, so we
-            # just check the first frames that come from user code.
-            'callFrames' => start_with(
-              a_stack_frame('functionName' => 'createError'),
-              a_stack_frame('functionName' => 'onclick')
-            )
-          )
+        it 'keeps a sandbox apart from the page globals' do
+          driver.script.execute('() => { window.probe = "page" }')
+
+          expect(driver.script.execute('() => window.probe', sandbox: 'isolated')).to be_nil
+          expect(driver.script.execute('() => document.title', sandbox: 'isolated'))
+            .to eq(driver.script.execute('() => document.title'))
+        end
+
+        it 'runs in the window given' do
+          original = driver.window_handle
+          driver.switch_to.new_window(:tab)
+          driver.navigate.to url_for('blank.html')
+
+          expect(driver.script.execute('() => location.href', window_handle: original)).to eq(log_page)
+        ensure
+          close_other_windows(original)
         end
       end
 
-      it 'errors removing non-existent handler' do
-        expect {
-          driver.script.remove_console_message_handler(12345)
-        }.to raise_error(Error::WebDriverError, /Callback with ID 12345 does not exist/)
+      describe '#pin' do
+        let(:pinned) { [] }
+
+        after { pinned.each { |script| driver.script.unpin(script) } }
+
+        it 'invokes a pinned script on the page already loaded, and on later ones' do
+          driver.navigate.to log_page
+          pinned << driver.script.pin('(el) => el.id.toUpperCase()')
+
+          expect(driver.script.execute(pinned.last, driver.find_element(id: 'consoleLog'))).to eq('CONSOLELOG')
+          driver.navigate.to url_for('formPage.html')
+          expect(driver.script.execute(pinned.last, driver.find_element(id: 'imageButton'))).to eq('IMAGEBUTTON')
+        end
+
+        it 'awaits what a pinned script returns, unless the timeout is 0' do
+          driver.navigate.to log_page
+          pinned << driver.script.pin('(n) => n + 1') << driver.script.pin('async (n) => n + 1')
+
+          expect(driver.script.execute(pinned.last, 1)).to eq(2)
+          expect { driver.script.execute(pinned.last, 1, timeout: 0) }.to raise_error(Error::ScriptTimeoutError)
+          expect(driver.script.execute(pinned.first, 1, timeout: 0)).to eq(2)
+        end
+
+        it 'runs a script that declares no parameter on each load, and again when executed' do
+          pinned << driver.script.pin('() => (window.__pinnedRuns = (window.__pinnedRuns || 0) + 1)')
+          driver.navigate.to log_page
+
+          expect(driver.script.execute('() => window.__pinnedRuns')).to eq(1)
+          expect(driver.script.execute(pinned.last)).to eq(2)
+        end
+
+        it 'keeps a pinned script in its sandbox' do
+          pinned << driver.script.pin('() => { window.pinnedProbe = true }', sandbox: 'isolated')
+          driver.navigate.to log_page
+
+          expect(driver.script.execute('() => window.pinnedProbe')).to be_nil
+          expect(driver.script.execute('() => window.pinnedProbe', sandbox: 'isolated')).to be(true)
+        end
+
+        it 'refuses a script that does not compile, without pinning it' do
+          driver.navigate.to log_page
+
+          expect { driver.script.pin('return document.title') }.to raise_error(Error::JavascriptError, /SyntaxError/)
+        end
+
+        it 'does not run a script while checking that it compiles' do
+          driver.navigate.to log_page
+          pinned << driver.script.pin('(window.pinCheckRan = true) && ((el) => el)')
+
+          expect(driver.script.execute('() => window.pinCheckRan')).to be_nil
+          expect(driver.script.execute('() => window.pinCheckRan', sandbox: 'selenium')).to be_nil
+        end
+
+        it 'stops reaching later pages once unpinned' do
+          script = driver.script.pin('() => { window.unpinnedProbe = true }')
+          driver.script.unpin(script)
+          driver.navigate.to log_page
+
+          expect(driver.script.execute('() => window.unpinnedProbe')).to be_nil
+        end
+      end
+
+      describe 'console and error handlers',
+               pending_if: {browser_family: :safari,
+                            reason: 'Safari does not deliver BiDi log entries for console messages'} do
+        let(:handles) { [] }
+
+        before { driver.navigate.to log_page }
+
+        after do
+          handles.each do |kind, handle|
+            driver.script.public_send(:"remove_#{kind}_handler", handle)
+          end
+        end
+
+        it 'gives console messages to console handlers only' do
+          messages = []
+          handles << [:console_message, driver.script.add_console_message_handler { |m| messages << m }]
+
+          driver.find_element(id: 'jsException').click
+          driver.find_element(id: 'consoleLog').click
+
+          wait.until { messages.any? }
+          expect(messages.size).to eq(1)
+          expect(messages.first).to have_attributes(level: 'info', text: 'Hello, world!', type: 'console',
+                                                    arguments: ['Hello, world!'], timestamp: an_instance_of(Integer),
+                                                    window_handle: driver.window_handle)
+          expect(messages.first.method).to eq('log')
+        end
+
+        it 'gives uncaught errors to error handlers only' do
+          errors = []
+          handles << [:javascript_error, driver.script.add_javascript_error_handler { |e| errors << e }]
+
+          driver.find_element(id: 'consoleLog').click
+          driver.find_element(id: 'jsException').click
+
+          wait.until { errors.any? }
+          expect(errors.size).to eq(1)
+          expect(errors.first).to have_attributes(message: 'Error: Not working', window_handle: driver.window_handle)
+          expect(errors.first.stacktrace).to include('createError')
+        end
+
+        it 'stops calling a removed handler' do
+          messages = []
+          removed = driver.script.add_console_message_handler { |m| messages << [:removed, m.text] }
+          kept = driver.script.add_console_message_handler { |m| messages << [:kept, m.text] }
+          handles << [:console_message, kept]
+
+          driver.find_element(id: 'consoleLog').click
+          wait.until { messages.size > 1 }
+          driver.script.remove_console_message_handler(removed)
+          driver.find_element(id: 'consoleLog').click
+
+          wait.until { messages.size > 2 }
+          sleep 0.2
+          expect(messages.map(&:first)).to eq(%i[removed kept kept]).or eq(%i[kept removed kept])
+        end
+
+        it 'gives a handler limited to a window only that window\'s messages' do
+          messages = []
+          original = driver.window_handle
+          handles << [:console_message,
+                      driver.script.add_console_message_handler(window_handle: original) { |m| messages << m }]
+
+          driver.switch_to.new_window(:tab)
+          driver.navigate.to log_page
+          driver.find_element(id: 'consoleLog').click
+          driver.switch_to.window(original)
+          driver.find_element(id: 'consoleLog').click
+
+          wait.until { messages.any? }
+          sleep 0.2
+          expect(messages.map(&:window_handle)).to eq([original])
+        ensure
+          close_other_windows(original)
+        end
+      end
+
+      describe '#add_event_handler' do
+        it 'gives the handler what the page emits, on the page loaded now and on later ones' do
+          driver.navigate.to log_page
+          events = Queue.new
+          handle = driver.script.add_event_handler(
+            "(emit) => document.addEventListener('click', (e) => emit(e.target))"
+          ) { |target, window_handle| events << [target, window_handle] }
+
+          driver.find_element(id: 'consoleLog').click
+          target, window_handle = events.pop(timeout: 5)
+          expect(target).to eq(driver.find_element(id: 'consoleLog'))
+          expect(window_handle).to eq(driver.window_handle)
+
+          driver.navigate.to url_for('formPage.html')
+          driver.find_element(id: 'checky').click
+          expect(events.pop(timeout: 5)&.first).to eq(driver.find_element(id: 'checky'))
+        ensure
+          driver.script.remove_event_handler(handle) if handle
+        end
+      end
+
+      describe '#add_dom_mutation_handler' do
+        it 'gives the handler attribute changes' do
+          driver.navigate.to log_page
+          mutations = Queue.new
+          handle = driver.script.add_dom_mutation_handler(types: [:attributes]) { |m| mutations << m }
+
+          driver.script.execute('() => document.getElementById("consoleLog").setAttribute("data-state", "on")')
+
+          mutation = mutations.pop(timeout: 5)
+          expect(mutation).to have_attributes(kind: :attributes, attribute_name: 'data-state', old_value: nil,
+                                              new_value: 'on', window_handle: driver.window_handle)
+          expect(mutation.element).to eq(driver.find_element(id: 'consoleLog'))
+        ensure
+          driver.script.remove_dom_mutation_handler(handle) if handle
+        end
+
+        it 'gives the handler the elements added' do
+          driver.navigate.to log_page
+          mutations = Queue.new
+          handle = driver.script.add_dom_mutation_handler(types: [:child_list]) { |m| mutations << m }
+
+          driver.script.execute('() => document.body.append(Object.assign(document.createElement("p"), {id: "added"}))')
+
+          mutation = mutations.pop(timeout: 5)
+          expect(mutation.kind).to eq(:child_list)
+          expect(mutation.added_nodes).to eq([driver.find_element(id: 'added')])
+        ensure
+          driver.script.remove_dom_mutation_handler(handle) if handle
+        end
       end
     end
   end
