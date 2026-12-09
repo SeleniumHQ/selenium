@@ -104,6 +104,23 @@ module Selenium
           close_other_windows(original)
         end
 
+        it 'runs in a cross-origin frame switched to' do
+          driver.navigate.to url_for('blank.html')
+          other = url_for('formPage.html').sub('localhost', '127.0.0.1')
+          driver.execute_script(<<~JS, other)
+            const frame = document.createElement('iframe');
+            frame.id = 'other';
+            frame.src = arguments[0];
+            document.body.appendChild(frame);
+          JS
+
+          driver.switch_to.frame('other')
+          wait.until { driver.script.execute('() => document.readyState') == 'complete' }
+          expect(driver.script.execute('() => location.href')).to eq(other)
+        ensure
+          driver.switch_to.default_content
+        end
+
         it 'runs in the frame switched to, until switched back' do
           driver.navigate.to url_for('iframes.html')
 
@@ -249,8 +266,13 @@ module Selenium
           driver.find_element(id: 'consoleLog').click
 
           wait.until { messages.size > 2 }
-          sleep 0.2
           expect(messages.map(&:first)).to eq(%i[removed kept kept]).or eq(%i[kept removed kept])
+        end
+
+        # Handlers are called in the order they were added, so once one added last has every message, the others
+        # have had theirs
+        def every_message
+          [].tap { |all| handles << [:console_message, driver.script.add_console_message_handler { |m| all << m }] }
         end
 
         it 'gives a handler limited to a user context only the messages of its windows' do
@@ -258,14 +280,14 @@ module Selenium
           in_new_user_context do |user_context, tab|
             handles << [:console_message,
                         driver.script.add_console_message_handler(user_context: user_context) { |m| messages << m }]
+            all = every_message
 
             driver.find_element(id: 'consoleLog').click
             driver.switch_to.window(tab)
             driver.navigate.to log_page
             driver.find_element(id: 'consoleLog').click
 
-            wait.until { messages.any? }
-            sleep 0.2
+            wait.until { all.size == 2 }
             expect(messages.map(&:window_handle)).to eq([tab])
           end
         end
@@ -275,6 +297,7 @@ module Selenium
           original = driver.window_handle
           handles << [:console_message,
                       driver.script.add_console_message_handler(window_handle: original) { |m| messages << m }]
+          all = every_message
 
           driver.switch_to.new_window(:tab)
           driver.navigate.to log_page
@@ -282,8 +305,7 @@ module Selenium
           driver.switch_to.window(original)
           driver.find_element(id: 'consoleLog').click
 
-          wait.until { messages.any? }
-          sleep 0.2
+          wait.until { all.size == 2 }
           expect(messages.map(&:window_handle)).to eq([original])
         ensure
           close_other_windows(original)
