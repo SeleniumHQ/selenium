@@ -18,25 +18,33 @@
 
 module Selenium
   module WebDriver
-    module Remote
-      class BiDiBridge < Bridge
-        include BiDiCommands
+    class Network
+      class AuthenticationChallenge
+        @original: BiDi::Protocol::Network::AuthRequiredParameters
 
-        @connection: untyped
+        @answer: Hash[Symbol, untyped]?
 
-        attr_reader bidi: BiDi
+        attr_reader answer: Hash[Symbol, untyped]?
 
-        attr_reader connection: untyped
+        def initialize: (BiDi::Protocol::Network::AuthRequiredParameters original) -> void
 
-        def create_session: (untyped capabilities) -> void
+        def id: () -> String
 
-        def quit: () -> void
+        def url: () -> String
 
-        def close: () -> void
+        def request: () -> Hash[String, untyped]
+
+        def authenticate: (*String positional, **String credentials) -> nil
+
+        def skip: () -> nil
+
+        def cancel: () -> nil
 
         private
 
-        def validated_socket_url: () -> String
+        attr_reader original: BiDi::Protocol::Network::AuthRequiredParameters
+
+        def answer_with: (**untyped answer) -> nil
       end
     end
   end

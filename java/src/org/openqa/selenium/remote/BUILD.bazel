@@ -9,6 +9,7 @@ java_export(
     ],
     maven_coordinates = "org.seleniumhq.selenium:selenium-remote-driver:%s" % SE_VERSION,
     opens_to = [
+        "org.seleniumhq.selenium.api",
         "org.seleniumhq.selenium.json",
     ],
     pom_template = "//java/src/org/openqa/selenium:template-pom",
@@ -26,6 +27,7 @@ java_export(
         "//java/src/org/openqa/selenium:core",
         "//java/src/org/openqa/selenium/bidi",
         "//java/src/org/openqa/selenium/bidi:augmenter",
+        "//java/src/org/openqa/selenium/bidi:bidi-errors",
         "//java/src/org/openqa/selenium/bidi:bidi-generated",
         "//java/src/org/openqa/selenium/bidi/browsingcontext",
         "//java/src/org/openqa/selenium/bidi/emulation",
@@ -64,6 +66,7 @@ java_library(
     deps = [
         "//java/src/org/openqa/selenium:core",
         "//java/src/org/openqa/selenium/bidi",
+        "//java/src/org/openqa/selenium/bidi:bidi-generated",
         "//java/src/org/openqa/selenium/bidi/log",
         "//java/src/org/openqa/selenium/bidi/module",
         "//java/src/org/openqa/selenium/bidi/network",

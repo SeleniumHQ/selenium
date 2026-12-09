@@ -23,31 +23,17 @@ module Selenium
   module WebDriver
     module Remote
       # @api private
-      class BiDiBridge < Bridge
-        include BiDiCommands
+      module BiDiConnection
+        attr_reader :bidi, :connection, :context_tree, :listener_errors
 
-        attr_reader :bidi, :connection
-
-        def create_session(capabilities)
-          super
-
-          begin
-            @bidi = Selenium::WebDriver::BiDi.new(url: validated_socket_url)
-            # Reuse the BiDi object's socket as the connection until the bridge owns it directly.
-            @connection = @bidi.ws
-            @current_window = window_handle
-          rescue StandardError
-            quit
-            raise
-          end
-        end
-
+        # A stored error is raised once the session has ended, and outside Bridge#quit's rescue of connection errors
         def quit
           bidi&.close
-        rescue *QUIT_ERRORS
+        rescue *Bridge::QUIT_ERRORS
           nil
         ensure
           super
+          @listener_errors.check
         end
 
         def close
@@ -56,14 +42,34 @@ module Selenium
 
         private
 
+        def connect_bidi
+          @listener_errors = ListenerErrors.new
+
+          begin
+            @bidi = Selenium::WebDriver::BiDi.new(url: validated_socket_url)
+            # Reuse the BiDi object's socket as the connection until the bridge owns it directly.
+            @connection = @bidi.ws
+            @connection.before_send << ->(_payload) { @listener_errors.check }
+            @context_tree = BiDi::ContextTree.new(@connection)
+          rescue StandardError
+            quit
+            raise
+          end
+        end
+
+        def execute(command, *)
+          @listener_errors.check unless command == :delete_session
+          super
+        end
+
         def validated_socket_url
           url = @capabilities[:web_socket_url]
-          return url if url.is_a?(String) && url.start_with?('ws://', 'wss://')
+          return url if valid_socket_url?(url)
 
-          raise Error::WebDriverError,
-                "BiDi was enabled, but the remote end did not return a valid webSocketUrl: #{url.inspect}."
+          raise Error::SessionNotCreatedError,
+                "BiDi was enabled, but the remote end did not return a valid webSocketUrl: #{url.inspect}"
         end
-      end # BiDiBridge
+      end # BiDiConnection
     end # Remote
   end # WebDriver
 end # Selenium

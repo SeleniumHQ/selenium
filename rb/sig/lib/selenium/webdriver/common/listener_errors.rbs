@@ -15,20 +15,24 @@
 # specific language governing permissions and limitations
 # under the License.
 
-"""This module contains some decorators that can be used to support the page models.
+module Selenium
+  module WebDriver
+    class ListenerErrors
+      @mutex: Thread::Mutex
 
-For example for an action that needs a page to be fully loaded, the @require_loaded
-decorator will make sure the page is loaded before the call is invoked.
-This pattern is also useful for waiting for certain asynchronous events
-to happen before executing certain actions.
-"""
+      @error: Exception?
 
+      THREAD_KEY: Symbol
 
-def require_loaded(func):
-    def load_page(page, *params, **kwds):
-        if not page.is_loaded():
-            page.load()
-        assert page.is_loaded(), "page should be loaded by now"
-        return func(page, *params, **kwds)
+      def self.listener_thread!: () -> void
 
-    return load_page
+      def self.listener_thread?: () -> bool
+
+      def initialize: () -> void
+
+      def add: (Exception error) -> nil
+
+      def check: () -> void
+    end
+  end
+end

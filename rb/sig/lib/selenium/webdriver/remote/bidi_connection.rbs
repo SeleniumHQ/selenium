@@ -16,25 +16,32 @@
 # under the License.
 
 
-from selenium.webdriver.common.by import By
+module Selenium
+  module WebDriver
+    module Remote
+      module BiDiConnection : Bridge
+        @connection: untyped
 
+        attr_reader bidi: BiDi
 
-class ResultsPage:
-    """This class models a google search result page."""
+        attr_reader connection: untyped
 
-    def __init__(self, driver):
-        self._driver = driver
+        attr_reader context_tree: BiDi::ContextTree
 
-    def is_loaded(self):
-        return "/search" in self._driver.get_current_url()
+        attr_reader listener_errors: ListenerErrors
 
-    def load(self):
-        raise Exception("This page shouldn't be loaded directly")
+        def quit: () -> void
 
-    def link_contains_match_for(self, term):
-        result_section = self._driver.find_element(By.ID, "res")
-        elements = result_section.find_elements(By.XPATH, ".//*[@class='l']")
-        for e in elements:
-            if term in e.get_text():
-                return True
-        return False
+        def close: () -> void
+
+        private
+
+        def connect_bidi: () -> void
+
+        def execute: (Symbol command, *untyped) -> untyped
+
+        def validated_socket_url: () -> String
+      end
+    end
+  end
+end

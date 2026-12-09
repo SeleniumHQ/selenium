@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # Licensed to the Software Freedom Conservancy (SFC) under one
 # or more contributor license agreements.  See the NOTICE file
 # distributed with this work for additional information
@@ -15,15 +17,25 @@
 # specific language governing permissions and limitations
 # under the License.
 
-from google_one_box import GoogleOneBox
+require File.expand_path('../spec_helper', __dir__)
 
+module Selenium
+  module WebDriver
+    class BiDi
+      describe Browser do
+        before { allow(WebDriver.logger).to receive(:deprecate) }
 
-def test_search(driver):
-    """This example shows how to use the page object pattern.
+        it 'deprecates construction once in favor of BiDi::Protocol::Browser' do
+          described_class.new(instance_double(BiDi))
 
-    For more information about this pattern, see:
-    https://github.com/SeleniumHQ/selenium/wiki/PageObjects
-    """
-    google = GoogleOneBox(driver, "http://www.google.com")
-    res = google.search_for("cheese")
-    assert res.link_contains_match_for("Wikipedia")
+          expect(WebDriver.logger).to have_received(:deprecate)
+            .with('BiDi::Browser',
+                  'BiDi::Protocol::Browser.new(driver)',
+                  id: :bidi_browser,
+                  reference: 'https://www.selenium.dev/documentation/warnings/bidi-implementation/')
+            .once
+        end
+      end
+    end
+  end
+end
