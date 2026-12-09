@@ -62,6 +62,16 @@ module Selenium
                  wire_headers('X-Values' => 'c, d') + wire_headers('X-Values' => 'e'))
       end
 
+      it 'sends a value of a repeated header changed in place' do
+        params = before_request_sent(headers: {'Accept' => 'a'})
+        params['request']['headers'] += wire_headers('Accept' => 'b')
+        request = Network::InterceptedRequest.new(typed('network.beforeRequestSent', params))
+
+        request.headers['Accept'].last << 'c'
+
+        expect(request.changes).to eq(headers: {'Accept' => %w[a bc]})
+      end
+
       it 'refuses a nil header value, staging nothing' do
         events.each do |event|
           expect { event.add_header('X-B', nil) }.to raise_error(ArgumentError, /X-B/)

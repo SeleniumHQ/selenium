@@ -109,7 +109,9 @@ module Selenium
         private
 
         def staged_headers
-          @staged_headers ||= original_headers.transform_values(&:dup)
+          @staged_headers ||= original_headers.transform_values do |value|
+            value.is_a?(Array) ? value.map(&:dup) : value.dup
+          end
         end
 
         def legacy_cookies
