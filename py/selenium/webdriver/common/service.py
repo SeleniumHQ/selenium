@@ -73,8 +73,18 @@ class Service(ABC):
 
         self.port = port or utils.free_port()
         # Default value for every python subprocess: subprocess.Popen(..., creationflags=0)
-        self.popen_kw = kwargs.pop("popen_kw", {})
-        self.creation_flags = self.popen_kw.pop("creation_flags", 0)
+        popen_kw = kwargs.pop("popen_kw", None)
+        self.popen_kw = dict(popen_kw) if popen_kw is not None else {}
+        creation_flags = self.popen_kw.pop("creation_flags", None)
+        creationflags = self.popen_kw.pop("creationflags", None)
+        if creation_flags is not None and creationflags is not None:
+            raise ValueError("Cannot specify both 'creationflags' and 'creation_flags' in popen_kw")
+        if creationflags is not None:
+            self.creation_flags = creationflags
+        elif creation_flags is not None:
+            self.creation_flags = creation_flags
+        else:
+            self.creation_flags = 0
         self.env = env if env is not None else os.environ
         self.DRIVER_PATH_ENV_KEY = driver_path_env_key
         self._path = self.env_path() or executable_path
@@ -225,7 +235,8 @@ class Service(ABC):
         """
         cmd = [path]
         cmd.extend(self.command_line_args())
-        close_file_descriptors = self.popen_kw.pop("close_fds", sys.platform != "win32")
+        popen_kw = dict(self.popen_kw)
+        close_file_descriptors = popen_kw.pop("close_fds", sys.platform != "win32")
         try:
             start_info = None
             if sys.platform == "win32":
@@ -242,7 +253,7 @@ class Service(ABC):
                 stdin=PIPE,
                 creationflags=self.creation_flags,
                 startupinfo=start_info,
-                **self.popen_kw,
+                **popen_kw,
             )
             logger.debug(
                 "Started executable: `%s` in a child process with pid: %s using %s to output %s",

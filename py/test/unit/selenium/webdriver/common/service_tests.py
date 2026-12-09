@@ -15,7 +15,9 @@
 # specific language governing permissions and limitations
 # under the License.
 
+import subprocess
 import sys
+from typing import Any
 
 import pytest
 
@@ -69,3 +71,83 @@ def test_empty_env_mapping_is_preserved() -> None:
     service = _CleanlyExitingService(executable_path="driver", env={})
 
     assert service.env == {}
+
+
+def test_popen_kw_accepts_creationflags_without_mutating_caller_dict(monkeypatch) -> None:
+    captured: dict[str, Any] = {}
+
+    class _FakePopen:
+        pid = 12345
+
+        def __init__(
+            self,
+            args,
+            *,
+            env=None,
+            close_fds=True,
+            stdout=None,
+            stderr=None,
+            stdin=None,
+            creationflags=0,
+            startupinfo=None,
+            **kwargs,
+        ) -> None:
+            captured["creationflags"] = creationflags
+            captured["close_fds"] = close_fds
+            captured["extra"] = kwargs
+
+    monkeypatch.setattr(subprocess, "Popen", _FakePopen)
+
+    flag = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    caller_kw = {"creationflags": flag, "close_fds": False}
+    service = _CleanlyExitingService(executable_path="driver", popen_kw=caller_kw)
+    service._start_process("driver")
+
+    assert service.creation_flags == flag
+    assert captured["creationflags"] == flag
+    assert captured["close_fds"] is False
+    assert captured["extra"] == {}
+    assert caller_kw == {"creationflags": flag, "close_fds": False}
+
+
+def test_popen_kw_creation_flags_backwards_compatible_without_mutating_caller_dict(monkeypatch) -> None:
+    captured: dict[str, Any] = {}
+
+    class _FakePopen:
+        pid = 12345
+
+        def __init__(
+            self,
+            args,
+            *,
+            env=None,
+            close_fds=True,
+            stdout=None,
+            stderr=None,
+            stdin=None,
+            creationflags=0,
+            startupinfo=None,
+            **kwargs,
+        ) -> None:
+            captured["creationflags"] = creationflags
+            captured["extra"] = kwargs
+
+    monkeypatch.setattr(subprocess, "Popen", _FakePopen)
+
+    flag = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    caller_kw = {"creation_flags": flag}
+    service = _CleanlyExitingService(executable_path="driver", popen_kw=caller_kw)
+    service._start_process("driver")
+
+    assert service.creation_flags == flag
+    assert captured["creationflags"] == flag
+    assert captured["extra"] == {}
+    assert caller_kw == {"creation_flags": flag}
+
+
+def test_popen_kw_rejects_both_creationflags_and_creation_flags() -> None:
+    caller_kw = {"creationflags": 1, "creation_flags": 2}
+    with pytest.raises(ValueError, match="Cannot specify both 'creationflags' and 'creation_flags'"):
+        _CleanlyExitingService(executable_path="driver", popen_kw=caller_kw)
+
+    assert caller_kw == {"creationflags": 1, "creation_flags": 2}
