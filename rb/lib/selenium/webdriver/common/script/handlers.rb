@@ -23,8 +23,8 @@ module Selenium
   module WebDriver
     class Script
       #
-      # Holds the event handlers of Script. Each handler has a subscription of its own, limited to its window when it
-      # has one, and cancelled by id when it is removed. Console and error handlers share the log.entryAdded listener;
+      # Holds the event handlers of Script. Each handler has a subscription of its own, limited to its window or user
+      # context when it has one, and cancelled by id when it is removed. Console and error handlers share the log.entryAdded listener;
       # handlers fed by a page-side script each have a channel of their own on the script.message listener, and a
       # preload script that re-arms it on later loads. A handler that raises is logged, and the others still run.
       #
@@ -32,7 +32,7 @@ module Selenium
       #
 
       class Handlers
-        Handler = Data.define(:kind, :block, :window_handle, :subscription, :channel, :preload)
+        Handler = Data.define(:kind, :block, :scope, :subscription, :channel, :preload)
         private_constant :Handler
 
         LOG_EVENT = 'log.entryAdded'
@@ -52,29 +52,28 @@ module Selenium
         end
 
         # @param kind [Symbol] :console_message or :javascript_error
-        def add_log_handler(kind, window_handle, block)
+        def add_log_handler(kind, scope, block)
           raise ArgumentError, 'a block is required to add a handler' unless block
 
           @mutex.synchronize { @log_listener ||= @log.add_entry_added_listener { |entry| dispatch_log(entry) } }
-          subscription = subscribe(LOG_EVENT, window_handle)
-          @mutex.synchronize { register(Handler.new(kind, block, window_handle, subscription, nil, nil)) }
+          subscription = subscribe(LOG_EVENT, scope)
+          @mutex.synchronize { register(Handler.new(kind, block, scope, subscription, nil, nil)) }
         end
 
-        # Runs the source now in the window, or every window, and their frames, and with persistent: on each later
-        # load there. The source is called with a channel, which the page calls to emit a value to the block.
-        def add_channel_handler(kind, source, block, window_handle:, sandbox:, persistent:)
+        # Runs the source now in the windows of its scope and their frames, and with persistent: on each later load
+        # there. The source is called with a channel, which the page calls to emit a value to the block.
+        def add_channel_handler(kind, source, block, scope:, sandbox:, persistent:)
           raise ArgumentError, 'a block is required to add a handler' unless block
 
           channel = "selenium.#{SecureRandom.uuid}"
           argument = channel_argument(channel)
           source = once(source, channel)
           message_listener
-          subscription = subscribe(MESSAGE_EVENT, window_handle)
+          subscription = subscribe(MESSAGE_EVENT, scope)
           begin
-            preload = add_preload(source, argument, window_handle, sandbox) if persistent
-            handler = Handler.new(kind, block, window_handle, subscription, channel, preload)
-            handle = @mutex.synchronize { register(handler) }
-            run_now(source, argument, window_handle, sandbox)
+            preload = add_preload(source, argument, scope, sandbox) if persistent
+            handle = @mutex.synchronize { register(Handler.new(kind, block, scope, subscription, channel, preload)) }
+            run_now(source, argument, scope, sandbox)
           rescue StandardError
             handle ? remove(kind, handle) : unsubscribe(subscription)
             raise
@@ -123,9 +122,8 @@ module Selenium
 
         def register(handler) = Object.new.tap { |handle| @handlers[handle] = handler }
 
-        def subscribe(event, window_handle)
-          contexts = window_handle ? [window_handle] : unset
-          @session.subscribe(events: [event], contexts: contexts).subscription
+        def subscribe(event, scope)
+          @session.subscribe(events: [event], contexts: scope.contexts, user_contexts: scope.user_contexts).subscription
         end
 
         # Safari subscribes without returning an id, so it stays subscribed until the session ends
@@ -135,10 +133,9 @@ module Selenium
           @session.unsubscribe(subscriptions: [subscription])
         end
 
-        def add_preload(source, argument, window_handle, sandbox)
-          @script.add_preload_script(function_declaration: source, arguments: [argument],
-                                     contexts: window_handle ? [window_handle] : unset,
-                                     sandbox: sandbox || unset).script
+        def add_preload(source, argument, scope, sandbox)
+          @script.add_preload_script(function_declaration: source, arguments: [argument], contexts: scope.contexts,
+                                     user_contexts: scope.user_contexts, sandbox: sandbox || unset).script
         end
 
         # A document that replaces the page while the handler is added can be reached by the preload script and by
@@ -156,9 +153,9 @@ module Selenium
           JS
         end
 
-        def run_now(source, argument, window_handle, sandbox)
-          tree = @bridge.bidi_browsing_context.get_tree(root: window_handle || unset).contexts
-          each_context(tree) do |context|
+        def run_now(source, argument, scope, sandbox)
+          tree = @bridge.bidi_browsing_context.get_tree(root: scope.window_handle || unset).contexts
+          each_context(scope.windows(tree)) do |context|
             target = BiDi::Protocol::Script::ContextTarget.new(context: context, sandbox: sandbox || unset)
             Script.check(@script.call_function(function_declaration: source, await_promise: false, target: target,
                                                arguments: [argument]))
@@ -182,8 +179,9 @@ module Selenium
           handlers = matching { |handler| handler.kind == kind }
           return if handlers.empty?
 
-          window_handle = window_of(entry['source'])
-          handlers = handlers.select { |handler| handler.window_handle.nil? || handler.window_handle == window_handle }
+          source = entry['source']
+          window_handle = window_of(source)
+          handlers = handlers.select { |handler| handler.scope.include?(window_handle) { user_context_of(source) } }
           return if handlers.empty?
 
           payload = if kind == :console_message
@@ -215,13 +213,17 @@ module Selenium
         end
 
         # An iframe has no window handle, so it reports the window that holds it
-        def window_of(source)
+        def window_of(source) = look_up(source, :top_level)
+
+        def user_context_of(source) = (source && source['userContext']) || look_up(source, :user_context)
+
+        def look_up(source, attribute)
           context = source && source['context']
           return unless context
 
-          @bridge.context_tree.top_level(context)
+          @bridge.context_tree.public_send(attribute, context)
         rescue Error::WebDriverError => e
-          WebDriver.logger.debug("No window found for browsing context #{context}: #{e.message}", id: :script)
+          WebDriver.logger.debug("No #{attribute} found for browsing context #{context}: #{e.message}", id: :script)
           nil
         end
 

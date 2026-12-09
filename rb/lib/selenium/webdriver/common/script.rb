@@ -21,6 +21,7 @@ require 'json'
 require 'securerandom'
 require 'timeout'
 require_relative 'script/values'
+require_relative 'script/scope'
 require_relative 'script/pinned_script'
 require_relative 'script/legacy_entry'
 require_relative 'script/console_message'
@@ -35,9 +36,10 @@ module Selenium
     # session; reached through Driver#script.
     #
     # Every script given as source is a JavaScript function expression, such as "(a, b) => a + b"; its arguments
-    # are its parameters. A window_handle: limits an operation to one window and its frames. Without one, #execute
-    # runs in the current window, or the frame switched to, and #pin and the handlers apply to every window, present
-    # and future. A sandbox: names an isolated world, which shares the page's DOM but not its globals.
+    # are its parameters. A window_handle: limits an operation to one window and its frames, and a user_context: limits
+    # #pin and the handlers to the windows of one user context. Without them, #execute runs in the current window, or
+    # the frame switched to, and #pin and the handlers apply to every window, present and future. A sandbox: names an
+    # isolated world, which shares the page's DOM but not its globals.
     #
 
     class Script
@@ -129,17 +131,18 @@ module Selenium
       #
       # @param script [String] a function expression
       # @param window_handle [String] limits it to the later loads of one window
+      # @param user_context [String] limits it to the later loads of the windows of one user context
       # @param sandbox [String] the isolated world to keep it in
       # @raise [Error::JavascriptError] if the script does not compile, such as a function body; nothing is pinned
       # @return [PinnedScript] to pass to #execute and #unpin
       #
 
-      def pin(script, window_handle: nil, sandbox: nil)
+      def pin(script, window_handle: nil, user_context: nil, sandbox: nil)
+        scope = Scope.of(window_handle, user_context)
         compile(script, window_handle || @bridge.current_context)
         key = SecureRandom.uuid
-        id = @script.add_preload_script(function_declaration: preload(script, key),
-                                        contexts: window_handle ? [window_handle] : unset,
-                                        sandbox: sandbox || unset).script
+        id = @script.add_preload_script(function_declaration: preload(script, key), contexts: scope.contexts,
+                                        user_contexts: scope.user_contexts, sandbox: sandbox || unset).script
         PinnedScript.new(id: id, key: key, source: script, sandbox: sandbox)
       end
 
@@ -160,11 +163,12 @@ module Selenium
       #
       # @yieldparam message [ConsoleMessage]
       # @param window_handle [String] limits it to one window and its frames
+      # @param user_context [String] limits it to the windows of one user context
       # @return [Object] the handle to pass to #remove_console_message_handler
       #
 
-      def add_console_message_handler(window_handle: nil, &block)
-        @handlers.add_log_handler(:console_message, window_handle, block)
+      def add_console_message_handler(window_handle: nil, user_context: nil, &block)
+        @handlers.add_log_handler(:console_message, Scope.of(window_handle, user_context), block)
       end
 
       # @param handle [Object] what #add_console_message_handler returned; one no longer held is ignored
@@ -175,11 +179,12 @@ module Selenium
       #
       # @yieldparam error [JavaScriptError]
       # @param window_handle [String] limits it to one window and its frames
+      # @param user_context [String] limits it to the windows of one user context
       # @return [Object] the handle to pass to #remove_javascript_error_handler
       #
 
-      def add_javascript_error_handler(window_handle: nil, &block)
-        @handlers.add_log_handler(:javascript_error, window_handle, block)
+      def add_javascript_error_handler(window_handle: nil, user_context: nil, &block)
+        @handlers.add_log_handler(:javascript_error, Scope.of(window_handle, user_context), block)
       end
 
       # @param handle [Object] what #add_javascript_error_handler returned; one no longer held is ignored
@@ -195,18 +200,19 @@ module Selenium
       #
       # @param types [Array<Symbol>] :attributes, :child_list and :character_data; all of them by default
       # @param window_handle [String] limits it to one window and its frames
+      # @param user_context [String] limits it to the windows of one user context
       # @yieldparam mutation [DomMutation]
       # @return [Object] the handle to pass to #remove_dom_mutation_handler
       #
 
-      def add_dom_mutation_handler(types: nil, window_handle: nil, &block)
+      def add_dom_mutation_handler(types: nil, window_handle: nil, user_context: nil, &block)
         types = Array(types)
         unknown = types - MUTATION_TYPES
         raise ArgumentError, "unknown mutation types #{unknown}; use #{MUTATION_TYPES}" unless unknown.empty?
 
         types = MUTATION_TYPES if types.empty?
         @handlers.add_channel_handler(:dom_mutation, mutation_observer(types), block,
-                                      window_handle: window_handle, sandbox: SANDBOX, persistent: true)
+                                      scope: Scope.of(window_handle, user_context), sandbox: SANDBOX, persistent: true)
       end
 
       # @param handle [Object] what #add_dom_mutation_handler returned; one no longer held is ignored
@@ -227,6 +233,7 @@ module Selenium
       #
       # @param script [String] a function expression, called with an emit function
       # @param window_handle [String] limits it to one window and its frames
+      # @param user_context [String] limits it to the windows of one user context
       # @param sandbox [String] the isolated world to run the script in
       # @param persistent [Boolean] false runs it only in the pages loaded now
       # @yieldparam value [Object] what the script emitted
@@ -234,9 +241,9 @@ module Selenium
       # @return [Object] the handle to pass to #remove_event_handler
       #
 
-      def add_event_handler(script, window_handle: nil, sandbox: nil, persistent: true, &block)
-        @handlers.add_channel_handler(:event, script, block, window_handle: window_handle, sandbox: sandbox,
-                                                             persistent: persistent)
+      def add_event_handler(script, window_handle: nil, user_context: nil, sandbox: nil, persistent: true, &block)
+        @handlers.add_channel_handler(:event, script, block, scope: Scope.of(window_handle, user_context),
+                                                             sandbox: sandbox, persistent: persistent)
       end
 
       # @param handle [Object] what #add_event_handler returned; one no longer held is ignored
