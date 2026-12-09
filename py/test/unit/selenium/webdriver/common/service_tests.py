@@ -15,7 +15,9 @@
 # specific language governing permissions and limitations
 # under the License.
 
+import subprocess
 import sys
+from typing import Any
 
 import pytest
 
@@ -69,3 +71,35 @@ def test_empty_env_mapping_is_preserved() -> None:
     service = _CleanlyExitingService(executable_path="driver", env={})
 
     assert service.env == {}
+
+
+def test_start_process_windows_startupinfo_flags(monkeypatch) -> None:
+    captured: dict[str, Any] = {}
+
+    class _FakePopen:
+        pid = 12345
+
+        def __init__(self, *args, **kwargs) -> None:
+            captured.update(kwargs)
+
+    if sys.platform != "win32":
+
+        class _FakeStartupInfo:
+            dwFlags = 0
+            wShowWindow = 0
+
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setattr(subprocess, "STARTUPINFO", _FakeStartupInfo, raising=False)
+        monkeypatch.setattr(subprocess, "STARTF_USESHOWWINDOW", 0x1, raising=False)
+        monkeypatch.setattr(subprocess, "SW_HIDE", 0, raising=False)
+        monkeypatch.setattr(subprocess, "CREATE_NEW_CONSOLE", 0x10, raising=False)
+
+    monkeypatch.setattr(subprocess, "Popen", _FakePopen)
+
+    service = _CleanlyExitingService(executable_path="driver")
+    service._start_process("driver")
+
+    start_info = captured["startupinfo"]
+    assert start_info is not None
+    assert start_info.dwFlags == subprocess.STARTF_USESHOWWINDOW
+    assert start_info.wShowWindow == subprocess.SW_HIDE
