@@ -138,3 +138,5 @@ driver.alerts().removeHandler(handle);
   - The binding knows which windows have an open alert
   - A command sent while an alert is open gets the configured behavior, whether the binding finds the alert before sending or the remote end returns an error
   - A BiDi command that is pending when an alert opens in its window stops waiting
+  - The binding subscribes to alert events as the session starts, because an alert that opened earlier cannot be found over BiDi;
+    a binding that otherwise connects to BiDi on first use must connect at session start whenever BiDi is enabled
