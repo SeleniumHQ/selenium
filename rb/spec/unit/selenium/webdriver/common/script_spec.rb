@@ -83,7 +83,12 @@ module Selenium
             @script_timeout = 30
             @current_context = 'win-1'
             windows = {'win-1' => 'win-1', 'frame-1' => 'win-1', 'win-2' => 'win-2'}
-            @context_tree = Struct.new(:windows) { def top_level(context) = windows.fetch(context) }.new(windows)
+            user_contexts = {'win-1' => 'default', 'frame-1' => 'default', 'win-2' => 'uc-2'}
+            tree = Struct.new(:windows, :user_contexts) do
+              def top_level(context) = windows.fetch(context)
+              def user_context(context) = user_contexts.fetch(context)
+            end
+            @context_tree = tree.new(windows, user_contexts)
           end
         end
       end
@@ -255,6 +260,19 @@ module Selenium
           expect(sent('script.addPreloadScript').first).to include('contexts' => ['win-2'], 'sandbox' => 'isolated')
         end
 
+        it 'limits it to the windows of a user context' do
+          script.pin('() => 1', user_context: 'uc-2')
+
+          expect(sent('script.addPreloadScript').first).to include('userContexts' => ['uc-2'])
+          expect(sent('script.addPreloadScript').first).not_to have_key('contexts')
+        end
+
+        it 'refuses a window handle and a user context together' do
+          expect { script.pin('() => 1', window_handle: 'win-1', user_context: 'uc-2') }
+            .to raise_error(ArgumentError, /not both/)
+          expect(commands).to be_empty
+        end
+
         it 'invokes a pinned script by handle without resending its source' do
           pinned = script.pin('(el) => el.offsetParent !== null')
           connection.replies['script.callFunction'] =
@@ -395,6 +413,17 @@ module Selenium
           expect(received.pop(timeout: 0.2)).to be_nil
         end
 
+        it 'subscribes a handler limited to a user context, and passes it only the events of that user context' do
+          script.add_console_message_handler(user_context: 'uc-2') { |message| received << [:other, message.text] }
+          script.add_console_message_handler(user_context: 'default') { |message| received << [:own, message.text] }
+
+          connection.emit('log.entryAdded', console_params)
+
+          expect(sent('session.subscribe').first).to eq('events' => ['log.entryAdded'], 'userContexts' => ['uc-2'])
+          expect(take).to eq([:own, 'Hello'])
+          expect(received.pop(timeout: 0.2)).to be_nil
+        end
+
         it 'cancels the subscription of a removed handler by id, and ignores it after' do
           handle = script.add_console_message_handler { |message| received << message }
 
@@ -468,6 +497,22 @@ module Selenium
           expect(sent('script.callFunction').map { |call| call['target'] })
             .to eq([{'context' => 'win-1', 'sandbox' => 'isolated'},
                     {'context' => 'frame-1', 'sandbox' => 'isolated'}])
+        end
+
+        it 'limits everything to the windows of the user context given' do
+          window = lambda do |context, user_context, children = []|
+            {'context' => context, 'children' => children, 'clientWindow' => 'cw', 'originalOpener' => nil,
+             'url' => 'about:blank', 'userContext' => user_context}
+          end
+          connection.replies['browsingContext.getTree'] =
+            {'contexts' => [window.call('win-1', 'default', [window.call('frame-1', 'default')]),
+                            window.call('win-2', 'uc-2')]}
+
+          script.add_event_handler(emitter, user_context: 'uc-2') { nil }
+
+          expect(sent('session.subscribe')).to eq([{'events' => ['script.message'], 'userContexts' => ['uc-2']}])
+          expect(sent('script.addPreloadScript').first).to include('userContexts' => ['uc-2'])
+          expect(sent('script.callFunction').map { |call| call['target'] }).to eq([{'context' => 'win-2'}])
         end
 
         it 'starts the script once in a document that both the preload script and the run now reach' do

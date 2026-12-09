@@ -24,6 +24,17 @@ module Selenium
     describe Script, skip_unless: {bidi: true, reason: 'only executed when bidi is enabled'} do
       let(:log_page) { url_for('bidi/logEntryAdded.html') }
 
+      def in_new_user_context
+        browser = BiDi::Protocol::Browser.new(driver)
+        user_context = browser.create_user_context.user_context
+        tab = BiDi::Protocol::BrowsingContext.new(driver).create(type: :tab, user_context: user_context).context
+        original = driver.window_handle
+        yield user_context, tab
+      ensure
+        driver.switch_to.window(original) if original
+        browser.remove_user_context(user_context: user_context) if user_context
+      end
+
       def close_other_windows(original)
         (driver.window_handles - [original]).each do |handle|
           driver.switch_to.window(handle)
@@ -163,6 +174,19 @@ module Selenium
           expect(driver.script.execute('() => window.pinCheckRan', sandbox: 'selenium')).to be_nil
         end
 
+        it 'reaches only the later loads of the windows of the user context given' do
+          in_new_user_context do |user_context, tab|
+            pinned << driver.script.pin('() => { window.userContextProbe = true }', user_context: user_context)
+
+            driver.navigate.to log_page
+            expect(driver.script.execute('() => window.userContextProbe')).to be_nil
+
+            driver.switch_to.window(tab)
+            driver.navigate.to log_page
+            expect(driver.script.execute('() => window.userContextProbe')).to be(true)
+          end
+        end
+
         it 'stops reaching later pages once unpinned' do
           script = driver.script.pin('() => { window.unpinnedProbe = true }')
           driver.script.unpin(script)
@@ -227,6 +251,23 @@ module Selenium
           wait.until { messages.size > 2 }
           sleep 0.2
           expect(messages.map(&:first)).to eq(%i[removed kept kept]).or eq(%i[kept removed kept])
+        end
+
+        it 'gives a handler limited to a user context only the messages of its windows' do
+          messages = []
+          in_new_user_context do |user_context, tab|
+            handles << [:console_message,
+                        driver.script.add_console_message_handler(user_context: user_context) { |m| messages << m }]
+
+            driver.find_element(id: 'consoleLog').click
+            driver.switch_to.window(tab)
+            driver.navigate.to log_page
+            driver.find_element(id: 'consoleLog').click
+
+            wait.until { messages.any? }
+            sleep 0.2
+            expect(messages.map(&:window_handle)).to eq([tab])
+          end
         end
 
         it 'gives a handler limited to a window only that window\'s messages' do

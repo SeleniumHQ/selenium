@@ -25,7 +25,7 @@ module Selenium
 
           attr_reader block: Proc
 
-          attr_reader window_handle: String?
+          attr_reader scope: Scope
 
           attr_reader subscription: untyped
 
@@ -33,7 +33,7 @@ module Selenium
 
           attr_reader preload: String?
 
-          def self.new: (Symbol kind, Proc block, String? window_handle, untyped subscription, String? channel,
+          def self.new: (Symbol kind, Proc block, Scope scope, untyped subscription, String? channel,
                          String? preload) -> Handler
         end
 
@@ -65,9 +65,9 @@ module Selenium
 
         def initialize: (untyped bridge, Values values) -> void
 
-        def add_log_handler: (Symbol kind, String? window_handle, Proc? block) -> Object
+        def add_log_handler: (Symbol kind, Scope scope, Proc? block) -> Object
 
-        def add_channel_handler: (Symbol kind, String source, Proc? block, window_handle: String?, sandbox: String?,
+        def add_channel_handler: (Symbol kind, String source, Proc? block, scope: Scope, sandbox: String?,
                                   persistent: bool) -> Object
 
         def remove: (Symbol kind, untyped handle) -> nil
@@ -82,15 +82,15 @@ module Selenium
 
         def register: (Handler handler) -> Object
 
-        def subscribe: (String event, String? window_handle) -> untyped
+        def subscribe: (String event, Scope scope) -> untyped
 
         def unsubscribe: (untyped subscription) -> void
 
-        def add_preload: (String source, untyped argument, String? window_handle, String? sandbox) -> String
+        def add_preload: (String source, untyped argument, Scope scope, String? sandbox) -> String
 
         def once: (String source, String channel) -> String
 
-        def run_now: (String source, untyped argument, String? window_handle, String? sandbox) -> void
+        def run_now: (String source, untyped argument, Scope scope, String? sandbox) -> void
 
         def each_context: (Array[untyped] contexts) { (String) -> void } -> void
 
@@ -101,6 +101,10 @@ module Selenium
         def matching: () { (Handler) -> bool } -> Array[Handler]
 
         def window_of: (Hash[String, untyped]? source) -> String?
+
+        def user_context_of: (Hash[String, untyped]? source) -> String?
+
+        def look_up: (Hash[String, untyped]? source, Symbol attribute) -> String?
 
         def call: (Handler handler) { (Proc) -> untyped } -> void
 

@@ -22,15 +22,18 @@ require 'selenium/webdriver/bidi/protocol'
 module Selenium
   module WebDriver
     class BiDi
-      # The window of each browsing context a session has announced, so a context an event names can be traced
-      # to its window. Destroyed contexts are kept: an event can arrive after its context is gone, and ids are
-      # never reused.
+      # The window and user context of each browsing context a session has announced, so a context an event names
+      # can be traced to them. Destroyed contexts are kept: an event can arrive after its context is gone, and ids
+      # are never reused.
       #
       # @api private
       class ContextTree
+        Entry = Data.define(:window, :user_context)
+        private_constant :Entry
+
         # Listens and subscribes before reading the tree, so no context created meanwhile is missed.
         def initialize(connection)
-          @windows = {}
+          @entries = {}
           # Listener threads write concurrently, and Hash is not thread-safe on JRuby or TruffleRuby
           @mutex = Mutex.new
           contexts = Protocol::BrowsingContext.new(connection)
@@ -47,13 +50,23 @@ module Selenium
         # @return [String] the window the context is in, itself for a window
         # @raise [Error::TimeoutError] when the context is not announced within 2 seconds
         def top_level(context)
-          raise Error::WebDriverError, "Browsing contexts are not tracked: #{@untracked}" if @untracked
+          entry(context).window
+        end
 
-          wait = Wait.new(timeout: 2, interval: 0.01, message: "no browsing context #{context} was announced")
-          wait.until { @mutex.synchronize { @windows[context] } }
+        # @return [String] the user context the context is in
+        # @raise [Error::TimeoutError] when the context is not announced within 2 seconds
+        def user_context(context)
+          entry(context).user_context
         end
 
         private
+
+        def entry(context)
+          raise Error::WebDriverError, "Browsing contexts are not tracked: #{@untracked}" if @untracked
+
+          wait = Wait.new(timeout: 2, interval: 0.01, message: "no browsing context #{context} was announced")
+          wait.until { @mutex.synchronize { @entries[context] } }
+        end
 
         def created(info)
           parent = info.parent
@@ -62,7 +75,7 @@ module Selenium
         end
 
         def record(info, window)
-          @mutex.synchronize { @windows[info.context] = window }
+          @mutex.synchronize { @entries[info.context] = Entry.new(window: window, user_context: info.user_context) }
           children = info.children
           return if children.nil? || Serialization::UNSET.equal?(children)
 
