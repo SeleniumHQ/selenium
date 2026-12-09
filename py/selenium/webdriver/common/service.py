@@ -75,14 +75,14 @@ class Service(ABC):
         # Default value for every python subprocess: subprocess.Popen(..., creationflags=0)
         popen_kw = kwargs.pop("popen_kw", None)
         self.popen_kw = dict(popen_kw) if popen_kw is not None else {}
-        creation_flags = self.popen_kw.pop("creation_flags", None)
-        creationflags = self.popen_kw.pop("creationflags", None)
-        if creation_flags is not None and creationflags is not None:
+        has_creation_flags = "creation_flags" in self.popen_kw
+        has_creationflags = "creationflags" in self.popen_kw
+        if has_creation_flags and has_creationflags:
             raise ValueError("Cannot specify both 'creationflags' and 'creation_flags' in popen_kw")
-        if creationflags is not None:
-            self.creation_flags = creationflags
-        elif creation_flags is not None:
-            self.creation_flags = creation_flags
+        if has_creationflags:
+            self.creation_flags = self.popen_kw.pop("creationflags")
+        elif has_creation_flags:
+            self.creation_flags = self.popen_kw.pop("creation_flags")
         else:
             self.creation_flags = 0
         self.env = env if env is not None else os.environ

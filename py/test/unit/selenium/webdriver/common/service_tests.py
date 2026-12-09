@@ -74,7 +74,7 @@ def test_empty_env_mapping_is_preserved() -> None:
 
 
 def test_popen_kw_accepts_creationflags_without_mutating_caller_dict(monkeypatch) -> None:
-    captured: dict[str, Any] = {}
+    launches: list[dict[str, Any]] = []
 
     class _FakePopen:
         pid = 12345
@@ -92,9 +92,7 @@ def test_popen_kw_accepts_creationflags_without_mutating_caller_dict(monkeypatch
             startupinfo=None,
             **kwargs,
         ) -> None:
-            captured["creationflags"] = creationflags
-            captured["close_fds"] = close_fds
-            captured["extra"] = kwargs
+            launches.append({"creationflags": creationflags, "close_fds": close_fds, "extra": kwargs})
 
     monkeypatch.setattr(subprocess, "Popen", _FakePopen)
 
@@ -102,11 +100,13 @@ def test_popen_kw_accepts_creationflags_without_mutating_caller_dict(monkeypatch
     caller_kw = {"creationflags": flag, "close_fds": False}
     service = _CleanlyExitingService(executable_path="driver", popen_kw=caller_kw)
     service._start_process("driver")
+    service._start_process("driver")
 
     assert service.creation_flags == flag
-    assert captured["creationflags"] == flag
-    assert captured["close_fds"] is False
-    assert captured["extra"] == {}
+    assert launches == [
+        {"creationflags": flag, "close_fds": False, "extra": {}},
+        {"creationflags": flag, "close_fds": False, "extra": {}},
+    ]
     assert caller_kw == {"creationflags": flag, "close_fds": False}
 
 
@@ -145,9 +145,18 @@ def test_popen_kw_creation_flags_backwards_compatible_without_mutating_caller_di
     assert caller_kw == {"creation_flags": flag}
 
 
-def test_popen_kw_rejects_both_creationflags_and_creation_flags() -> None:
-    caller_kw = {"creationflags": 1, "creation_flags": 2}
+@pytest.mark.parametrize(
+    "caller_kw",
+    [
+        {"creationflags": 1, "creation_flags": 2},
+        {"creationflags": 1, "creation_flags": None},
+        {"creationflags": None, "creation_flags": 2},
+        {"creationflags": None, "creation_flags": None},
+    ],
+)
+def test_popen_kw_rejects_both_creationflags_and_creation_flags(caller_kw: dict[str, Any]) -> None:
+    expected = dict(caller_kw)
     with pytest.raises(ValueError, match="Cannot specify both 'creationflags' and 'creation_flags'"):
         _CleanlyExitingService(executable_path="driver", popen_kw=caller_kw)
 
-    assert caller_kw == {"creationflags": 1, "creation_flags": 2}
+    assert caller_kw == expected
