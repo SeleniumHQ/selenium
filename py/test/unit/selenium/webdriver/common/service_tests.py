@@ -73,6 +73,7 @@ def test_empty_env_mapping_is_preserved() -> None:
     assert service.env == {}
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific STARTUPINFO behavior")
 def test_start_process_windows_startupinfo_flags(monkeypatch) -> None:
     captured: dict[str, Any] = {}
 
@@ -82,24 +83,12 @@ def test_start_process_windows_startupinfo_flags(monkeypatch) -> None:
         def __init__(self, *args, **kwargs) -> None:
             captured.update(kwargs)
 
-    if sys.platform != "win32":
-
-        class _FakeStartupInfo:
-            dwFlags = 0
-            wShowWindow = 0
-
-        monkeypatch.setattr(sys, "platform", "win32")
-        monkeypatch.setattr(subprocess, "STARTUPINFO", _FakeStartupInfo, raising=False)
-        monkeypatch.setattr(subprocess, "STARTF_USESHOWWINDOW", 0x1, raising=False)
-        monkeypatch.setattr(subprocess, "SW_HIDE", 0, raising=False)
-        monkeypatch.setattr(subprocess, "CREATE_NEW_CONSOLE", 0x10, raising=False)
-
     monkeypatch.setattr(subprocess, "Popen", _FakePopen)
 
     service = _CleanlyExitingService(executable_path="driver")
     service._start_process("driver")
 
     start_info = captured["startupinfo"]
-    assert start_info is not None
+    assert isinstance(start_info, subprocess.STARTUPINFO)
     assert start_info.dwFlags == subprocess.STARTF_USESHOWWINDOW
     assert start_info.wShowWindow == subprocess.SW_HIDE
