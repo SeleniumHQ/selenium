@@ -22,7 +22,30 @@ require File.expand_path('../spec_helper', __dir__)
 module Selenium
   module WebDriver
     describe ServiceManager do
-      unless Platform.windows?
+      context 'when sending HTTP requests to the driver service' do
+        let(:manager) { described_class.new(Service.chrome) }
+
+        it 'sends the default Selenium user agent when checking driver readiness' do
+          stub_request(:get, "#{manager.uri}/status").to_return(body: '{"value":{"ready":true}}')
+
+          expect(manager.send(:check_connection_error)).to be_nil
+          expect(WebMock).to have_requested(:get, "#{manager.uri}/status")
+            .with(headers: {'User-Agent' => ClientConfig.default_user_agent, 'Connection' => 'close'})
+        end
+
+        it 'sends the default Selenium user agent when shutting down the driver' do
+          stub_request(:get, "#{manager.uri}/shutdown")
+
+          manager.send(:stop_server)
+
+          expect(WebMock).to have_requested(:get, "#{manager.uri}/shutdown")
+            .with(headers: {'User-Agent' => ClientConfig.default_user_agent,
+                            'Accept' => 'application/json',
+                            'Content-Type' => 'application/json; charset=UTF-8'})
+        end
+      end
+
+      context 'with a fake driver executable', unless: Platform.windows? do
         let(:driver_dir) { Dir.mktmpdir }
 
         before { WebMock.disable! }
