@@ -140,7 +140,7 @@ module Selenium
 
         it 'stops waiting when the listener dies on an unexpected error' do
           allow(socket).to receive(:readpartial).and_return('frame')
-          allow(connection).to receive(:process_incoming_frames).and_raise(JSON::ParserError)
+          allow(connection).to receive(:process_incoming_frames).and_raise(RuntimeError)
           allow(socket).to receive(:write) { connection.send(:attach_socket_listener) }
 
           started = Process.clock_gettime(Process::CLOCK_MONOTONIC)

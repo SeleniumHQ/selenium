@@ -63,6 +63,8 @@ module Selenium
             payload = payload_type ? payload_type.from_json(params) : params
           rescue Error::SerializationError => e
             return WebDriver.logger.error("Dropped a #{event} payload that failed validation: #{e.message}", id: :bidi)
+          rescue SystemStackError
+            return WebDriver.logger.error("Dropped a #{event} payload nested too deeply to read", id: :bidi)
           end
           listeners.each { |listener| listener.dispatch(payload) }
         end
