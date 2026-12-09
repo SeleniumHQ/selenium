@@ -45,12 +45,13 @@ from=$(days_ago "$DAYS")
 list_artifacts() {
   local page=1 rows
   while :; do
-    # Only trunk runs in this repository: a fork PR's workflow can upload artifacts with these names.
+    # The last column keeps only trunk runs in this repository, since a fork PR's workflow can upload
+    # artifacts with these names. It is applied after paging so a page of excluded rows does not end the list.
     rows=$(for attempt in 1 2 3; do
       gh api "repos/$REPO/actions/artifacts?per_page=100&page=$page" \
-        --jq '.artifacts[] | select(.expired == false and .workflow_run.head_branch == "trunk"
-                                    and .workflow_run.head_repository_id == .workflow_run.repository_id)
-              | [.id, .created_at, .workflow_run.id, .name] | @tsv' && exit 0
+        --jq '.artifacts[] | [.id, .created_at, .workflow_run.id, .name,
+                              .expired == false and .workflow_run.head_branch == "trunk"
+                              and .workflow_run.head_repository_id == .workflow_run.repository_id] | @tsv' && exit 0
       sleep $((attempt * 2))
     done; exit 1) || return 1
     [ -n "$rows" ] || break
@@ -63,6 +64,7 @@ list_artifacts() {
 # Same selection as test-health-report.sh: a run's merged file when it has one,
 # otherwise the artifacts its jobs uploaded.
 list_artifacts \
+  | awk -F'\t' -v OFS='\t' '$5 == "true" { print $1, $2, $3, $4 }' \
   | { grep -E $'\t(merged-)?(test-health|flaky)-' || true; } \
   | awk -F'\t' -v from="$from" '
       $2 > from { row[++n] = $0; if ($4 ~ /^merged-(test-health|flaky)-/) merged[$3] = 1 }

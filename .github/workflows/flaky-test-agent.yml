@@ -88,14 +88,14 @@ jobs:
         if: steps.fix.outputs.changed == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: flaky-agent-patch
+          name: automated-fix-patch
           path: changes.patch
           retention-days: 7
       - name: Upload summary
         if: steps.fix.outputs.changed == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: flaky-agent-summary
+          name: automated-fix-summary
           path: .local/flaky-agent/summary.md
           include-hidden-files: true
           retention-days: 7
@@ -116,7 +116,7 @@ jobs:
       - name: Download patch and summary
         uses: actions/download-artifact@v8
         with:
-          pattern: flaky-agent-*
+          pattern: automated-fix-*
           merge-multiple: true
       - name: Commit and open draft PR
         env:
