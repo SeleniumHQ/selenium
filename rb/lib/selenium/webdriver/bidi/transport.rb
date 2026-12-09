@@ -40,7 +40,13 @@ module Selenium
           raise error_for(reply) if reply['error']
 
           value = reply['result']
-          result ? result.from_json(value) : value
+          return value unless result
+
+          begin
+            result.from_json(value)
+          rescue SystemStackError
+            raise Error::SerializationError, "The #{cmd} reply is nested too deeply to read"
+          end
         end
 
         def add_listener(event, payload_type, &block)
