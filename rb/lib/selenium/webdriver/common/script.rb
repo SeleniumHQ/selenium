@@ -58,7 +58,7 @@ module Selenium
             const {type, target, attributeName, oldValue} = record;
             if (type === 'attributes') {
               return {kind: 'attributes', element: target, attributeName, oldValue,
-                      newValue: target.getAttribute(attributeName)};
+                      newValue: target.getAttributeNS(record.attributeNamespace, attributeName)};
             }
             if (type === 'characterData') {
               return {kind: 'character_data', element: target.parentElement, oldValue, newValue: target.data};
@@ -297,14 +297,16 @@ module Selenium
         JS
       end
 
-      # Returns a promise only when the pinned script does, so a timeout of 0 treats both alike
+      # Returns a promise only when the pinned script does, so a timeout of 0 treats both alike. The tag, unlike
+      # instanceof, also finds a promise made in another frame.
       def invoke(pinned)
         <<~JS
           function (...args) {
             const pinned = #{PINNED}?.get(#{pinned.key.to_json});
             if (!pinned) return [false];
             const value = pinned(...args);
-            return value instanceof Promise ? value.then((resolved) => [true, resolved]) : [true, value];
+            const promise = Object.prototype.toString.call(value) === '[object Promise]';
+            return promise ? value.then((resolved) => [true, resolved]) : [true, value];
           }
         JS
       end

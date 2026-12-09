@@ -21,7 +21,7 @@ module Selenium
       module LegacyEntry
         @entry: Hash[String, untyped]
 
-        def to_h: () -> Hash[Symbol, untyped]
+        def to_h: () ?{ (Symbol, untyped) -> [untyped, untyped] } -> Hash[untyped, untyped]
 
         def []: (Symbol | String | Integer member) -> untyped
 

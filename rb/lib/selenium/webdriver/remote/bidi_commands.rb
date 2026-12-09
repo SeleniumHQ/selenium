@@ -42,16 +42,38 @@ module Selenium
         end
 
         def switch_to_window(name)
-          super.tap { @current_context = name }
+          super.tap { enter_window(name) }
         end
 
         def switch_to_frame(id)
           frame = id.is_a?(String) ? find_element_by('id', id) : id
-          super(frame).tap { @current_context = frame.nil? ? current_window : frame_context(frame) }
+          return super.tap { enter_window(current_window) } if frame.nil?
+
+          super(frame).tap do
+            context = frame_context(frame)
+            frame_parents << current_context
+            @current_context = context
+          end
         end
 
         def switch_to_parent_frame
-          super.tap { @current_context = parent_context || current_context }
+          super.tap { @current_context = frame_parents.pop || current_context }
+        end
+
+        def get(url)
+          leave_frames { super }
+        end
+
+        def go_back
+          leave_frames { super }
+        end
+
+        def go_forward
+          leave_frames { super }
+        end
+
+        def refresh
+          leave_frames { super }
         end
 
         def timeouts=(timeouts)
@@ -105,9 +127,21 @@ module Selenium
           protocol::SharedReference.new(shared_id: frame.ref.last)
         end
 
-        def parent_context
-          parent = bidi_browsing_context.get_tree(root: current_context, max_depth: 0).contexts.first.parent
-          parent unless parent.nil? || BiDi::Serialization::UNSET.equal?(parent)
+        # The contexts switched from, the window first, so returning to a parent needs no lookup even once a frame
+        # is removed
+        def frame_parents
+          @frame_parents ||= []
+        end
+
+        def enter_window(window)
+          frame_parents.clear
+          @current_context = window
+        end
+
+        # Classic navigation returns commands to the window from any frame switched to
+        def leave_frames
+          window = frame_parents.first
+          yield.tap { enter_window(window) if window }
         end
 
         # A directory only resolves on the machine running the browser, so upload it to the remote
