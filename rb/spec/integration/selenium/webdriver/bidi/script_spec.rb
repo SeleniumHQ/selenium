@@ -306,6 +306,22 @@ module Selenium
           expect(messages.map(&:first)).to eq(%i[removed kept kept]).or eq(%i[kept removed kept])
         end
 
+        it 'keeps another subscription to log entries when its last handler is removed' do
+          log = BiDi::Protocol::Log.new(driver)
+          session = BiDi::Protocol::Session.new(driver)
+          entries = []
+          listener = log.add_entry_added_listener { |entry| entries << entry }
+          subscription = session.subscribe(events: ['log.entryAdded']).subscription
+
+          driver.script.remove_console_message_handler(driver.script.add_console_message_handler { |_m| nil })
+          driver.find_element(id: 'consoleLog').click
+
+          expect { wait.until { entries.any? } }.not_to raise_error
+        ensure
+          log&.remove_listener(listener) if listener
+          session&.unsubscribe(subscriptions: [subscription]) if subscription
+        end
+
         # Handlers are called in the order they were added, so once one added last has every message, the others
         # have had theirs
         def every_message
