@@ -75,7 +75,7 @@ jobs:
           [ -s "$summary" ] && cat "$summary" >> "$GITHUB_STEP_SUMMARY"
           git add -A
           git diff --staged --quiet && exit 0
-          outside=$(git diff --staged --name-only \
+          outside=$(git diff --staged --name-only --no-renames \
             | grep -vE '^(rb/spec|py/test|java/test|dotnet/test|javascript/selenium-webdriver/test)/' || true)
           if [ -n "$outside" ]; then
             echo "::error::The agent changed files outside test code:"
@@ -97,6 +97,7 @@ jobs:
         with:
           name: flaky-agent-summary
           path: .local/flaky-agent/summary.md
+          include-hidden-files: true
           retention-days: 7
 
   pull-request:
@@ -106,6 +107,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      contents: read
     steps:
       - name: Checkout source tree
         uses: actions/checkout@v6

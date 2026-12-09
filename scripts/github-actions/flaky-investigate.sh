@@ -45,12 +45,14 @@ from=$(days_ago "$DAYS")
 list_artifacts() {
   local page=1 rows
   while :; do
+    # Only trunk runs in this repository: a fork PR's workflow can upload artifacts with these names.
     rows=$(for attempt in 1 2 3; do
       gh api "repos/$REPO/actions/artifacts?per_page=100&page=$page" \
-        --jq '.artifacts[] | select(.expired == false)
-              | [.id, .created_at, .workflow_run.id, .name] | @tsv' && break
+        --jq '.artifacts[] | select(.expired == false and .workflow_run.head_branch == "trunk"
+                                    and .workflow_run.head_repository_id == .workflow_run.repository_id)
+              | [.id, .created_at, .workflow_run.id, .name] | @tsv' && exit 0
       sleep $((attempt * 2))
-    done) || return 1
+    done; exit 1) || return 1
     [ -n "$rows" ] || break
     printf '%s\n' "$rows"
     [[ "$(printf '%s\n' "$rows" | tail -1 | cut -f2)" > "$from" ]] || break
@@ -61,7 +63,7 @@ list_artifacts() {
 # Same selection as test-health-report.sh: a run's merged file when it has one,
 # otherwise the artifacts its jobs uploaded.
 list_artifacts \
-  | grep -E $'\t(merged-)?(test-health|flaky)-' \
+  | { grep -E $'\t(merged-)?(test-health|flaky)-' || true; } \
   | awk -F'\t' -v from="$from" '
       $2 > from { row[++n] = $0; if ($4 ~ /^merged-(test-health|flaky)-/) merged[$3] = 1 }
       END {
@@ -90,15 +92,16 @@ jq -c --arg p "$PATTERN" --arg os "$OS" --arg from "$from" \
 
 echo "## Targets"
 echo
-echo "| target | os | ran | flaked | failed | last |"
-echo "|---|---|---|---|---|---|"
+echo "| target | os | ran | flaked | failed | last | latest |"
+echo "|---|---|---|---|---|---|---|"
 jq -rs 'group_by([.target, .os])
   | map({target: .[0].target, os: .[0].os, ran: length,
          flaked: ([.[] | select(.status | endswith("-recovered"))] | length),
          failed: ([.[] | select(.status == "failed")] | length),
-         last: ([.[] | select(.status != "passed") | .timestamp] | max)})
+         last: ([.[] | select(.status != "passed") | .timestamp] | max),
+         latest: (max_by(.timestamp) | .status)})
   | map(select(.flaked + .failed > 0)) | sort_by(-(.flaked + .failed), .target)
-  | .[] | "| `\(.target)` | \(.os) | \(.ran) | \(.flaked) | \(.failed) | \(.last[0:10]) |"' "$CACHE/matches.jsonl"
+  | .[] | "| `\(.target)` | \(.os) | \(.ran) | \(.flaked) | \(.failed) | \(.last[0:10]) | \(.latest) |"' "$CACHE/matches.jsonl"
 
 echo
 echo "## Tests, browser suffix removed"
