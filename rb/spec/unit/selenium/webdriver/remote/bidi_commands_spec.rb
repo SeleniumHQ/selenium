@@ -29,7 +29,7 @@ module Selenium
           Class.new(Bridge) do
             include BiDiCommands
 
-            attr_accessor :connection
+            attr_accessor :connection, :context_tree
 
             def create_session(capabilities)
               @session_id = 'foo'
@@ -59,6 +59,106 @@ module Selenium
 
             expect(http).to have_received(:request).with(:post, url_endpoint, any_args)
             expect(socket).not_to have_received(:send_cmd)
+          end
+        end
+
+        describe '#current_context' do
+          let(:remote_end) { Struct.new(:replies, :commands).new({}, []) }
+
+          def context_tree(windows)
+            Struct.new(:windows) { def top_level(context) = windows.fetch(context) }.new(windows)
+          end
+
+          def info(context, parent: nil)
+            {'context' => context, 'children' => [], 'clientWindow' => 'cw', 'originalOpener' => nil,
+             'url' => 'about:blank', 'userContext' => 'default', 'parent' => parent}
+          end
+
+          def window_proxy(context)
+            {'type' => 'success', 'realm' => 'realm-1',
+             'result' => {'type' => 'window', 'value' => {'context' => context}}}
+          end
+
+          def replies
+            remote_end.replies
+          end
+
+          def sent(method)
+            remote_end.commands.select { |command, _| command == method }.map(&:last)
+          end
+
+          before do
+            allow(http).to receive(:request).and_return('value' => nil)
+            allow(http).to receive(:request).with(:get, URI('http://localhost/session/foo/window'), any_args)
+                                            .and_return('value' => 'win-1')
+            allow(socket).to receive(:send_cmd) do |method:, params:|
+              remote_end.commands << [method, params]
+              {'result' => replies.fetch(method)}
+            end
+            bridge.context_tree = context_tree({'win-1' => 'win-1', 'frame-1' => 'win-1', 'win-2' => 'win-2'})
+          end
+
+          it 'starts in the current window' do
+            expect(bridge.current_context).to eq('win-1')
+            expect(bridge.current_window).to eq('win-1')
+          end
+
+          it 'follows a switch to another window' do
+            bridge.switch_to_window('win-2')
+
+            expect(bridge.current_context).to eq('win-2')
+          end
+
+          it 'follows a switch to a frame by index, resolved in the frame that holds it' do
+            replies['script.callFunction'] = window_proxy('frame-1')
+
+            bridge.switch_to_frame(0)
+
+            expect(bridge.current_context).to eq('frame-1')
+            expect(bridge.current_window).to eq('win-1')
+            expect(sent('script.callFunction').first).to include(
+              'functionDeclaration' => '(index) => window.frames[index]', 'target' => {'context' => 'win-1'},
+              'arguments' => [{'type' => 'number', 'value' => 0}]
+            )
+          end
+
+          it 'follows a switch to a frame element' do
+            replies['script.callFunction'] = window_proxy('frame-1')
+
+            bridge.switch_to_frame(Element.new(bridge, 'el-1'))
+
+            expect(bridge.current_context).to eq('frame-1')
+            expect(sent('script.callFunction').first['arguments']).to eq([{'sharedId' => 'el-1'}])
+          end
+
+          it 'returns to the window when switched to the default content' do
+            replies['script.callFunction'] = window_proxy('frame-1')
+            bridge.switch_to_frame(0)
+
+            bridge.switch_to_default_content
+
+            expect(bridge.current_context).to eq('win-1')
+          end
+
+          it 'follows a switch to the parent frame, and stays in a window that has none' do
+            replies['script.callFunction'] = window_proxy('frame-1')
+            bridge.switch_to_frame(0)
+
+            replies['browsingContext.getTree'] = {'contexts' => [info('frame-1', parent: 'win-1')]}
+            bridge.switch_to_parent_frame
+            expect(bridge.current_context).to eq('win-1')
+
+            replies['browsingContext.getTree'] = {'contexts' => [info('win-1')]}
+            bridge.switch_to_parent_frame
+            expect(bridge.current_context).to eq('win-1')
+          end
+
+          it 'asks the remote end for the window when browsing contexts are not tracked' do
+            bridge.context_tree = Object.new.tap do |tree|
+              def tree.top_level(_) = raise(Error::WebDriverError, 'Browsing contexts are not tracked')
+            end
+
+            expect(bridge.current_window).to eq('win-1')
           end
         end
 

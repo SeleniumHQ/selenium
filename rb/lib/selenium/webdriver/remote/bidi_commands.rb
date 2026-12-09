@@ -30,12 +30,28 @@ module Selenium
 
         DEFAULT_SCRIPT_TIMEOUT = 30
 
+        # @return [String] the browsing context commands act in: the window, or the frame switched to
+        def current_context
+          @current_context ||= window_handle
+        end
+
         def current_window
-          @current_window ||= window_handle
+          context_tree.top_level(current_context)
+        rescue Error::WebDriverError
+          window_handle
         end
 
         def switch_to_window(name)
-          super.tap { @current_window = name }
+          super.tap { @current_context = name }
+        end
+
+        def switch_to_frame(id)
+          frame = id.is_a?(String) ? find_element_by('id', id) : id
+          super(frame).tap { @current_context = frame.nil? ? current_window : frame_context(frame) }
+        end
+
+        def switch_to_parent_frame
+          super.tap { @current_context = parent_context || current_context }
         end
 
         def timeouts=(timeouts)
@@ -71,6 +87,27 @@ module Selenium
         # Negative, like nil, lets a script run indefinitely
         def seconds(milliseconds)
           milliseconds / 1000.0 if milliseconds && milliseconds >= 0
+        end
+
+        # The frame's window proxy, returned by a script in its parent, names its browsing context
+        def frame_context(frame)
+          declaration = frame.is_a?(Integer) ? '(index) => window.frames[index]' : '(frame) => frame.contentWindow'
+          target = bidi_script.context_target(context: current_context)
+          result = bidi_script.call_function(function_declaration: declaration, await_promise: false, target: target,
+                                             arguments: [frame_argument(frame)])
+          Script.check(result).result.value.context
+        end
+
+        def frame_argument(frame)
+          protocol = BiDi::Protocol::Script
+          return protocol::NumberValue.new(value: frame) if frame.is_a?(Integer)
+
+          protocol::SharedReference.new(shared_id: frame.ref.last)
+        end
+
+        def parent_context
+          parent = bidi_browsing_context.get_tree(root: current_context, max_depth: 0).contexts.first.parent
+          parent unless parent.nil? || BiDi::Serialization::UNSET.equal?(parent)
         end
 
         # A directory only resolves on the machine running the browser, so upload it to the remote
