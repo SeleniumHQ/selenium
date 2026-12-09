@@ -727,7 +727,7 @@ class Schema:
     def _py_base(self, node: dict, refs: set[str]) -> str:
         if "list" in node:
             inner, _ = self._py_inner(node["list"], refs)
-            return f"list[{inner}]"
+            return f"Sequence[{inner}]"
         if "ref" in node:
             return self._py_ref(node["ref"], refs)
         if "union" in node:
@@ -776,7 +776,7 @@ class Schema:
                 return self._py_ref(inner["ref"], refs, seen)
             if "list" in inner:
                 elem, _ = self._py_inner(inner["list"], refs)
-                return f"list[{elem}]"
+                return f"Sequence[{elem}]"
             return self._py_base(inner, refs)
         return "Any"
 
@@ -960,7 +960,8 @@ def _emit_record(r: RecordIR) -> str:
     for f in optional:
         lines.append(_emit_field(f, optional_default=True))
     if r.extensible:
-        lines.append('    extensions: dict[str, Any] | UnsetType = field(default=UNSET, metadata=meta("extensions"))')
+        extensions = '    extensions: Mapping[str, Any] | UnsetType = field(default=UNSET, metadata=meta("extensions"))'
+        lines.append(extensions)
     if not r.fields and not r.discriminator and not r.extensible and not doc:
         lines.append("    pass")
     return "\n".join(lines)
@@ -1111,10 +1112,11 @@ def _import_order(name: str) -> tuple[int, str]:
 def _imports(mod: ModuleIR) -> list[str]:
     has_records = bool(mod.records)
     has_unions = bool(mod.unions)
+    has_extensible = any(r.extensible for r in mod.records)
     uses_literal = any((u.scalar_type or "").startswith("Literal[") for u in mod.unions)
     uses_unset = (
         any(not f.required for r in mod.records for f in r.fields)
-        or any(r.extensible for r in mod.records)
+        or has_extensible
         or any(not p.required for c in mod.commands for p in c.params)
     )
     # "Any" appears in any emitted annotation
@@ -1122,9 +1124,18 @@ def _imports(mod: ModuleIR) -> list[str]:
         [f.py_type for r in mod.records for f in r.fields]
         + [p.py_type for c in mod.commands for p in c.params]
         + [c.result_type for c in mod.commands]
-        + ["dict[str, Any]" if any(r.extensible for r in mod.records) or mod.events else ""]
+        + ["Mapping[str, Any]" if has_extensible else ""]
+        + ["dict[str, Any]" if mod.events else ""]
     )
     uses_any = "Any" in text_blob.split() or "Any]" in text_blob or "[Any" in text_blob
+
+    abc_names = []
+    if mod.events:
+        abc_names.append("Callable")
+    if has_extensible:
+        abc_names.append("Mapping")
+    if "Sequence[" in text_blob:
+        abc_names.append("Sequence")
 
     typing_names = ["TYPE_CHECKING"] if mod.imports else []
     if uses_any:
@@ -1145,8 +1156,8 @@ def _imports(mod: ModuleIR) -> list[str]:
         runtime.append("register")
 
     lines = ["from __future__ import annotations", ""]
-    if mod.events:
-        lines.append("from collections.abc import Callable")
+    if abc_names:
+        lines.append(f"from collections.abc import {', '.join(abc_names)}")
     if has_records:
         lines.append("from dataclasses import dataclass, field")
     if mod.enums:

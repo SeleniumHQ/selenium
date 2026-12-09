@@ -25,9 +25,12 @@ the runtime's own rules: boundary validation (tolerant inbound vs. strict mode),
 UNSET omit-vs-null, and union dispatch.
 """
 
+import json
 import logging
+import sys
 from dataclasses import dataclass, field
 from enum import Enum
+from types import MappingProxyType
 from typing import Any
 
 import pytest
@@ -218,6 +221,13 @@ class UnionField(Record):
     obj: Any = field(default=UNSET, metadata=meta("obj", ref="test.ObjectOnly"))
     shape: Any = field(default=UNSET, metadata=meta("shape", ref="test.Shape"))
     nested: Any = field(default=UNSET, metadata=meta("nested", ref="test.NestedUnion"))
+
+
+@register("test.Loose")
+@dataclass(frozen=True)
+class Loose(Record):
+    # A field the schema leaves untyped carries no wire descriptor, so its parsed JSON passes through.
+    data: Any = field(default=UNSET, metadata=meta("data"))
 
 
 # --- UNSET sentinel ---
@@ -582,7 +592,7 @@ def test_from_json_rejects_a_non_finite_value_on_a_bounded_field(value):
 
 def test_from_json_accepts_in_range_values():
     parsed = Bounded.from_json({"count": 1.0, "ratio": 0.5, "heading": 0, "sizes": [0]})
-    assert parsed == Bounded(count=1, ratio=0.5, heading=0, sizes=[0])
+    assert parsed == Bounded(count=1, ratio=0.5, heading=0, sizes=(0,))
 
 
 # --- list vs scalar shape ---
@@ -599,7 +609,7 @@ def test_a_list_for_a_scalar_field_raises():
 
 
 def test_a_list_of_primitives_round_trips():
-    assert Tags.from_json({"tags": ["a", "b"]}).tags == ["a", "b"]
+    assert Tags.from_json({"tags": ["a", "b"]}).tags == ("a", "b")
 
 
 def test_a_null_item_in_a_list_of_primitives_inbound_raises():
@@ -628,7 +638,7 @@ def test_a_non_object_for_a_record_ref_raises():
 
 def test_a_list_of_records_round_trips():
     path = Path.from_json({"points": [{"x": 1, "y": 2}, {"x": 3, "y": 4}]})
-    assert path.points == [Point(x=1, y=2), Point(x=3, y=4)]
+    assert path.points == (Point(x=1, y=2), Point(x=3, y=4))
 
 
 # --- enum inbound ---
@@ -772,11 +782,11 @@ def test_an_object_only_union_rejects_a_non_object():
 
 def test_a_map_entry_deserializes_object_key_and_value():
     payload = {"value": [[{"kind": "cat", "meow": "a"}, {"kind": "dog", "bark": "b"}]]}
-    assert StringMap.from_json(payload).value == [[Cat(meow="a"), Dog(bark="b")]]
+    assert StringMap.from_json(payload).value == ((Cat(meow="a"), Dog(bark="b")),)
 
 
 def test_a_map_entry_passes_a_bare_string_key_through():
-    assert StringMap.from_json({"value": [["k", {"kind": "cat", "meow": "a"}]]}).value == [["k", Cat(meow="a")]]
+    assert StringMap.from_json({"value": [["k", {"kind": "cat", "meow": "a"}]]}).value == (("k", Cat(meow="a")),)
 
 
 def test_a_map_entry_rejects_a_wrong_typed_scalar_key():
@@ -820,3 +830,73 @@ def test_build_rejects_a_field_that_does_not_belong_to_the_selected_variant():
 def test_build_raises_when_no_variant_matches():
     with pytest.raises(BiDiSerializationError, match=r"no Shape variant matches"):
         Shape.build(depth=5)
+
+
+# --- inbound payloads are immutable, so one listener cannot change what another sees ---
+
+
+def test_an_inbound_untyped_field_is_frozen_all_the_way_down():
+    data = Loose.from_json({"data": {"list": [1, {"inner": [2]}]}}).data
+
+    assert isinstance(data, MappingProxyType)
+    assert data["list"] == (1, {"inner": (2,)})
+    assert isinstance(data["list"][1], MappingProxyType)
+
+
+def test_an_inbound_untyped_field_nested_past_the_recursion_limit_is_frozen():
+    depth = sys.getrecursionlimit()
+    value = None
+    for _ in range(depth):
+        value = {"a": [value]}
+
+    level = Loose.from_json({"data": value}).data
+    for _ in range(depth):
+        assert isinstance(level, MappingProxyType)
+        assert isinstance(level["a"], tuple)
+        (level,) = level["a"]
+    assert level is None
+
+
+def test_a_received_record_does_not_alias_the_wire_payload_it_was_read_from():
+    extensible_payload = {"known": "k", "extra": {"nested": [1, 2]}}
+    loose_payload = {"data": {"list": [1, {"inner": [2]}]}}
+    extensions = Extensible.from_json(extensible_payload).extensions
+    data = Loose.from_json(loose_payload).data
+
+    extensible_payload["extra"]["nested"].append(3)
+    extensible_payload["extra"]["added"] = True
+    loose_payload["data"]["list"][1]["inner"].append(3)
+    loose_payload["data"]["list"][1]["added"] = True
+
+    assert extensions == {"extra": {"nested": (1, 2)}}
+    assert data == {"list": (1, {"inner": (2,)})}
+
+
+@pytest.mark.parametrize(
+    ("record", "payload"),
+    [
+        (StringMap, {"value": [["k", {"kind": "cat", "meow": "a"}]]}),
+        (Loose, {"data": {"list": [1, {"inner": [2]}], "map": {"k": "v"}}}),
+        (Extensible, {"known": "k", "extra": {"nested": [1, 2]}}),
+    ],
+)
+def test_a_received_record_round_trips_to_plain_json(record, payload):
+    sent = record.from_json(payload).as_json()
+
+    assert sent == payload
+    assert json.loads(json.dumps(sent)) == payload
+
+
+def test_constructing_a_record_keeps_the_collections_it_is_given():
+    tags = ["a", "b"]
+    extensions = {"extra": [1]}
+
+    assert Tags(tags=tags).tags is tags
+    assert Extensible(known="k", extensions=extensions).extensions is extensions
+
+
+def test_an_outbound_tuple_where_a_list_is_expected_is_still_validated():
+    with pytest.raises(BiDiSerializationError, match=r"Tags.tags: expected str, got int 1"):
+        Tags(tags=("a", 1)).as_json()
+    with pytest.raises(BiDiSerializationError, match=r"expected a \[key, value\] pair"):
+        StringMap(value=(("k",),)).as_json()

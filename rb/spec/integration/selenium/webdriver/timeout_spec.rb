@@ -21,7 +21,7 @@ require_relative 'spec_helper'
 
 module Selenium
   module WebDriver
-    describe Timeouts, skip_unless: {bidi: false, reason: 'Not yet implemented with BiDi'} do
+    describe Timeouts do
       before do
         driver.navigate.to url_for('dynamic.html')
         driver.manage.timeouts.implicit_wait = 6
@@ -86,7 +86,36 @@ module Selenium
           expect { driver.navigate.to url_for('sleep?time=3') }.to raise_error(WebDriver::Error::TimeoutError)
         end
 
-        it 'times out if page takes too long to load after click', pending_if: {browser_family: :safari} do
+        it 'times out at the configured value',
+           flaky: {browser: :safari, reason: 'safaridriver can return before the page starts loading'} do
+          driver.manage.timeouts.page_load = 4
+          started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+          expect { driver.navigate.to url_for('sleep?time=8') }.to raise_error(WebDriver::Error::TimeoutError)
+          expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be_between(4, 7)
+        end
+
+        it 'times out at the value the session started with' do
+          driver = local_driver(timeouts: {page_load: 1000})
+
+          expect { driver.navigate.to url_for('sleep?time=3') }.to raise_error(WebDriver::Error::TimeoutError)
+        ensure
+          # Safari runs one session at a time, and the after hook resets timeouts on the shared driver
+          driver&.quit
+        end
+
+        it 'stops loading the page when it times out',
+           pending_if: [{browser: :firefox, reason: 'geckodriver does not stop a page that timed out'},
+                        {browser_family: :safari, reason: 'safaridriver does not stop a page that timed out'}] do
+          expect { driver.navigate.to url_for('slowImage?time=5') }.to raise_error(WebDriver::Error::TimeoutError)
+
+          expect(driver.execute_script('return document.readyState')).to eq('complete')
+        end
+
+        it 'times out if page takes too long to load after click',
+           flaky: {browser_family: :chromium, bidi: true,
+                   reason: 'A click navigation starting after 50 ms times out on the next command'},
+           pending_if: {browser_family: :safari} do
           driver.navigate.to url_for('page_with_link_to_slow_loading_page.html')
 
           expect {

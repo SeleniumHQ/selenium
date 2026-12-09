@@ -149,4 +149,4 @@ def test_auth_required_event(driver, pages):
         Session(driver).unsubscribe(subscriptions=[subscription])
         Network(driver).remove_listener(listener)
     assert isinstance(events[0], AuthRequiredParameters)
-    assert events[0].intercepts == [intercept]
+    assert events[0].intercepts == (intercept,)
