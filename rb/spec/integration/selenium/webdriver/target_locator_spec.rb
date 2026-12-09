@@ -318,6 +318,8 @@ module Selenium
         end
 
         describe 'unhandled alert error' do
+          let(:driver) { local_driver(unhandled_prompt_behavior: :ignore) }
+
           it 'raises an UnexpectedAlertOpenError if an alert has not been dealt with' do
             driver.navigate.to url_for('alerts.html')
             driver.find_element(id: 'alert').click
