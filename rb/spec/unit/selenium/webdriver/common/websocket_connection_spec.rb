@@ -254,6 +254,17 @@ module Selenium
 
           expect(frame).to have_received(:to_s)
         end
+
+        it 'drops a frame that fails to parse, showing its contents only at debug level' do
+          allow(JSON).to receive(:parse).and_call_original
+          debug = []
+          allow(WebDriver.logger).to receive(:debug) { |*args, &block| debug << [*args, block.call].join(' ') }
+
+          expect {
+            expect(connection.send(:process_frame, '{"id": oops}')).to eq({})
+          }.to have_error(:ws, /could not be parsed \(JSON::ParserError\)\s*\z/)
+          expect(debug.join).to include('{"id": oops}')
+        end
       end
 
       describe '#frame_dropped?' do

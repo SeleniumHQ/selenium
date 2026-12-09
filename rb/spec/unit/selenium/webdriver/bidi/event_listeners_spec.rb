@@ -240,7 +240,7 @@ module Selenium
           remote_end.emit('browsingContext.load', load.merge(extra: nested_array(WebSocketConnection::MAX_JSON_NESTING)))
           emit_load('https://example.com')
           expect(take).to eq('https://example.com')
-        }.to have_error(:ws, /Dropped a WebSocket frame that could not be parsed/)
+        }.to have_error(:ws, /Dropped a WebSocket frame that could not be parsed \(JSON::NestingError\)/)
         expect(contexts.get_tree.contexts).to eq([])
       end
 
