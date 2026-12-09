@@ -112,7 +112,8 @@ module Selenium
             expect(bridge.current_context).to eq('frame-1')
             expect(bridge.current_window).to eq('win-1')
             expect(sent('script.callFunction').first).to include(
-              'functionDeclaration' => '(index) => window.frames[index]', 'target' => {'context' => 'win-1'},
+              'functionDeclaration' => '(index) => window.frames[index]',
+              'target' => {'context' => 'win-1', 'sandbox' => 'selenium'},
               'arguments' => [{'type' => 'number', 'value' => 0}]
             )
           end

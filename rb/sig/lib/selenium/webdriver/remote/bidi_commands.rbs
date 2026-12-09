@@ -24,6 +24,8 @@ module Selenium
 
         DEFAULT_SCRIPT_TIMEOUT: Integer
 
+        FRAME_LOOKUP_SANDBOX: String
+
         @current_context: String?
 
         @frame_parents: Array[String]

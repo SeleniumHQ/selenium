@@ -30,6 +30,8 @@ module Selenium
 
         DEFAULT_SCRIPT_TIMEOUT = 30
 
+        FRAME_LOOKUP_SANDBOX = 'selenium'
+
         # @return [String] the browsing context commands act in: the window, or the frame switched to
         def current_context
           @current_context ||= window_handle
@@ -111,10 +113,11 @@ module Selenium
           milliseconds / 1000.0 if milliseconds && milliseconds >= 0
         end
 
-        # The frame's window proxy, returned by a script in its parent, names its browsing context
+        # The frame's window proxy, returned by a script in its parent, names its browsing context. A sandbox keeps
+        # page scripts that replace window.frames or contentWindow from changing the answer.
         def frame_context(frame)
           declaration = frame.is_a?(Integer) ? '(index) => window.frames[index]' : '(frame) => frame.contentWindow'
-          target = bidi_script.context_target(context: current_context)
+          target = bidi_script.context_target(context: current_context, sandbox: FRAME_LOOKUP_SANDBOX)
           result = bidi_script.call_function(function_declaration: declaration, await_promise: false, target: target,
                                              arguments: [frame_argument(frame)])
           Script.check(result).result.value.context

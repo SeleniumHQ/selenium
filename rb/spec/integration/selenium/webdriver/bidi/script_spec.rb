@@ -134,6 +134,23 @@ module Selenium
           expect(driver.script.execute('() => location.href')).to eq(url_for('blank.html'))
         end
 
+        it 'runs in the frame switched to when the page replaces how frames are found' do
+          driver.navigate.to url_for('iframes.html')
+          driver.execute_script(<<~JS)
+            Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {get() { return window; }});
+            Object.defineProperty(window, 'frames', {value: [window]});
+          JS
+
+          driver.switch_to.frame('iframe1')
+          expect(driver.script.execute('() => location.href')).to eq(url_for('formPage.html'))
+
+          driver.switch_to.default_content
+          driver.switch_to.frame(0)
+          expect(driver.script.execute('() => location.href')).to eq(url_for('formPage.html'))
+        ensure
+          driver.switch_to.default_content
+        end
+
         it 'runs in the frame switched to, until switched back' do
           driver.navigate.to url_for('iframes.html')
 
