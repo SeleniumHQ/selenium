@@ -43,7 +43,10 @@ module Selenium
           numbers = [Float::NAN, Float::INFINITY, -Float::INFINITY, -0.0].map { |value| local(value)['value'] }
 
           expect(numbers).to eq(%w[NaN Infinity -Infinity -0])
-          expect(local(2**60)).to eq('type' => 'bigint', 'value' => (2**60).to_s)
+        end
+
+        it 'passes a large integer as a number, as execute_script does' do
+          expect(local(2**60)).to eq('type' => 'number', 'value' => 2**60)
         end
 
         it 'passes collections with string keys' do
@@ -65,11 +68,16 @@ module Selenium
 
         it 'returns primitives as execute_script does' do
           results = [{'type' => 'undefined'}, {'type' => 'null'}, {'type' => 'string', 'value' => 'a'},
-                     {'type' => 'number', 'value' => 2}, {'type' => 'number', 'value' => 'Infinity'},
-                     {'type' => 'bigint', 'value' => '12'}, {'type' => 'function'}]
+                     {'type' => 'number', 'value' => 2}, {'type' => 'bigint', 'value' => '12'}, {'type' => 'function'}]
 
-          expect(results.map { |result| values.from_remote(result) })
-            .to eq([nil, nil, 'a', 2, Float::INFINITY, 12, nil])
+          expect(results.map { |result| values.from_remote(result) }).to eq([nil, nil, 'a', 2, 12, nil])
+        end
+
+        it 'returns the numbers JSON cannot hold as execute_script does' do
+          numbers = %w[NaN Infinity -Infinity -0]
+          results = numbers.map { |number| values.from_remote('type' => 'number', 'value' => number) }
+
+          expect(results).to eq([nil, nil, nil, 0])
         end
 
         it 'returns collections' do

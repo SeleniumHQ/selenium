@@ -399,6 +399,8 @@ module Selenium
           old_entry = {level: 'error', text: 'Error: Not working', timestamp: 2, stack_trace: stack_trace,
                        type: 'javascript', source: source}
           expect { expect(error.to_h).to eq(old_entry) }.to have_deprecated(:script_payload)
+          expect { expect(error.to_h { |key, value| [key.to_s, value] }).to include('text' => 'Error: Not working') }
+            .to have_deprecated(:script_payload)
           expect { expect([error[:text], error['level'], error[2]]).to eq(['Error: Not working', 'error', 2]) }
             .to have_deprecated(:script_payload)
         end

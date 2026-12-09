@@ -29,9 +29,9 @@ module Selenium
 
       module LegacyEntry
         # @deprecated Use the readers, such as #level.
-        def to_h
+        def to_h(&block)
           deprecate("#{payload_name}#to_h", "the readers of #{payload_name}")
-          legacy
+          legacy.to_h(&block)
         end
 
         # @deprecated Use the readers, such as #level.

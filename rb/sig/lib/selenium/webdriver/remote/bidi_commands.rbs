@@ -26,6 +26,8 @@ module Selenium
 
         @current_context: String?
 
+        @frame_parents: Array[String]
+
         @navigation_tracker: Navigation::Tracker?
 
         @page_load_timeout: Float | Integer
@@ -41,6 +43,14 @@ module Selenium
         def switch_to_frame: (Integer | String | Element | nil id) -> void
 
         def switch_to_parent_frame: () -> void
+
+        def get: (String url) -> untyped
+
+        def go_back: () -> untyped
+
+        def go_forward: () -> untyped
+
+        def refresh: () -> untyped
 
         def timeouts=: (Hash[String | Symbol, untyped] timeouts) -> void
 
@@ -58,7 +68,11 @@ module Selenium
 
         def frame_argument: (Integer | Element frame) -> untyped
 
-        def parent_context: () -> String?
+        def frame_parents: () -> Array[String]
+
+        def enter_window: (String window) -> void
+
+        def leave_frames: () { () -> untyped } -> untyped
 
         def web_extension_data: (String path) -> untyped
 

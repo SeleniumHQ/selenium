@@ -121,6 +121,19 @@ module Selenium
           driver.switch_to.default_content
         end
 
+        it 'runs in the window after a navigation from a frame' do
+          driver.navigate.to url_for('blank.html')
+          driver.navigate.to url_for('iframes.html')
+          driver.switch_to.frame('iframe1')
+
+          driver.navigate.refresh
+          expect(driver.script.execute('() => location.href')).to eq(url_for('iframes.html'))
+
+          driver.switch_to.frame('iframe1')
+          driver.navigate.back
+          expect(driver.script.execute('() => location.href')).to eq(url_for('blank.html'))
+        end
+
         it 'runs in the frame switched to, until switched back' do
           driver.navigate.to url_for('iframes.html')
 
@@ -159,6 +172,13 @@ module Selenium
           expect(driver.script.execute(pinned.last, 1)).to eq(2)
           expect { driver.script.execute(pinned.last, 1, timeout: 0) }.to raise_error(Error::ScriptTimeoutError)
           expect(driver.script.execute(pinned.first, 1, timeout: 0)).to eq(2)
+        end
+
+        it 'awaits a promise a pinned script returns from another frame' do
+          driver.navigate.to url_for('iframes.html')
+          pinned << driver.script.pin('() => window.frames[0].Promise.resolve(1)')
+
+          2.times { expect(driver.script.execute(pinned.last)).to eq(1) }
         end
 
         it 'runs a script that declares no parameter on each load, and again when executed' do
@@ -345,6 +365,24 @@ module Selenium
           expect(mutation).to have_attributes(kind: :attributes, attribute_name: 'data-state', old_value: nil,
                                               new_value: 'on', window_handle: driver.window_handle)
           expect(mutation.element).to eq(driver.find_element(id: 'consoleLog'))
+        ensure
+          driver.script.remove_dom_mutation_handler(handle) if handle
+        end
+
+        it 'gives the handler the new value of a namespaced attribute' do
+          driver.navigate.to log_page
+          mutations = Queue.new
+          handle = driver.script.add_dom_mutation_handler(types: [:attributes]) { |m| mutations << m }
+
+          driver.script.execute(<<~JS)
+            () => {
+              const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+              use.setAttribute('href', '#plain');
+              document.body.appendChild(use).setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#linked');
+            }
+          JS
+
+          expect(mutations.pop(timeout: 5)).to have_attributes(attribute_name: 'href', new_value: '#linked')
         ensure
           driver.script.remove_dom_mutation_handler(handle) if handle
         end

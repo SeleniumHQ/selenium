@@ -20,9 +20,8 @@ module Selenium
   module WebDriver
     class Script
       class Values
-        MAX_SAFE_INTEGER: Integer
 
-        SPECIAL_NUMBERS: Hash[String, Float]
+        SPECIAL_NUMBERS: Hash[String, Integer?]
 
         LISTS: Array[String]
 

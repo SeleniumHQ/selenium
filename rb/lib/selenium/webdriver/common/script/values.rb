@@ -27,9 +27,8 @@ module Selenium
       #
 
       class Values
-        MAX_SAFE_INTEGER = 9_007_199_254_740_991
-        SPECIAL_NUMBERS = {'NaN' => Float::NAN, '-0' => -0.0, 'Infinity' => Float::INFINITY,
-                           '-Infinity' => -Float::INFINITY}.freeze
+        # JSON has no NaN or Infinity, so execute_script returns them as null, and -0 as 0
+        SPECIAL_NUMBERS = {'NaN' => nil, '-0' => 0, 'Infinity' => nil, '-Infinity' => nil}.freeze
         LISTS = %w[array set nodelist htmlcollection].freeze
         # JSON.stringify drops these, so execute_script returns them as null
         WITHOUT_JSON_FORM = %w[undefined null function symbol].freeze
@@ -89,11 +88,7 @@ module Selenium
         end
 
         def number(value)
-          script = BiDi::Protocol::Script
-          return script::NumberValue.new(value: float(value)) if value.is_a?(Float)
-          return script::NumberValue.new(value: value) if value.abs <= MAX_SAFE_INTEGER
-
-          script::BigIntValue.new(value: value.to_s)
+          BiDi::Protocol::Script::NumberValue.new(value: value.is_a?(Float) ? float(value) : value)
         end
 
         def float(value)

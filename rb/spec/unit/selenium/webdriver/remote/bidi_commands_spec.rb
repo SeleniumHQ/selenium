@@ -69,11 +69,6 @@ module Selenium
             Struct.new(:windows) { def top_level(context) = windows.fetch(context) }.new(windows)
           end
 
-          def info(context, parent: nil)
-            {'context' => context, 'children' => [], 'clientWindow' => 'cw', 'originalOpener' => nil,
-             'url' => 'about:blank', 'userContext' => 'default', 'parent' => parent}
-          end
-
           def window_proxy(context)
             {'type' => 'success', 'realm' => 'realm-1',
              'result' => {'type' => 'window', 'value' => {'context' => context}}}
@@ -140,17 +135,30 @@ module Selenium
             expect(bridge.current_context).to eq('win-1')
           end
 
-          it 'follows a switch to the parent frame, and stays in a window that has none' do
+          it 'follows a switch to the parent frame without asking the remote end, and stays in a window' do
             replies['script.callFunction'] = window_proxy('frame-1')
             bridge.switch_to_frame(0)
+            replies['script.callFunction'] = window_proxy('frame-2')
+            bridge.switch_to_frame(0)
 
-            replies['browsingContext.getTree'] = {'contexts' => [info('frame-1', parent: 'win-1')]}
+            bridge.switch_to_parent_frame
+            expect(bridge.current_context).to eq('frame-1')
+
+            bridge.switch_to_parent_frame
             bridge.switch_to_parent_frame
             expect(bridge.current_context).to eq('win-1')
+            expect(sent('browsingContext.getTree')).to be_empty
+          end
 
-            replies['browsingContext.getTree'] = {'contexts' => [info('win-1')]}
-            bridge.switch_to_parent_frame
-            expect(bridge.current_context).to eq('win-1')
+          it 'returns to the window after a navigation from a frame' do
+            replies['script.callFunction'] = window_proxy('frame-1')
+
+            %i[go_back go_forward refresh].each do |navigation|
+              bridge.switch_to_frame(0)
+              bridge.public_send(navigation)
+
+              expect(bridge.current_context).to eq('win-1')
+            end
           end
 
           it 'asks the remote end for the window when browsing contexts are not tracked' do
