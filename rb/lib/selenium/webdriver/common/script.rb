@@ -36,8 +36,8 @@ module Selenium
     #
     # Every script given as source is a JavaScript function expression, such as "(a, b) => a + b"; its arguments
     # are its parameters. A window_handle: limits an operation to one window and its frames. Without one, #execute
-    # runs in the current window, and #pin and the handlers apply to every window, present and future. A sandbox:
-    # names an isolated world, which shares the page's DOM but not its globals.
+    # runs in the current window, or the frame switched to, and #pin and the handlers apply to every window, present
+    # and future. A sandbox: names an isolated world, which shares the page's DOM but not its globals.
     #
 
     class Script
@@ -98,7 +98,7 @@ module Selenium
       #
       # @param script [String, PinnedScript] a function expression, or what #pin returned to invoke that script
       # @param args [Array] its arguments
-      # @param window_handle [String] the window to run in, instead of the current one
+      # @param window_handle [String] the window to run in, instead of the current window or frame
       # @param sandbox [String] the isolated world to run in; a pinned script runs in its own
       # @param body [Boolean] takes the script as a function body, as Driver#execute_script does
       # @param timeout [Numeric] seconds to wait for the result, instead of the session's script timeout
@@ -108,7 +108,7 @@ module Selenium
       #
 
       def execute(script, *args, window_handle: nil, sandbox: nil, body: false, timeout: nil)
-        context = window_handle || @bridge.current_window
+        context = window_handle || @bridge.current_context
         if script.is_a?(PinnedScript)
           raise ArgumentError, 'body: applies to a script source, not to a pinned script' if body
 
@@ -135,7 +135,7 @@ module Selenium
       #
 
       def pin(script, window_handle: nil, sandbox: nil)
-        compile(script, window_handle || @bridge.current_window)
+        compile(script, window_handle || @bridge.current_context)
         key = SecureRandom.uuid
         id = @script.add_preload_script(function_declaration: preload(script, key),
                                         contexts: window_handle ? [window_handle] : unset,

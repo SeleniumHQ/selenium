@@ -76,17 +76,14 @@ module Selenium
           include BiDi::Protocol::Domains
 
           attr_reader :connection, :context_tree
-          attr_accessor :script_timeout
+          attr_accessor :script_timeout, :current_context
 
           def initialize(connection)
             @connection = connection
             @script_timeout = 30
+            @current_context = 'win-1'
             windows = {'win-1' => 'win-1', 'frame-1' => 'win-1', 'win-2' => 'win-2'}
             @context_tree = Struct.new(:windows) { def top_level(context) = windows.fetch(context) }.new(windows)
-          end
-
-          def current_window
-            'win-1'
           end
         end
       end
@@ -143,6 +140,14 @@ module Selenium
           expect(sent('script.callFunction').first['arguments']).to eq(
             [{'sharedId' => 'el-1'}, {'type' => 'number', 'value' => 2}]
           )
+        end
+
+        it 'runs in the frame switched to' do
+          bridge.current_context = 'frame-1'
+
+          script.execute('() => 1')
+
+          expect(sent('script.callFunction').first['target']).to eq('context' => 'frame-1')
         end
 
         it 'runs in the window and sandbox given' do

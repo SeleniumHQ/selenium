@@ -92,6 +92,22 @@ module Selenium
         ensure
           close_other_windows(original)
         end
+
+        it 'runs in the frame switched to, until switched back' do
+          driver.navigate.to url_for('iframes.html')
+
+          driver.switch_to.frame('iframe1')
+          expect(driver.script.execute('() => location.href')).to eq(url_for('formPage.html'))
+
+          driver.switch_to.parent_frame
+          expect(driver.script.execute('() => location.href')).to eq(url_for('iframes.html'))
+
+          driver.switch_to.frame(0)
+          driver.switch_to.default_content
+          expect(driver.script.execute('() => location.href')).to eq(url_for('iframes.html'))
+        ensure
+          driver.switch_to.default_content
+        end
       end
 
       describe '#pin' do
