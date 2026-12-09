@@ -140,7 +140,7 @@ module Selenium
 
         it 'stops waiting when the listener dies on an unexpected error' do
           allow(socket).to receive(:readpartial).and_return('frame')
-          allow(connection).to receive(:process_incoming_frames).and_raise(JSON::ParserError)
+          allow(connection).to receive(:process_incoming_frames).and_raise(RuntimeError)
           allow(socket).to receive(:write) { connection.send(:attach_socket_listener) }
 
           started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -253,6 +253,19 @@ module Selenium
           connection.send(:process_frame, '{"id":1,"result":{}}')
 
           expect(frame).to have_received(:to_s)
+        end
+
+        it 'drops a frame that fails to parse, showing its contents escaped and only at debug level' do
+          allow(JSON).to receive(:parse).and_call_original
+          debug = []
+          allow(WebDriver.logger).to receive(:debug) { |*args, &block| debug << [*args, block.call].join(' ') }
+          frame = %({"id": oops,\n"forged": "line"})
+
+          expect {
+            expect(connection.send(:process_frame, frame)).to eq({})
+          }.to have_error(:ws, /could not be parsed \(JSON::ParserError\)\s*\z/)
+          expect(debug.join).to include(frame.inspect)
+          expect(debug.join).not_to include("\n")
         end
       end
 

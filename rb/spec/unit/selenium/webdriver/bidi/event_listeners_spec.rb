@@ -66,7 +66,8 @@ module Selenium
           end
 
           def push(message)
-            @inbound << WebSocket::Frame::Outgoing::Server.new(version: 13, data: JSON.generate(message),
+            @inbound << WebSocket::Frame::Outgoing::Server.new(version: 13,
+                                                               data: JSON.generate(message, max_nesting: false),
                                                                type: 'text').to_s
           end
         end
@@ -97,6 +98,10 @@ module Selenium
 
       def emit_load(url)
         remote_end.emit('browsingContext.load', load(url: url))
+      end
+
+      def nested_array(depth)
+        depth.times.reduce({type: 'undefined'}) { |value, _| {type: 'array', value: [value]} }
       end
 
       def take(queue = received)
@@ -216,6 +221,27 @@ module Selenium
           expect([take, take(second)]).to eq(%w[https://example.com https://example.com])
         }.to have_error(:bidi, /Dropped a browsingContext\.load payload that failed validation/)
         expect(received.pop(timeout: 0.2)).to be_nil
+      end
+
+      it 'delivers a script value nested deeper than the JSON library parses by default' do
+        BiDi::Protocol::Script.new(connection).add_message_listener { |payload| received << payload.data }
+
+        remote_end.emit('script.message', channel: 'c', data: nested_array(200), source: {realm: 'r'})
+
+        data = take
+        200.times { data = data.value.first }
+        expect(data).to be_a(BiDi::Protocol::Script::UndefinedValue)
+      end
+
+      it 'logs a frame nested too deeply to parse as an error and keeps the connection open' do
+        contexts.add_load_listener { |payload| received << payload.url }
+
+        expect {
+          remote_end.emit('browsingContext.load', load.merge(extra: nested_array(WebSocketConnection::MAX_JSON_NESTING)))
+          emit_load('https://example.com')
+          expect(take).to eq('https://example.com')
+        }.to have_error(:ws, /Dropped a WebSocket frame that could not be parsed \(JSON::NestingError\)/)
+        expect(contexts.get_tree.contexts).to eq([])
       end
 
       it 'drops a payload for an event with no listener silently' do
