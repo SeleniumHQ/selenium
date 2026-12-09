@@ -107,7 +107,8 @@ module Selenium
 
         described_class.new(jar, port: port).start
 
-        expect(a_request(:get, status_url)).to have_been_made.twice
+        expect(WebMock).to have_requested(:get, status_url)
+          .with(headers: {'User-Agent' => WebDriver::ClientConfig.default_user_agent}).twice
       end
 
       it 'raises Selenium::Server::Error if the server is not launched within the timeout' do
