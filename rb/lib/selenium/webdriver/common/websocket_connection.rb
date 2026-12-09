@@ -261,7 +261,9 @@ module Selenium
           msg = JSON.parse(message, max_nesting: MAX_JSON_NESTING)
         rescue JSON::ParserError => e
           WebDriver.logger.error("Dropped a WebSocket frame that could not be parsed (#{e.class})", id: :ws)
-          WebDriver.logger.debug("WebSocket <- unparsed (#{e.message})", id: :ws) { message[...MAX_LOG_MESSAGE_SIZE] }
+          WebDriver.logger.debug('WebSocket <- unparsed', id: :ws) do
+            "#{e.message[...MAX_LOG_MESSAGE_SIZE].inspect} #{message[...MAX_LOG_MESSAGE_SIZE].inspect}"
+          end
           return {}
         end
         if msg.key?('id')

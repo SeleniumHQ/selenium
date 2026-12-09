@@ -255,15 +255,17 @@ module Selenium
           expect(frame).to have_received(:to_s)
         end
 
-        it 'drops a frame that fails to parse, showing its contents only at debug level' do
+        it 'drops a frame that fails to parse, showing its contents escaped and only at debug level' do
           allow(JSON).to receive(:parse).and_call_original
           debug = []
           allow(WebDriver.logger).to receive(:debug) { |*args, &block| debug << [*args, block.call].join(' ') }
+          frame = %({"id": oops,\n"forged": "line"})
 
           expect {
-            expect(connection.send(:process_frame, '{"id": oops}')).to eq({})
+            expect(connection.send(:process_frame, frame)).to eq({})
           }.to have_error(:ws, /could not be parsed \(JSON::ParserError\)\s*\z/)
-          expect(debug.join).to include('{"id": oops}')
+          expect(debug.join).to include(frame.inspect)
+          expect(debug.join).not_to include("\n")
         end
       end
 
