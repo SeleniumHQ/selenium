@@ -107,7 +107,7 @@ jobs:
     uses: ./.github/workflows/ci-python.yml
     if: "!cancelled() && needs.targets.outputs.py != ''"
     with:
-      smoke: ${{ !(github.head_ref == 'pinned-browser-updates' && contains(github.event.pull_request.title, '(major)')) }}
+      smoke: ${{ !((github.head_ref == 'pinned-browser-updates' && contains(github.event.pull_request.title, '(major)')) || github.head_ref == 'automated-flaky-test-fix') }}
 
   ruby:
     name: Ruby
@@ -115,7 +115,7 @@ jobs:
     uses: ./.github/workflows/ci-ruby.yml
     if: "!cancelled() && needs.targets.outputs.rb != ''"
     with:
-      smoke: ${{ !(github.head_ref == 'pinned-browser-updates' && contains(github.event.pull_request.title, '(major)')) }}
+      smoke: ${{ !((github.head_ref == 'pinned-browser-updates' && contains(github.event.pull_request.title, '(major)')) || github.head_ref == 'automated-flaky-test-fix') }}
 
   rust:
     name: Rust
@@ -128,6 +128,8 @@ jobs:
     needs: [targets, wait-for-unlock]
     uses: ./.github/workflows/ci-javascript.yml
     if: "!cancelled() && needs.targets.outputs.js != ''"
+    with:
+      smoke: ${{ github.head_ref != 'automated-flaky-test-fix' }}
 
   merge-test-health:
     name: Merge Test Health
