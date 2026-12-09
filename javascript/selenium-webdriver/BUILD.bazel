@@ -126,7 +126,7 @@ VERSION = VERSIONS["javascript"]
 
 BROWSER_VERSIONS = [
     "v158",
-    "v156",
+    "v159",
     "v157",
 ]
 
