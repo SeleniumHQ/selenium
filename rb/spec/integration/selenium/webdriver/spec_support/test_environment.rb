@@ -218,8 +218,9 @@ module Selenium
           @app_server&.stop
 
           @remote_server&.stop
+          FileUtils.rm_rf(@download_directory) if @download_directory
 
-          @driver_instance = @app_server = @remote_server = nil
+          @driver_instance = @app_server = @remote_server = @download_directory = nil
         end
 
         def url_for(filename, secure: false)
@@ -404,6 +405,7 @@ module Selenium
           args << '--no-sandbox' unless Platform.windows?
           args << '--disable-dev-shm-usage' if GlobalTestEnv.rbe?
           opts[:args] = args
+          opts[:prefs] = {'download.default_directory': download_directory}.merge(opts[:prefs] || {})
           WebDriver::Options.chrome(**opts)
         end
 
@@ -413,13 +415,21 @@ module Selenium
           args << '--no-sandbox' unless Platform.windows?
           args << '--disable-dev-shm-usage' if GlobalTestEnv.rbe?
           opts[:args] = args
+          opts[:prefs] = {'download.default_directory': download_directory}.merge(opts[:prefs] || {})
           WebDriver::Options.edge(**opts)
         end
 
         def firefox_options(args: [], **opts)
           opts[:web_socket_url] = true if ENV['WEBDRIVER_BIDI'] && !opts.key?(:web_socket_url)
           args << '--headless' if ENV['HEADLESS']
+          opts[:prefs] = {'browser.download.folderList': 2, 'browser.download.dir': download_directory}
+                         .merge(opts[:prefs] || {})
           WebDriver::Options.firefox(args: args, **opts)
+        end
+
+        # Keeps specs that download files out of the user's real Downloads folder
+        def download_directory
+          @download_directory ||= Dir.mktmpdir('selenium-downloads')
         end
 
         def ie_options(**opts)
