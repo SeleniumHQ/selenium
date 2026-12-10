@@ -62,6 +62,7 @@ from urllib.parse import urlsplit
 from selenium.webdriver.common._bidi.network import (
     AuthCredentials,
     Base64Value,
+    Cookie,
     CookieHeader,
     DataType,
     Header,
@@ -160,13 +161,6 @@ def looks_like_url_pattern(value: Any) -> bool:
 # --------------------------------------------------------------------------
 
 
-def _decode_bytes_value(value: Any) -> Any:
-    """Decode a raw BiDi BytesValue dict to a plain string where possible."""
-    if isinstance(value, dict) and value.get("type") == "string":
-        return value.get("value")
-    return value
-
-
 def _bytes_value(value: Any) -> StringValue | Base64Value:
     """Encode a handler-supplied value as a ``network.BytesValue`` record."""
     if isinstance(value, (StringValue, Base64Value)):
@@ -182,46 +176,29 @@ def _bytes_value(value: Any) -> StringValue | Base64Value:
     return StringValue(value=value if isinstance(value, str) else str(value))
 
 
-def _decoded_bytes_record(value: Any) -> Any:
+def _decoded_bytes_record(value: StringValue | Base64Value) -> Any:
     """Turn a ``network.BytesValue`` record back into what handlers expect."""
     if isinstance(value, StringValue):
         return value.value
-    if isinstance(value, Base64Value):
-        return {"type": "base64", "value": value.value}
-    return _decode_bytes_value(value)
+    return {"type": "base64", "value": value.value}
 
 
-def headers_to_dict(headers: list | None) -> dict[str, str]:
-    """Convert a raw BiDi header list to a name → value mapping."""
-    result: dict[str, str] = {}
-    for header in headers or []:
-        if isinstance(header, dict) and isinstance(header.get("name"), str):
-            result[header["name"]] = _decode_bytes_value(header.get("value"))
-    return result
+def headers_to_dict(headers: list[Header]) -> dict[str, Any]:
+    """Convert a header list to a name → value mapping, the last of a repeated name winning."""
+    return {header.name: _decoded_bytes_record(header.value) for header in headers}
 
 
 def _header_records(headers: dict[str, Any] | None) -> list[Header]:
     return [Header(name=name, value=_bytes_value(value)) for name, value in (headers or {}).items()]
 
 
-def _raw_header_records(headers: list | None) -> list[Header]:
-    """Rebuild a raw BiDi header list as records, keeping repeated names."""
-    return [
-        Header(name=header["name"], value=_bytes_value(header.get("value", "")))
-        for header in headers or []
-        if isinstance(header, dict) and isinstance(header.get("name"), str)
-    ]
+def cookies_to_list(cookies: list[Cookie]) -> list[dict]:
+    """Convert request cookies to the wire-shaped dicts handlers see, with decoded values."""
+    return [{**cookie.as_json(), "value": _decoded_bytes_record(cookie.value)} for cookie in cookies]
 
 
-def cookies_to_list(cookies: list | None) -> list[dict]:
-    """Convert raw BiDi request cookies to plain dicts with decoded values."""
-    result = []
-    for cookie in cookies or []:
-        if isinstance(cookie, dict):
-            decoded = dict(cookie)
-            decoded["value"] = _decode_bytes_value(cookie.get("value"))
-            result.append(decoded)
-    return result
+def _unset_to_none(value: Any) -> Any:
+    return None if isinstance(value, UnsetType) else value
 
 
 def _cookie_name_and_value(cookie: Any) -> dict | None:
@@ -540,6 +517,11 @@ def normalize_url_patterns(patterns: Any) -> _UrlPatterns:
             raise TypeError(
                 f"A URL pattern must be a string or a mapping of pattern components, got {type(pattern).__name__}"
             )
+        if isinstance(pattern, dict) and isinstance(
+            string_pattern := _url_pattern_from_mapping(pattern), UrlPatternString
+        ):
+            # Handled as the string it wraps, so a glob in it is matched in Python like any other.
+            pattern = string_pattern.pattern
         values.append(pattern)
     if any(_is_glob(value) or _has_wildcard_component(value) for value in values):
         return _python_matched_url_patterns(values)
@@ -641,17 +623,16 @@ class Request(_Event):
 
     def __init__(self, commands, params, deferred: bool = False, merge_outcomes: bool = False):
         self._commands = commands
-        self._params = params if isinstance(params, dict) else {}
-        req = self._params.get("request", {}) or {}
-        self.url = req.get("url", "")
+        req = params.request
+        self.url = req.url
         # Handlers can rewrite self.url, so the data-URL skip keys off this.
         self._intercepted_url = self.url
-        self._request_id = req.get("request")
-        self.method = req.get("method")
-        self.headers = headers_to_dict(req.get("headers"))
-        self.cookies = cookies_to_list(req.get("cookies"))
-        self.resource_type = req.get("destination") or req.get("initiatorType")
-        self._body_size = req.get("bodySize")
+        self._request_id = req.request
+        self.method = req.method
+        self.headers = headers_to_dict(req.headers)
+        self.cookies = cookies_to_list(req.cookies)
+        self.resource_type = req.destination or req.initiator_type
+        self._body_size = req.body_size
         self.original = _Original(
             url=self.url,
             method=self.method,
@@ -937,18 +918,16 @@ class Response(_Event):
 
     def __init__(self, commands, params, deferred: bool = False, merge_outcomes: bool = False):
         self._commands = commands
-        self._params = params if isinstance(params, dict) else {}
-        req = self._params.get("request", {}) or {}
-        resp = self._params.get("response", {}) or {}
-        self._request_id = req.get("request")
-        self.url = resp.get("url") or req.get("url", "")
-        self.status: int | None = resp.get("status")
-        self.reason_phrase = resp.get("statusText")
-        self.headers = headers_to_dict(resp.get("headers"))
+        req, resp = params.request, params.response
+        self._request_id = req.request
+        self.url = resp.url or req.url
+        self.status: int | None = resp.status
+        self.reason_phrase = resp.status_text
+        self.headers = headers_to_dict(resp.headers)
         # The dict above keeps one value per name; a replacement response
         # resends these so repeated headers such as Set-Cookie survive.
-        self._original_header_records = _raw_header_records(resp.get("headers"))
-        self.mime_type = resp.get("mimeType")
+        self._original_header_records = list(resp.headers)
+        self.mime_type = resp.mime_type
         self.cookies: list = []
         self.body: str | None = None
         self.original = _Original(
@@ -1102,7 +1081,7 @@ class Response(_Event):
         self._commands.provide_response(
             request=self._request_id,
             status_code=_or_unset(self.status),
-            reason_phrase=self.reason_phrase or UNSET,
+            reason_phrase=_or_unset(self.reason_phrase),
             headers=headers,
             cookies=_set_cookie_header_records(self._mutations["cookies"]) if "cookies" in self._mutations else UNSET,
             body=_bytes_value(self.body) if self.body is not None else UNSET,
@@ -1158,12 +1137,10 @@ class AuthenticationRequest(_Event):
 
     def __init__(self, commands, params, deferred: bool = False, merge_outcomes: bool = False):
         self._commands = commands
-        self._params = params if isinstance(params, dict) else {}
-        req = self._params.get("request", {}) or {}
-        resp = self._params.get("response", {}) or {}
-        self._request_id = req.get("request")
-        self.url = resp.get("url") or req.get("url", "")
-        self.challenges = [challenge for challenge in resp.get("authChallenges") or [] if isinstance(challenge, dict)]
+        req, resp = params.request, params.response
+        self._request_id = req.request
+        self.url = resp.url or req.url
+        self.challenges = [challenge.as_json() for challenge in _unset_to_none(resp.auth_challenges) or []]
         first = self.challenges[0] if self.challenges else {}
         self.realm = first.get("realm")
         self.scheme = first.get("scheme")
@@ -1277,7 +1254,7 @@ class _HandlerEntry:
         self.collector_id = collector_id
         self.removing = False
 
-    def consulted_for(self, params: dict, url: str, blocking_intercepts: set) -> bool:
+    def consulted_for(self, params: Any, url: str, blocking_intercepts: set) -> bool:
         """Whether this handler belongs to one event's chain.
 
         A handler is consulted only for events its own intercept blocked, so
@@ -1294,7 +1271,7 @@ class _HandlerEntry:
         if not self.patterns.matches(url):
             return False
         if self.user_context is not None:
-            event_user_context = params.get("userContext")
+            event_user_context = _unset_to_none(params.user_context)
             if event_user_context is None:
                 # Without it the event cannot be placed in scope, so the handler
                 # is skipped; say so, or a handler that never runs is a mystery.
@@ -1492,9 +1469,7 @@ class _BaseHandlerRegistry:
         """Hook run before each handler in the chain is called."""
 
     def _on_event(self, params) -> None:
-        if not isinstance(params, dict):
-            return
-        blocking_intercepts = set(params.get("intercepts") or []) if params.get("isBlocked") else set()
+        blocking_intercepts = set(_unset_to_none(params.intercepts) or []) if params.is_blocked else set()
         # Only resolve events paused by one of our intercepts; events blocked by
         # other subsystems are theirs to continue.
         with self._registration_lock:
