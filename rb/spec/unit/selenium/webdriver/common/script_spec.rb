@@ -425,6 +425,10 @@ module Selenium
             .to have_deprecated(:script_payload)
           expect { expect([error[:text], error['level'], error[2]]).to eq(['Error: Not working', 'error', 2]) }
             .to have_deprecated(:script_payload)
+          expect { expect(error.each_pair.to_a).to eq(old_entry.to_a) }.to have_deprecated(:script_payload)
+          expect { expect(error.values_at(0, 2)).to eq(['error', 2]) }.to have_deprecated(:script_payload)
+          expect { expect((error in {level: 'error', type: 'javascript'})).to be(true) }
+            .to have_deprecated(:script_payload)
         end
 
         it 'passes only the events of its window to a handler limited to one' do

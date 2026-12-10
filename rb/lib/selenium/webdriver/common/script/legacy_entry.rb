@@ -28,23 +28,26 @@ module Selenium
       #
 
       module LegacyEntry
-        # @deprecated Use the readers, such as #level.
-        def to_h(&block)
-          deprecate("#{payload_name}#to_h", "the readers of #{payload_name}")
-          legacy.to_h(&block)
-        end
+        STRUCT_METHODS = %i[to_h [] each each_pair members values to_a values_at size length dig select filter
+                            deconstruct deconstruct_keys].freeze
 
-        # @deprecated Use the readers, such as #level.
-        def [](member)
-          deprecate("#{payload_name}#[]", "the readers of #{payload_name}")
-          values = legacy
-          member.is_a?(Integer) ? values.values.fetch(member) : values.fetch(member.to_sym)
+        # steep:ignore:start
+        STRUCT_METHODS.each do |name|
+          # @deprecated Use the readers, such as #level.
+          define_method(name) do |*args, &block|
+            deprecate("#{payload_name}##{name}", "the readers of #{payload_name}")
+            legacy.public_send(name, *args, &block)
+          end
         end
+        # steep:ignore:end
 
         private
 
         def legacy
-          self.class::LEGACY_FIELDS.to_h { |key| [key.gsub(/([A-Z])/, '_\1').downcase.to_sym, @entry[key]] }
+          @legacy ||= begin
+            members = self.class::LEGACY_FIELDS.map { |key| key.gsub(/([A-Z])/, '_\1').downcase.to_sym }
+            ::Struct.new(*members).new(*self.class::LEGACY_FIELDS.map { |key| @entry[key] })
+          end
         end
 
         def payload_name = self.class.name.split('::').last
