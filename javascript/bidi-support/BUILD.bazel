@@ -11,4 +11,5 @@ package(default_visibility = [
 
 exports_files([
     "bidi-mutation-listener.js",
+    "dom-mutation-observer.js",
 ])

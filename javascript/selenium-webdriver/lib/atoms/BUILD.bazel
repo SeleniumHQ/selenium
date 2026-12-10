@@ -84,3 +84,10 @@ copy_file(
     out = "bidi-mutation-listener.js",
     visibility = ["//javascript/selenium-webdriver:__pkg__"],
 )
+
+copy_file(
+    name = "dom-mutation-observer",
+    src = "//javascript/bidi-support:dom-mutation-observer.js",
+    out = "dom-mutation-observer.js",
+    visibility = ["//javascript/selenium-webdriver:__pkg__"],
+)
