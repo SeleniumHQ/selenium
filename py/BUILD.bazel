@@ -3,7 +3,7 @@ load("@bazel_skylib//rules:select_file.bzl", "select_file")
 load("@py_dev_requirements//:requirements.bzl", "requirement")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:pkg.bzl", "pkg_tar")
-load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 load("@rules_python//python:packaging.bzl", "py_package", "py_wheel")
 load("@rules_python//python:pip.bzl", "compile_pip_requirements")
 load("@rules_python//python/entry_points:py_console_script_binary.bzl", "py_console_script_binary")
@@ -1541,6 +1541,29 @@ py_binary(
     main = "run_mypy.py",
     deps = [
         ":selenium",
+        requirement("mypy"),
+    ],
+)
+
+py_test(
+    name = "generated-bidi-lint",
+    size = "small",
+    srcs = ["generated_bidi_lint_test.py"],
+    args = [
+        "$(rlocationpath @multitool//tools/ruff)",
+        "$(rlocationpath :pyproject.toml)",
+        "$(rlocationpaths :create-bidi-protocol-src)",
+    ],
+    data = [
+        "pyproject.toml",
+        ":create-bidi-protocol-src",
+        "@multitool//tools/ruff",
+    ],
+    legacy_create_init = False,
+    main = "generated_bidi_lint_test.py",
+    deps = [
+        ":selenium",
+        "@rules_python//python/runfiles",
         requirement("mypy"),
     ],
 )
