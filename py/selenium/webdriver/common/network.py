@@ -85,15 +85,8 @@ _PROTOCOL_MEMBERS = frozenset(
 )
 
 
-class _RawEvent:
-    """Delivers an event to its callback as the parameters the remote end sent."""
-
-    def __init__(self, name: str) -> None:
-        self.event_class = name
-
-    @staticmethod
-    def from_json(params: Any) -> Any:
-        return params
+# The generated listener method for each event, as ``add_<name>_listener``.
+_LISTENER_NAMES = {event: name for name, event in _NetworkProtocol.EVENTS.items()}
 
 
 class Network:
@@ -500,25 +493,25 @@ class Network:
     def _remove_data_collector(self, collector_id: str) -> None:
         self._commands.remove_data_collector(collector=collector_id)
 
-    def _subscribe(self, event: str, callback: Callable) -> tuple:
-        raw_event = _RawEvent(event)
-        # The callback is in place before the subscription so no event is missed.
-        callback_id = self._connection.add_callback(raw_event, callback)
+    def _subscribe(self, event: str, listener: Callable) -> tuple:
+        add_listener = getattr(self._commands, f"add_{_LISTENER_NAMES[event]}_listener")
+        # The listener is in place before the subscription so no event is missed.
+        listener_id = add_listener(listener)
         try:
             subscription = self._session.subscribe(events=[event]).subscription
         except Exception:
-            self._connection.remove_callback(raw_event, callback_id)
+            self._commands.remove_listener(listener_id)
             raise
-        return raw_event, callback_id, subscription
+        return listener_id, subscription
 
     def _unsubscribe(self, token: tuple) -> None:
-        raw_event, callback_id, subscription = token
+        listener_id, subscription = token
         try:
             # By subscription ID, so a subscription anything else holds on the
             # same event is left alone.
             self._session.unsubscribe(subscriptions=[subscription])
         finally:
-            self._connection.remove_callback(raw_event, callback_id)
+            self._commands.remove_listener(listener_id)
 
     def _intercept_ids(self) -> set:
         return (

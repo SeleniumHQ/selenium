@@ -23,6 +23,12 @@ import warnings
 import pytest
 
 from selenium.webdriver.common import _network_handlers
+from selenium.webdriver.common._bidi.dispatcher import EventDispatcher
+from selenium.webdriver.common._bidi.network import (
+    AuthRequiredParameters,
+    BeforeRequestSentParameters,
+    ResponseStartedParameters,
+)
 from selenium.webdriver.common._bidi.network import Network as NetworkProtocol
 from selenium.webdriver.common._bidi.transport import Transport
 from selenium.webdriver.common._network_handlers import normalize_url_patterns
@@ -45,6 +51,7 @@ class FakeConnection:
         self._next_callback_id = 1
         self._next_intercept_id = 1
         self._next_collector_id = 1
+        self._receiver = None
 
     def add_callback(self, event_wrapper, callback):
         callback_id = self._next_callback_id
@@ -54,6 +61,12 @@ class FakeConnection:
 
     def remove_callback(self, event_wrapper, callback_id):
         self.removed_callbacks.append((callback_id, event_wrapper.event_class))
+
+    def attach_event_receiver(self, factory):
+        """Where the generated ``add_<event>_listener`` methods register, as on the real connection."""
+        if self._receiver is None:
+            self._receiver = RecordingDispatcher(self)
+        return self._receiver
 
     def send_cmd(self, method, params):
         """The raw send the protocol layer's Transport uses."""
@@ -93,6 +106,23 @@ class FakeConnection:
         return [c for c in self.commands if c["method"] == method]
 
 
+class RecordingDispatcher(EventDispatcher):
+    """The real dispatcher, recording listeners so tests can invoke them synchronously."""
+
+    def __init__(self, conn):
+        super().__init__()
+        self._conn = conn
+
+    def add_listener(self, event, payload_type, listener):
+        listener_id = super().add_listener(event, payload_type, listener)
+        self._conn.added_callbacks.append((listener_id, event, listener))
+        return listener_id
+
+    def remove_listener(self, listener_id):
+        self._conn.removed_callbacks.append((listener_id, listener_id.split("#")[0]))
+        super().remove_listener(listener_id)
+
+
 class FakeDriver:
     """Just enough driver: the session connection and the current window handle."""
 
@@ -120,6 +150,58 @@ def earlier_dispatch(monkeypatch):
     monkeypatch.setattr(_network_handlers, "ADR_18279_DISPATCH", False)
 
 
+_TIMING_NAMES = (
+    "timeOrigin",
+    "requestTime",
+    "redirectStart",
+    "redirectEnd",
+    "fetchStart",
+    "dnsStart",
+    "dnsEnd",
+    "connectStart",
+    "connectEnd",
+    "tlsStart",
+    "requestStart",
+    "responseStart",
+    "responseEnd",
+)
+_TIMINGS = dict.fromkeys(_TIMING_NAMES, 0.0)
+
+
+def _request_data(request_id, url, method="GET", headers=(), cookies=(), body_size=0):
+    return {
+        "request": request_id,
+        "url": url,
+        "method": method,
+        "headers": list(headers),
+        "cookies": list(cookies),
+        "headersSize": 0,
+        "bodySize": body_size,
+        "destination": "document",
+        "initiatorType": None,
+        "timings": _TIMINGS,
+    }
+
+
+def _response_data(url, status, status_text, headers=(), auth_challenges=None):
+    response = {
+        "url": url,
+        "protocol": "http/1.1",
+        "status": status,
+        "statusText": status_text,
+        "fromCache": False,
+        "headers": list(headers),
+        "mimeType": "text/html",
+        "bytesReceived": 0,
+        "headersSize": 0,
+        "bodySize": 0,
+        "content": {"size": 0},
+    }
+    if auth_challenges is not None:
+        response["authChallenges"] = list(auth_challenges)
+    return response
+
+
 def make_before_request_event(
     url="https://example.com/api/data",
     request_id="req-1",
@@ -130,23 +212,36 @@ def make_before_request_event(
     method="GET",
     body_size=0,
 ):
-    return {
-        "context": context,
-        "userContext": user_context,
-        "isBlocked": blocked,
-        "intercepts": list(intercepts),
-        "redirectCount": 0,
-        "request": {
-            "request": request_id,
-            "url": url,
-            "method": method,
-            "headers": [{"name": "accept", "value": {"type": "string", "value": "*/*"}}],
-            "cookies": [{"name": "sid", "value": {"type": "string", "value": "abc"}, "domain": "example.com"}],
-            "destination": "document",
-            "bodySize": body_size,
-        },
-        "timestamp": 1,
-    }
+    return BeforeRequestSentParameters.from_json(
+        {
+            "context": context,
+            "navigation": None,
+            "userContext": user_context,
+            "isBlocked": blocked,
+            "intercepts": list(intercepts),
+            "redirectCount": 0,
+            "request": _request_data(
+                request_id,
+                url,
+                method=method,
+                headers=[{"name": "accept", "value": {"type": "string", "value": "*/*"}}],
+                cookies=[
+                    {
+                        "name": "sid",
+                        "value": {"type": "string", "value": "abc"},
+                        "domain": "example.com",
+                        "path": "/",
+                        "size": 6,
+                        "httpOnly": False,
+                        "secure": True,
+                        "sameSite": "lax",
+                    }
+                ],
+                body_size=body_size,
+            ),
+            "timestamp": 1,
+        }
+    )
 
 
 def make_response_started_event(
@@ -157,29 +252,21 @@ def make_response_started_event(
     status=200,
     context="ctx-1",
     user_context="default",
+    headers=({"name": "content-type", "value": {"type": "string", "value": "text/html"}},),
 ):
-    return {
-        "context": context,
-        "userContext": user_context,
-        "isBlocked": blocked,
-        "intercepts": list(intercepts),
-        "redirectCount": 0,
-        "request": {
-            "request": request_id,
-            "url": url,
-            "method": "GET",
-            "headers": [],
-            "cookies": [],
-        },
-        "response": {
-            "url": url,
-            "status": status,
-            "statusText": "OK",
-            "headers": [{"name": "content-type", "value": {"type": "string", "value": "text/html"}}],
-            "mimeType": "text/html",
-        },
-        "timestamp": 1,
-    }
+    return ResponseStartedParameters.from_json(
+        {
+            "context": context,
+            "navigation": None,
+            "userContext": user_context,
+            "isBlocked": blocked,
+            "intercepts": list(intercepts),
+            "redirectCount": 0,
+            "request": _request_data(request_id, url),
+            "response": _response_data(url, status, "OK", headers=headers),
+            "timestamp": 1,
+        }
+    )
 
 
 def make_auth_required_event(
@@ -191,29 +278,19 @@ def make_auth_required_event(
     context="ctx-1",
     user_context="default",
 ):
-    return {
-        "context": context,
-        "userContext": user_context,
-        "isBlocked": blocked,
-        "intercepts": list(intercepts),
-        "redirectCount": 0,
-        "request": {
-            "request": request_id,
-            "url": url,
-            "method": "GET",
-            "headers": [],
-            "cookies": [],
-        },
-        "response": {
-            "url": url,
-            "status": 401,
-            "statusText": "Unauthorized",
-            "headers": [],
-            "mimeType": "text/html",
-            "authChallenges": list(challenges),
-        },
-        "timestamp": 1,
-    }
+    return AuthRequiredParameters.from_json(
+        {
+            "context": context,
+            "navigation": None,
+            "userContext": user_context,
+            "isBlocked": blocked,
+            "intercepts": list(intercepts),
+            "redirectCount": 0,
+            "request": _request_data(request_id, url),
+            "response": _response_data(url, 401, "Unauthorized", auth_challenges=challenges),
+            "timestamp": 1,
+        }
+    )
 
 
 def dispatch_event(conn, event):
@@ -751,7 +828,7 @@ def test_submit_short_circuits_a_handler_registered_earlier():
 
 def test_settling_twice_in_one_handler_raises():
     conn = FakeConnection()
-    params = {"request": {"url": "https://example.com/api", "request": "req-1"}}
+    params = make_before_request_event(url="https://example.com/api", request_id="req-1")
     request = Request(commands_for(conn), params, deferred=True)
 
     request.fail()
@@ -819,7 +896,7 @@ def test_mutations_continue_with_changes():
 
 def test_submit_translates_explicit_args_to_wire_format():
     conn = FakeConnection()
-    params = {"request": {"url": "https://example.com/api", "request": "request-id-3"}}
+    params = make_before_request_event(url="https://example.com/api", request_id="request-id-3")
     request = Request(commands_for(conn), params)
 
     request.submit(
@@ -840,7 +917,7 @@ def test_submit_translates_explicit_args_to_wire_format():
 
 def test_submit_args_override_staged_mutations():
     conn = FakeConnection()
-    params = {"request": {"url": "https://example.com/api", "request": "request-id-4"}}
+    params = make_before_request_event(url="https://example.com/api", request_id="request-id-4")
     request = Request(commands_for(conn), params)
 
     # A staged mutation on a different field must survive when only one field
@@ -856,7 +933,7 @@ def test_submit_args_override_staged_mutations():
 
 def test_submit_keeps_falsy_body_override():
     conn = FakeConnection()
-    params = {"request": {"url": "https://example.com/api", "request": "request-id-6"}}
+    params = make_before_request_event(url="https://example.com/api", request_id="request-id-6")
     request = Request(commands_for(conn), params)
 
     # An empty-string body is a valid value, not "unset".
@@ -868,7 +945,7 @@ def test_submit_keeps_falsy_body_override():
 
 def test_submit_skips_data_urls():
     conn = FakeConnection()
-    params = {"request": {"url": "data:image/gif;base64,R0lGODlh", "request": "request-id-1"}}
+    params = make_before_request_event(url="data:image/gif;base64,R0lGODlh", request_id="request-id-1")
     request = Request(commands_for(conn), params)
 
     request.submit()
@@ -878,7 +955,7 @@ def test_submit_skips_data_urls():
 
 def test_submit_sends_command_for_regular_urls():
     conn = FakeConnection()
-    params = {"request": {"url": "https://example.com/style.css", "request": "request-id-2"}}
+    params = make_before_request_event(url="https://example.com/style.css", request_id="request-id-2")
     request = Request(commands_for(conn), params)
 
     request.submit()
@@ -894,7 +971,7 @@ def test_submit_redirecting_to_a_data_url_still_continues_the_request():
     Otherwise the blocked HTTP request never receives network.continueRequest.
     """
     conn = FakeConnection()
-    params = {"request": {"url": "https://example.com/style.css", "request": "request-id-3"}}
+    params = make_before_request_event(url="https://example.com/style.css", request_id="request-id-3")
     request = Request(commands_for(conn), params)
 
     request.submit(url="data:text/css,body{}")
@@ -1904,7 +1981,7 @@ def test_clear_request_handlers_preserves_extra_headers():
 
 def test_provide_response_is_a_deprecated_alias_for_respond():
     conn = FakeConnection()
-    params = {"request": {"url": "https://example.com/api", "request": "req-1"}}
+    params = make_before_request_event(url="https://example.com/api", request_id="req-1")
     request = Request(commands_for(conn), params)
 
     with pytest.warns(DeprecationWarning, match="use respond instead"):
@@ -1915,7 +1992,7 @@ def test_provide_response_is_a_deprecated_alias_for_respond():
 
 def test_continue_request_is_a_deprecated_alias_for_submit():
     conn = FakeConnection()
-    params = {"request": {"url": "https://example.com/api", "request": "req-1"}}
+    params = make_before_request_event(url="https://example.com/api", request_id="req-1")
     request = Request(commands_for(conn), params)
 
     with pytest.warns(DeprecationWarning, match="use submit instead"):
@@ -1926,8 +2003,7 @@ def test_continue_request_is_a_deprecated_alias_for_submit():
 
 def test_continue_response_is_a_deprecated_alias_for_submit():
     conn = FakeConnection()
-    params = {"request": {"request": "req-1"}, "response": {"url": "https://example.com/api"}}
-    response = Response(commands_for(conn), params)
+    response = Response(commands_for(conn), make_response_started_event(url="https://example.com/api"))
 
     with pytest.warns(DeprecationWarning, match="use submit instead"):
         response.continue_response(status=503, reason_phrase="Service Unavailable", headers={"x-test": "1"})
@@ -2254,17 +2330,17 @@ def test_extra_headers_reach_a_request_a_handler_submits():
 def test_replacing_a_response_body_keeps_repeated_headers():
     conn = FakeConnection()
     network = Network(FakeDriver(conn))
-    event = make_response_started_event()
-    event["response"]["headers"] = [
+    headers = [
         {"name": "set-cookie", "value": {"type": "string", "value": "a=1"}},
         {"name": "set-cookie", "value": {"type": "string", "value": "b=2"}},
     ]
+    event = make_response_started_event(headers=headers)
 
     network.add_response_handler(lambda response: response.set_body("replaced"))
     dispatch_event(conn, event)
 
     params = conn.commands_named("network.provideResponse")[0]["params"]
-    assert params["headers"] == event["response"]["headers"]
+    assert params["headers"] == headers
 
 
 def test_replacing_a_response_body_after_clearing_its_headers_sends_none():
@@ -2301,3 +2377,50 @@ def test_an_exact_url_mixed_with_a_glob_matches_as_the_remote_end_does(url, expe
     patterns = normalize_url_patterns(["https://example.com", "https://*.example.org/**"])
 
     assert any(matcher(url) for matcher in patterns.matchers) is expected
+
+
+def test_a_glob_in_a_string_mapping_is_matched_in_python():
+    """The remote end rejects the wildcard, so the mapping is handled as the glob string it wraps."""
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    seen = []
+
+    network.add_request_handler(
+        {"type": "string", "pattern": "https://*.example.com/api/**"}, lambda request: seen.append(request.url)
+    )
+
+    params = conn.commands_named("network.addIntercept")[0]["params"]
+    assert params["urlPatterns"] == [{"type": "pattern", "protocol": "https"}]
+
+    dispatch_event(conn, make_before_request_event(url="https://shop.example.com/api/orders"))
+    dispatch_event(conn, make_before_request_event(url="https://shop.example.com/static/app.js", request_id="req-2"))
+
+    assert seen == ["https://shop.example.com/api/orders"]
+
+
+def test_replacing_a_response_body_keeps_an_empty_reason_phrase():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    def replace(response):
+        response.set_status(200, reason_phrase="")
+        response.set_body("replaced")
+
+    network.add_response_handler(replace)
+    dispatch_event(conn, make_response_started_event())
+
+    params = conn.commands_named("network.provideResponse")[0]["params"]
+    assert params["reasonPhrase"] == ""
+
+
+def test_handlers_listen_through_the_generated_listeners():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    handle = network.add_request_handler(lambda request: None)
+    network.remove_request_handler(handle)
+
+    assert [(listener_id, event) for listener_id, event, _ in conn.added_callbacks] == [
+        ("network.beforeRequestSent#1", "network.beforeRequestSent")
+    ]
+    assert conn.removed_callbacks == [("network.beforeRequestSent#1", "network.beforeRequestSent")]
