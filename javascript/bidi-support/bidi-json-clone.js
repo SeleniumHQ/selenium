@@ -73,7 +73,8 @@ function jsonClone(value) {
       // The spec leaves this result for the JSON serialization of the response, which passes it the key, and
       // omits the property when it serializes to nothing
       if (typeof toJSON === 'function') {
-        return JSON.parse(JSON.stringify({ [key]: Reflect.apply(toJSON, v, []) }))[key]
+        const serialized = JSON.parse(JSON.stringify({ [key]: Reflect.apply(toJSON, v, []) }))
+        return Object.prototype.hasOwnProperty.call(serialized, key) ? serialized[key] : undefined
       }
     }
     if (seen.includes(v)) {

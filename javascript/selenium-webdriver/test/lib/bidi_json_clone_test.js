@@ -185,7 +185,7 @@ suite(
         )
         assert.deepStrictEqual(
           await cloned(
-            '({a: {toJSON: () => undefined}, b: {toJSON: () => ({toJSON: (key) => key})}, c: [{toJSON() {}}]})',
+            '({a: {toJSON: () => undefined}, b: {toJSON: () => ({toJSON: (key) => key})}, c: [{toJSON() {}}], constructor: {toJSON() {}}})',
           ),
           { b: 'b', c: [null] },
         )
