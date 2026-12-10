@@ -172,7 +172,6 @@ class Proxy:
             "httpProxy",
             "proxyAutoconfigUrl",
             "sslProxy",
-            "noProxy",
             "socksProxy",
             "socksUsername",
             "socksPassword",
@@ -182,7 +181,19 @@ class Proxy:
             attr_value = getattr(self, proxy)
             if attr_value:
                 proxy_caps[proxy] = attr_value
+        if self.noProxy:
+            # The W3C proxy capability requires noProxy to be a list, and geckodriver rejects a string.
+            proxy_caps["noProxy"] = self._no_proxy_list()
         return proxy_caps
+
+    def _no_proxy_list(self) -> list[str]:
+        if isinstance(self.noProxy, str):
+            return [host.strip() for host in self.noProxy.split(",") if host.strip()]
+        if isinstance(self.noProxy, list):
+            if not all(isinstance(h, str) for h in self.noProxy):
+                raise TypeError("no_proxy list must contain only strings")
+            return self.noProxy
+        raise TypeError("no_proxy must be a comma-separated string or a list of strings")
 
     def to_bidi_dict(self) -> dict:
         """Convert proxy settings to BiDi format.
@@ -203,15 +214,7 @@ class Proxy:
             if self.socksVersion is not None:
                 result["socksVersion"] = self.socksVersion
             if self.noProxy:
-                # Convert comma-separated string to list
-                if isinstance(self.noProxy, str):
-                    result["noProxy"] = [host.strip() for host in self.noProxy.split(",") if host.strip()]
-                elif isinstance(self.noProxy, list):
-                    if not all(isinstance(h, str) for h in self.noProxy):
-                        raise TypeError("no_proxy list must contain only strings")
-                    result["noProxy"] = self.noProxy
-                else:
-                    raise TypeError("no_proxy must be a comma-separated string or a list of strings")
+                result["noProxy"] = self._no_proxy_list()
 
         elif proxy_type == "pac" and self.proxyAutoconfigUrl:
             result["proxyAutoconfigUrl"] = self.proxyAutoconfigUrl
