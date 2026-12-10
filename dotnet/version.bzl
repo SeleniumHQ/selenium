@@ -7,7 +7,7 @@ SE_VERSION = VERSIONS["dotnet"]
 SUPPORTED_DEVTOOLS_VERSIONS = [
     "v158",
     "v159",
-    "v157",
+    "v160",
 ]
 
 ASSEMBLY_COMPANY = "Selenium Committers"

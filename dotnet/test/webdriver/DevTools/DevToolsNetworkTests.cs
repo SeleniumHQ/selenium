@@ -17,7 +17,7 @@
 // under the License.
 // </copyright>
 
-using CurrentCdpVersion = OpenQA.Selenium.DevTools.V159;
+using CurrentCdpVersion = OpenQA.Selenium.DevTools.V160;
 
 namespace OpenQA.Selenium.Tests.DevTools;
 

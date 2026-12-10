@@ -1,7 +1,7 @@
 CDP_VERSIONS = [
     "v158",
     "v159",
-    "v157",
+    "v160",
 ]
 
 LATEST_CDP_VERSION = "v" + str(max([int(v[1:]) for v in CDP_VERSIONS]))

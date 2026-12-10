@@ -19,6 +19,6 @@
 
 module Selenium
   module DevTools
-    VERSION = '0.159.0'
+    VERSION = '0.160.0'
   end # DevTools
 end # Selenium

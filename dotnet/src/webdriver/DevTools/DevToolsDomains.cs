@@ -33,14 +33,14 @@ public abstract class DevToolsDomains
     // added to this array and to the method below.
     private static int[] SupportedDevToolsVersions =>
     [
-        157,
+        160,
         159,
         158,
     ];
 
     private static DevToolsDomains? CreateDevToolsDomain(int protocolVersion, DevToolsSession session) => protocolVersion switch
     {
-        157 => new V157.V157Domains(session),
+        160 => new V160.V160Domains(session),
         159 => new V159.V159Domains(session),
         158 => new V158.V158Domains(session),
         _ => null

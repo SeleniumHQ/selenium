@@ -16,6 +16,6 @@
 // under the License.
 
 @NullMarked
-package org.openqa.selenium.devtools.v157;
+package org.openqa.selenium.devtools.v160;
 
 import org.jspecify.annotations.NullMarked;

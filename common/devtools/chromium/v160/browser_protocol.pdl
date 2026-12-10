@@ -1223,8 +1223,11 @@ experimental domain Audits
       InteractiveContentOptionChild
       InteractiveContentLegendChild
       InteractiveContentSummaryDescendant
+      AnchorMenuDescendant
+      InteractiveContentMenuDescendant
+      TextMenuDescendant
 
-  # This issue warns about errors in the select or summary element content model.
+  # This issue warns about errors in the select, summary, or menu element content model.
   type ElementAccessibilityIssueDetails extends object
     properties
       DOM.BackendNodeId nodeId
@@ -1363,6 +1366,15 @@ experimental domain Audits
       # Frame containing the image.
       Page.FrameId frameId
 
+  # Details for issues about a page that declares viewport-fit=cover, receives
+  # a non-zero top safe-area inset (e.g. a device cutout or system status bar),
+  # but does not consume env(safe-area-inset-top) anywhere in its CSS while
+  # having DOM content likely to be occluded by that inset.
+  type ViewportFitCoverMissingSafeAreaInsetTopIssueDetails extends object
+    properties
+      # The frame that triggered the issue.
+      Page.FrameId frameId
+
   # A unique identifier for the type of issue. Each type may use one of the
   # optional fields in InspectorIssueDetails to convey more specific
   # information about the kind of issue.
@@ -1400,6 +1412,7 @@ experimental domain Audits
       EmailVerificationRequestIssue
       LazyLoadImageIssue
       WebInstallIssue
+      ViewportFitCoverMissingSafeAreaInsetTopIssue
 
   # This struct holds a list of optional fields with additional information
   # specific to the kind of issue. When adding a new issue code, please also
@@ -1437,6 +1450,7 @@ experimental domain Audits
       optional EmailVerificationRequestIssueDetails emailVerificationRequestIssueDetails
       optional LazyLoadImageIssueDetails lazyLoadImageIssueDetails
       optional WebInstallIssueDetails webInstallIssueDetails
+      optional ViewportFitCoverMissingSafeAreaInsetTopIssueDetails viewportFitCoverMissingSafeAreaInsetTopIssueDetails
 
   # A unique id for a DevTools inspector issue. Allows other entities (e.g.
   # exceptions, CDP message, console messages, etc.) to reference an issue.
@@ -1579,6 +1593,7 @@ experimental domain Autofill
 
   # Trigger autofill on a form identified by the fieldId.
   # If the field and related form cannot be autofilled, returns an error.
+  # Returns once the values have been applied to the form fields.
   command trigger
     parameters
       # Identifies a field that serves as an anchor for autofill.
@@ -1882,6 +1897,14 @@ experimental domain BluetoothEmulation
     parameters
       string address
 
+  # Simulates the ATT MTU exchange procedure from Bluetooth Core Specification
+  # Vol 3 Part F 3.4.2 establishing |mtu| for the connection to the peripheral
+  # with |address|.
+  command simulateGATTMtuChange
+    parameters
+      string address
+      integer mtu
+
   # Event for when a GATT operation of |type| to the peripheral with |address|
   # happened.
   event gattOperationReceived
@@ -1974,7 +1997,6 @@ domain Browser
       smartCard
       speakerSelection
       storageAccess
-      topLevelStorageAccess
       videoCapture
       vr
       wakeLockScreen
@@ -2135,14 +2157,21 @@ domain Browser
       # Commandline parameters
       array of string arguments
 
-  # Adds or updates a mock camera in the shared video capture device list for
+  # Adds a mock camera in the shared video capture device list for
   # test automation. The mock camera is not scoped to a particular page or
   # frame and is removed when the DevTools session that created it disconnects.
+  # Returns success after the video capture service confirms registration.
+  # Does not wait for device-list updates or devicechange events in pages.
+  # Registration failures are reported as errors.
   experimental command addMockCamera
     parameters
-      # Required non-empty identifier for the mock camera. This is mapped to an
-      # internal virtual-device identifier and is not the MediaDeviceInfo.deviceId
-      # exposed to the page.
+      # Required non-empty identifier for the mock camera within the current
+      # DevTools session. Different sessions can use the same identifier
+      # without replacing each other's cameras. This is not the
+      # MediaDeviceInfo.deviceId exposed to the page.
+      # An identifier that is already registered or being registered in this
+      # session is rejected. The existing camera or registration attempt is
+      # left unchanged, including any active streams.
       string deviceId
 
   # Chrome histogram bucket.
@@ -2246,12 +2275,6 @@ domain Browser
   experimental command executeBrowserCommand
     parameters
       BrowserCommandId commandId
-
-  # Allows a site to use privacy sandbox features that require enrollment
-  # without the site actually being enrolled. Only supported on page targets.
-  command addPrivacySandboxEnrollmentOverride
-    parameters
-      string url
 
   # Gets the current globally-applied privacy control status
   # See https://www.w3.org/TR/gpc/#get-global-privacy-control
@@ -3651,7 +3674,6 @@ domain DOM
       select-listbox
       permission-icon
       overscroll-area-parent
-      overscroll-backdrop
       skeleton
 
   # Shadow root type.
@@ -5470,16 +5492,6 @@ domain Emulation
   experimental command setSafeAreaInsetsOverride
     parameters
       SafeAreaInsets insets
-
-  # Overrides virtual keyboard geometry in CSS pixels, relative to the top-level viewport. The
-  # provided rect is used for navigator.virtualKeyboard.boundingRect, geometrychange events, and
-  # env(keyboard-inset-*) values on the inspected frame. The override applies independently of
-  # navigator.virtualKeyboard.overlaysContent so clients can preview overlay geometry without
-  # mutating page state. Values are rounded to the nearest CSS pixel. Omitting the rect clears the
-  # override.
-  experimental command setVirtualKeyboardGeometryOverride
-    parameters
-      optional DOM.Rect keyboardRect
 
   # Overrides the values of device screen dimensions (window.screen.width, window.screen.height,
   # window.innerWidth, window.innerHeight, and "device-width"/"device-height"-related CSS media
@@ -7686,6 +7698,7 @@ domain Network
       CSPViolationReport
       Preflight
       FedCM
+      EmailVerification
       Other
 
   # Unique loader identifier.
@@ -7873,6 +7886,9 @@ domain Network
       experimental optional boolean isSameSite
       # True when the resource request is ad-related.
       experimental optional boolean isAdRelated
+      # The provenance of an ad resource request, if it is ad-related and
+      # provenance is available.
+      experimental optional AdProvenance adProvenance
 
   # Details of a signed certificate timestamp (SCT).
   type SignedCertificateTimestamp extends object
@@ -8200,6 +8216,7 @@ domain Network
         SignedExchange
         preflight
         FedCM
+        EmailVerification
         other
       # Initiator JavaScript stack trace, set for Script only.
       # Requires the Debugger domain to be enabled.
@@ -9223,12 +9240,20 @@ domain Network
   experimental event directUDPSocketJoinedMulticastGroup
     parameters
       RequestId identifier
+      # Multicast group address.
       string IPAddress
+      # Source address of a source-specific multicast (SSM) membership. Absent
+      # for any-source multicast (ASM) memberships.
+      optional string sourceAddress
 
   experimental event directUDPSocketLeftMulticastGroup
     parameters
       RequestId identifier
+      # Multicast group address.
       string IPAddress
+      # Source address of a source-specific multicast (SSM) membership. Absent
+      # for any-source multicast (ASM) memberships.
+      optional string sourceAddress
 
 
   # Fired upon direct_socket.UDPSocket creation.
@@ -9750,6 +9775,8 @@ domain Network
       PreProvisionedKeyNotFound
       AttestationCertificationError
       AttestationSigningError
+      FederatedRegistrationRedirected
+      CrossSiteRefreshSessionConfig
   # LINT.ThenChange(//content/browser/devtools/protocol/network_handler.cc:DeviceBoundSessionFetchResult)
 
   # Details about a failed device bound session network request.
@@ -9793,6 +9820,7 @@ domain Network
         RefreshedAsWaiter
         TransientSigningError
         InScopeRefreshNotYetNeeded
+        Canceled
       # LINT.ThenChange(//net/device_bound_sessions/refresh_result.h:DeviceBoundSessionRefreshResult,//content/browser/devtools/protocol/network_handler.cc:DeviceBoundSessionRefreshResult)
       # If there was a fetch attempt, the result of that.
       optional DeviceBoundSessionFetchResult fetchResult
@@ -10724,7 +10752,6 @@ domain Page
       autofill
       autoplay
       bluetooth
-      browsing-topics
       camera
       captured-surface-control
       ch-dpr
@@ -10778,7 +10805,6 @@ domain Page
       hid
       identity-credentials-get
       idle-detection
-      interest-cohort
       keyboard-map
       language-detector
       language-model
@@ -10802,6 +10828,7 @@ domain Page
       publickey-credentials-remote-client-data-json
       rewriter
       screen-wake-lock
+      semantic-embedder
       serial
       smart-card
       speaker-selection
@@ -10811,6 +10838,7 @@ domain Page
       sync-xhr
       tools
       translator
+      unbounded-element
       unload
       usb
       usb-unrestricted
@@ -11669,6 +11697,11 @@ domain Page
       # loader id does not match the provided id. This prevents accidentally
       # reloading an unintended target in case there's a racing navigation.
       experimental optional Network.LoaderId loaderId
+      # If true and the page has POST data, the browser shows the form
+      # resubmission dialog before the reload. The command returns after the
+      # user responds to the dialog. If the user cancels the dialog, the
+      # command returns an error. The default value is false.
+      experimental optional boolean checkForRepost
 
   # Deprecated, please use removeScriptToEvaluateOnNewDocument instead.
   experimental deprecated command removeScriptToEvaluateOnLoad
@@ -11873,6 +11906,15 @@ domain Page
       optional integer maxHeight
       # Maximum frame rate in frames per second.
       optional integer frameRate
+      # The area to record. Defaults to `target`.
+      experimental optional enum captureArea
+        # Records only the target page.
+        target
+        # Records the browser window that shows the target, like window
+        # capture with getDisplayMedia(). If the target is a docked DevTools
+        # window, the window shows DevTools and the inspected page. Only
+        # available to trusted clients and to embedders that support it.
+        browserWindow
     returns
       # A handle of the stream that holds resulting screencast data.
       experimental IO.StreamHandle stream
@@ -12803,6 +12845,9 @@ experimental domain Preload
       PrerenderHostReused
       FormSubmitWhenPrerendering
       CrossDocumentRestart
+      PrefetchFailedCrossOriginSubframe
+      UnexpectedMainFrameNavigation
+      AudioOutput
 
   # Fired when a preload enabled state is updated.
   event preloadEnabledStateUpdated
@@ -14193,7 +14238,13 @@ domain Target
       experimental optional Page.FrameId parentFrameId
       experimental optional Browser.BrowserContextID browserContextId
       # Provides additional details for specific target types. For example, for
-      # the type of "page", this may be set to "prerender".
+      # the type of "page", this may be set to "prerender", and for "tab", this
+      # may be set to "unloaded". An unloaded tab has a history entry, but no
+      # document for it: for example, after the tab was discarded, after
+      # session restore without load, or after the renderer crashed. The tab
+      # stays unloaded until a new document commits. A new tab that has not
+      # navigated is not unloaded. Target.targetInfoChanged reports changes of
+      # this value for tabs.
       experimental optional string subtype
       # Embedder-specific target metadata. This is only set for targets of
       # type "tab".
@@ -14230,6 +14281,13 @@ domain Target
 
   # Activates (focuses) the target.
   command activateTarget
+    parameters
+      TargetID targetId
+
+  # Starts loading an unloaded tab target without focusing it and returns
+  # without waiting for the load to finish. Does nothing if the tab is already
+  # loaded, is loading, or crashed.
+  experimental command loadTarget
     parameters
       TargetID targetId
 
@@ -14613,8 +14671,27 @@ domain Tracing
       chrome
       system
 
+  # Returns a snapshot of the trace data recorded so far by the active tracing
+  # session, without stopping it. Data sources are flushed before the snapshot
+  # is taken.
+  experimental command clone
+    returns
+      # A handle of the stream that holds the snapshot as an uncompressed
+      # Perfetto protobuf trace, regardless of the session's `streamFormat` and
+      # `streamCompression`.
+      IO.StreamHandle stream
+
   # Stop trace events collection.
   command end
+
+  # Flushes the data sources of the active tracing session into its trace
+  # buffer, e.g. to make data sources that only emit data when flushed (such as
+  # heap profilers) take a snapshot. The flushed data is part of the trace
+  # returned by `end` or `clone`.
+  experimental command flush
+    returns
+      # Whether all data sources acknowledged the flush before it timed out.
+      boolean success
 
   # Gets supported tracing categories.
   experimental command getCategories
@@ -15220,15 +15297,24 @@ experimental domain WebMCP
       Canceled
       Error
 
+  # Unique identifier of a registered tool. A new identifier is created every time a tool is registered, so a tool that
+  # is unregistered and then registered again under the same name gets a different identifier. Clients should treat it
+  # as an opaque string.
+  type ToolId extends string
+
   # Definition of a tool that can be invoked.
   type Tool extends object
     properties
+      # Tool identifier.
+      ToolId toolId
       # Tool name.
       string name
       # Tool description.
       string description
       # Schema for the tool's input parameters.
       optional object inputSchema
+      # Schema for the tool's output structure.
+      optional object outputSchema
       # Optional annotations for the tool.
       optional Annotation annotations
       # Frame identifier associated with the tool registration.
@@ -15246,13 +15332,19 @@ experimental domain WebMCP
   # Disables the WebMCP domain.
   command disable
 
-   # Invokes a registered tool.
+  # Invokes a registered tool. Exactly one of `toolId` and `toolName` must be specified; the command fails if both or
+  # neither are.
   command invokeTool
     parameters
       # Frame in which to invoke the tool.
       Page.FrameId frameId
-      # Name of the tool to invoke.
-      string toolName
+      # Identifier of the tool to invoke, as reported in `Tool.toolId`. Invokes exactly that tool, and fails if it is no
+      # longer registered, even if a different tool has since been registered under the same name.
+      optional ToolId toolId
+      # Name of the tool to invoke. Deprecated: invokes whichever tool is registered under this name when the command
+      # is handled, which may not be the tool the client observed if the page has since replaced it. Use `toolId`
+      # instead.
+      deprecated optional string toolName
       # Input parameters for the tool, matching the tool's inputSchema.
       object input
     returns
@@ -15274,6 +15366,8 @@ experimental domain WebMCP
   # Definition of a tool that was removed.
   type RemovedTool extends object
     properties
+      # Identifier of the removed tool.
+      ToolId toolId
       # Tool name.
       string name
       # Frame identifier associated with the tool registration.
@@ -15288,14 +15382,18 @@ experimental domain WebMCP
   # Event fired when a tool invocation starts.
   event toolInvoked
     parameters
-      # Name of the tool to invoke.
-      string toolName
       # Frame id
       Page.FrameId frameId
       # Invocation identifier.
       string invocationId
       # The input parameters used for the invocation.
       string input
+      # Name of the tool to invoke. Missing if the tool was invoked by its identifier, but could not be found (e.g.,
+      # it was already unregistered), so its name could not be recovered.
+      optional string toolName
+      # Identifier of the tool to invoke. Missing if the tool was invoked by name, but could not be found, so its
+      # identifier could not be recovered.
+      optional ToolId toolId
 
   # Event fired when a tool invocation completes or fails.
   event toolResponded

@@ -15,21 +15,21 @@
 // specific language governing permissions and limitations
 // under the License.
 
-package org.openqa.selenium.devtools.v157;
+package org.openqa.selenium.devtools.v160;
 
 import java.util.Optional;
 import org.openqa.selenium.devtools.Command;
 import org.openqa.selenium.devtools.DevTools;
 import org.openqa.selenium.devtools.Event;
 import org.openqa.selenium.devtools.idealized.Javascript;
-import org.openqa.selenium.devtools.v157.page.Page;
-import org.openqa.selenium.devtools.v157.page.model.ScriptIdentifier;
-import org.openqa.selenium.devtools.v157.runtime.Runtime;
-import org.openqa.selenium.devtools.v157.runtime.model.BindingCalled;
+import org.openqa.selenium.devtools.v160.page.Page;
+import org.openqa.selenium.devtools.v160.page.model.ScriptIdentifier;
+import org.openqa.selenium.devtools.v160.runtime.Runtime;
+import org.openqa.selenium.devtools.v160.runtime.model.BindingCalled;
 
-public class v157Javascript extends Javascript<ScriptIdentifier, BindingCalled> {
+public class v160Javascript extends Javascript<ScriptIdentifier, BindingCalled> {
 
-  public v157Javascript(DevTools devtools) {
+  public v160Javascript(DevTools devtools) {
     super(devtools);
   }
 

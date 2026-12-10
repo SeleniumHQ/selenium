@@ -1,4 +1,4 @@
-// <copyright file="V157Domains.cs" company="Selenium Committers">
+// <copyright file="V160Domains.cs" company="Selenium Committers">
 // Licensed to the Software Freedom Conservancy (SFC) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
@@ -17,38 +17,38 @@
 // under the License.
 // </copyright>
 
-namespace OpenQA.Selenium.DevTools.V157;
+namespace OpenQA.Selenium.DevTools.V160;
 
 /// <summary>
-/// Class containing the domain implementation for version 157 of the DevTools Protocol.
+/// Class containing the domain implementation for version 160 of the DevTools Protocol.
 /// </summary>
-public class V157Domains : DevToolsDomains
+public class V160Domains : DevToolsDomains
 {
     private readonly DevToolsSessionDomains domains;
-    private readonly Lazy<V157Network> network;
-    private readonly Lazy<V157JavaScript> javaScript;
-    private readonly Lazy<V157Target> target;
-    private readonly Lazy<V157Log> log;
+    private readonly Lazy<V160Network> network;
+    private readonly Lazy<V160JavaScript> javaScript;
+    private readonly Lazy<V160Target> target;
+    private readonly Lazy<V160Log> log;
 
     /// <summary>
-    /// Initializes a new instance of the V157Domains class.
+    /// Initializes a new instance of the V160Domains class.
     /// </summary>
     /// <param name="session">The DevToolsSession to use with this set of domains.</param>
     /// <exception cref="ArgumentNullException">If <paramref name="session"/> is <see langword="null"/>.</exception>
-    public V157Domains(DevToolsSession session)
+    public V160Domains(DevToolsSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
         this.domains = new DevToolsSessionDomains(session);
-        this.network = new Lazy<V157Network>(() => new V157Network(domains.Network, domains.Fetch));
-        this.javaScript = new Lazy<V157JavaScript>(() => new V157JavaScript(domains.Runtime, domains.Page));
-        this.target = new Lazy<V157Target>(() => new V157Target(domains.Target));
-        this.log = new Lazy<V157Log>(() => new V157Log(domains.Log));
+        this.network = new Lazy<V160Network>(() => new V160Network(domains.Network, domains.Fetch));
+        this.javaScript = new Lazy<V160JavaScript>(() => new V160JavaScript(domains.Runtime, domains.Page));
+        this.target = new Lazy<V160Target>(() => new V160Target(domains.Target));
+        this.log = new Lazy<V160Log>(() => new V160Log(domains.Log));
     }
 
     /// <summary>
     /// Gets the DevTools Protocol version for which this class is valid.
     /// </summary>
-    public static int DevToolsVersion => 157;
+    public static int DevToolsVersion => 160;
 
     /// <summary>
     /// Gets the version-specific domains for the DevTools session. This value must be cast to a version specific type to be at all useful.

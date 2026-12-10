@@ -1,4 +1,4 @@
-// <copyright file="V157Target.cs" company="Selenium Committers">
+// <copyright file="V160Target.cs" company="Selenium Committers">
 // Licensed to the Software Freedom Conservancy (SFC) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
@@ -18,23 +18,23 @@
 // </copyright>
 
 using System.Collections.ObjectModel;
-using OpenQA.Selenium.DevTools.V157.Target;
+using OpenQA.Selenium.DevTools.V160.Target;
 
-namespace OpenQA.Selenium.DevTools.V157;
+namespace OpenQA.Selenium.DevTools.V160;
 
 /// <summary>
-/// Class providing functionality for manipulating targets for version 157 of the DevTools Protocol
+/// Class providing functionality for manipulating targets for version 160 of the DevTools Protocol
 /// </summary>
-public class V157Target : DevTools.Target
+public class V160Target : DevTools.Target
 {
     private readonly TargetAdapter adapter;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="V157Target"/> class.
+    /// Initializes a new instance of the <see cref="V160Target"/> class.
     /// </summary>
     /// <param name="adapter">The adapter for the Target domain.</param>
     /// <exception cref="ArgumentNullException">If <paramref name="adapter"/> is <see langword="null"/>.</exception>
-    public V157Target(TargetAdapter adapter)
+    public V160Target(TargetAdapter adapter)
     {
         ArgumentNullException.ThrowIfNull(adapter);
         this.adapter = adapter;

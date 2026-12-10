@@ -128,7 +128,7 @@ SE_VERSION = VERSIONS["python"]
 BROWSER_VERSIONS = [
     "v158",
     "v159",
-    "v157",
+    "v160",
 ]
 
 TEST_DEPS = [

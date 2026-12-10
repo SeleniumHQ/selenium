@@ -15,15 +15,15 @@
 // specific language governing permissions and limitations
 // under the License.
 
-package org.openqa.selenium.devtools.v157;
+package org.openqa.selenium.devtools.v160;
 
 import com.google.auto.service.AutoService;
 import org.openqa.selenium.devtools.CdpInfo;
 
 @AutoService(CdpInfo.class)
-public class v157CdpInfo extends CdpInfo {
+public class v160CdpInfo extends CdpInfo {
 
-  public v157CdpInfo() {
-    super(157, v157Domains::new);
+  public v160CdpInfo() {
+    super(160, v160Domains::new);
   }
 }
