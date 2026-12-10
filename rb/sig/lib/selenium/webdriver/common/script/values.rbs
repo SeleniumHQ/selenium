@@ -20,12 +20,9 @@ module Selenium
   module WebDriver
     class Script
       class Values
-
         SPECIAL_NUMBERS: Hash[String, Integer?]
 
         LISTS: Array[String]
-
-        WITHOUT_JSON_FORM: Array[String]
 
         ELEMENT_NODE: Integer
 
@@ -33,27 +30,33 @@ module Selenium
 
         WINDOW_KEY: String
 
+        FRAME_KEY: String
+
         @bridge: untyped
 
         def initialize: (untyped bridge) -> void
 
-        def local_value: (untyped value) -> untyped
+        def arguments: (Array[untyped] args) -> Array[untyped]
 
         def from_remote: (untyped remote) -> untyped
 
+        def logged: (untyped remote) -> untyped
+
         private
 
-        def structured: (String type, Hash[String, untyped] remote) -> untyped
+        def local_value: (untyped value) -> untyped
 
-        def collection: (Array[untyped] | Hash[untyped, untyped] value) -> untyped
+        def object: (Hash[String, untyped] hash) -> untyped
 
-        def number: (Numeric value) -> untyped
+        def clone: (untyped remote, Array[String?] ancestors, Hash[String, Hash[String, untyped]] seen) -> untyped
 
-        def float: (Float value) -> (String | Float)
+        def first_sent: (Hash[String, untyped] remote, Array[String?] ancestors, Hash[String, Hash[String, untyped]] seen) -> Hash[String, untyped]
 
-        def entries: (untyped pairs) -> Hash[String, untyped]
+        def properties: (Hash[String, untyped] remote, Array[String?] ancestors, Hash[String, Hash[String, untyped]] seen) -> untyped
 
-        def node: (Hash[String, untyped] remote) -> (Element | ShadowRoot | nil)
+        def node: (Hash[String, untyped] remote) -> Hash[String, untyped]
+
+        def window: (String context) -> Hash[String, String]
       end
     end
   end

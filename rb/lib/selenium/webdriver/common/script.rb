@@ -259,7 +259,7 @@ module Selenium
 
       def call(declaration, args, context, sandbox, timeout)
         target = BiDi::Protocol::Script::ContextTarget.new(context: context, sandbox: sandbox || unset)
-        arguments = args.map { |arg| @values.local_value(arg) }
+        arguments = @values.arguments(args)
         timeout ||= @bridge.script_timeout
         # BiDi has no script timeout, so the binding stops waiting for the result. Timeout.timeout does not limit 0,
         # so then a promise is left unawaited and times out, as in Driver#execute_script

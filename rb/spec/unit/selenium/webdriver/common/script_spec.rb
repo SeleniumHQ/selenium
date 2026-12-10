@@ -72,13 +72,14 @@ module Selenium
       end
 
       let(:bridge_class) do
-        Class.new do
+        Class.new(Remote::Bridge) do
           include BiDi::Protocol::Domains
 
           attr_reader :connection, :context_tree
           attr_accessor :script_timeout, :current_context
 
           def initialize(connection)
+            super(http_client: nil)
             @connection = connection
             @script_timeout = 30
             @current_context = 'win-1'

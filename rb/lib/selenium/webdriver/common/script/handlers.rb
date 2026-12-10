@@ -185,7 +185,7 @@ module Selenium
           return if handlers.empty?
 
           payload = if kind == :console_message
-                      arguments = Array(entry['args']).map { |arg| @values.from_remote(arg) }
+                      arguments = Array(entry['args']).map { |arg| @values.logged(arg) }
                       ConsoleMessage.new(entry, arguments: arguments, window_handle: window_handle)
                     else
                       JavaScriptError.new(entry, window_handle: window_handle)

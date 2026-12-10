@@ -321,6 +321,23 @@ module Selenium
           unwrap_script_result result
         end
 
+        def unwrap_script_result(arg)
+          case arg
+          when Array
+            arg.map { |e| unwrap_script_result(e) }
+          when Hash
+            element_id = element_id_from(arg)
+            return Bridge.element_class.new(self, element_id) if element_id
+
+            shadow_root_id = shadow_root_id_from(arg)
+            return ShadowRoot.new self, shadow_root_id if shadow_root_id
+
+            arg.each { |k, v| arg[k] = unwrap_script_result(v) }
+          else
+            arg
+          end
+        end
+
         #
         # cookies
         #
@@ -663,23 +680,6 @@ module Selenium
 
         def commands(command)
           command_list[command] || Bridge.extra_commands[command]
-        end
-
-        def unwrap_script_result(arg)
-          case arg
-          when Array
-            arg.map { |e| unwrap_script_result(e) }
-          when Hash
-            element_id = element_id_from(arg)
-            return Bridge.element_class.new(self, element_id) if element_id
-
-            shadow_root_id = shadow_root_id_from(arg)
-            return ShadowRoot.new self, shadow_root_id if shadow_root_id
-
-            arg.each { |k, v| arg[k] = unwrap_script_result(v) }
-          else
-            arg
-          end
         end
 
         def element_id_from(id)
