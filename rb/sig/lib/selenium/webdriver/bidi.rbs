@@ -19,6 +19,8 @@
 module Selenium
   module WebDriver
     class BiDi
+      STACK_OVERFLOW_ERRORS: Array[singleton(Exception)]
+
       @ws: WebSocketConnection
 
       @session: Session
