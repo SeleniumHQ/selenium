@@ -183,24 +183,54 @@ suite(
           assert.strictEqual(await revealed.getAttribute('data-__webdriver_id'), null)
         })
 
-        it('leaves out values an attribute change has no counterpart for', async function () {
+        it('reports each change with its own values when changes are batched', async function () {
           const records = await observe(['attributes'])
           const revealed = driver.findElement({ id: 'revealed' })
           const revealedId = await revealed.getId()
-          const titleRecord = (predicate, message) =>
-            waitForRecord(
-              records,
-              (r) => r.element.sharedId === revealedId && r.attributeName.value === 'title' && predicate(r),
-              message,
-            )
 
-          await driver.executeScript("arguments[0].setAttribute('title', 'added')", revealed)
-          const added = await titleRecord((r) => !('oldValue' in r), 'Timed out waiting for attribute addition')
-          await driver.executeScript("arguments[0].removeAttribute('title')", revealed)
-          const removed = await titleRecord((r) => !('newValue' in r), 'Timed out waiting for attribute removal')
+          await driver.executeScript(
+            "arguments[0].setAttribute('title', 'added'); arguments[0].removeAttribute('title')",
+            revealed,
+          )
+          const removed = await waitForRecord(
+            records,
+            (r) => r.element.sharedId === revealedId && r.attributeName.value === 'title' && 'oldValue' in r,
+            'Timed out waiting for attribute removal',
+          )
+          const added = records.find(
+            (r) => r.element.sharedId === revealedId && r.attributeName.value === 'title' && !('oldValue' in r),
+          )
 
           assert.strictEqual(added.newValue.value, 'added')
           assert.strictEqual(removed.oldValue.value, 'added')
+          assert.ok(!('newValue' in removed))
+        })
+
+        it('reports the namespace of a namespaced attribute', async function () {
+          const records = await observe(['attributes'])
+          const revealed = driver.findElement({ id: 'revealed' })
+          const revealedId = await revealed.getId()
+          const xlink = 'http://www.w3.org/1999/xlink'
+
+          await driver.executeScript(
+            "arguments[0].setAttribute('href', 'plain'); arguments[0].setAttributeNS(arguments[1], 'xlink:href', 'linked')",
+            revealed,
+            xlink,
+          )
+          const linked = await waitForRecord(
+            records,
+            (r) => r.element.sharedId === revealedId && 'attributeNamespace' in r,
+            'Timed out waiting for namespaced attribute record',
+          )
+          const plain = records.find(
+            (r) =>
+              r.element.sharedId === revealedId && r.attributeName.value === 'href' && !('attributeNamespace' in r),
+          )
+
+          assert.strictEqual(linked.attributeName.value, 'href')
+          assert.strictEqual(linked.attributeNamespace.value, xlink)
+          assert.strictEqual(linked.newValue.value, 'linked')
+          assert.strictEqual(plain.newValue.value, 'plain')
         })
 
         it('reports only the requested kinds', async function () {
