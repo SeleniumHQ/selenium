@@ -16,6 +16,8 @@
 # under the License.
 
 
+from collections.abc import Iterator
+
 from selenium.common.exceptions import NoSuchElementException, UnexpectedTagNameException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webelement import WebElement
@@ -114,32 +116,14 @@ class Select:
         Raises:
             NoSuchElementException: If there is no option with specified text in SELECT
         """
-        xpath = f".//option[normalize-space(.) = {self._escape_string(text)}]"
-        opts = self._el.find_elements(By.XPATH, xpath)
         matched = False
-        for opt in opts:
+        for opt in self._find_options_by_visible_text(text):
             if not self._has_css_property_and_visible(opt):
                 raise NoSuchElementException(f"Invisible option with text: {text}")
             self._set_selected(opt)
             if not self.is_multiple:
                 return
             matched = True
-
-        if len(opts) == 0 and " " in text:
-            sub_string_without_space = self._get_longest_token(text)
-            if sub_string_without_space == "":
-                candidates = self.options
-            else:
-                xpath = f".//option[contains(.,{self._escape_string(sub_string_without_space)})]"
-                candidates = self._el.find_elements(By.XPATH, xpath)
-            for candidate in candidates:
-                if text == candidate.text:
-                    if not self._has_css_property_and_visible(candidate):
-                        raise NoSuchElementException(f"Invisible option with text: {text}")
-                    self._set_selected(candidate)
-                    if not self.is_multiple:
-                        return
-                    matched = True
 
         if not matched:
             raise NoSuchElementException(f"Could not locate element with visible text: {text}")
@@ -212,15 +196,31 @@ class Select:
         if not self.is_multiple:
             raise NotImplementedError("You may only deselect options of a multi-select")
         matched = False
-        xpath = f".//option[normalize-space(.) = {self._escape_string(text)}]"
-        opts = self._el.find_elements(By.XPATH, xpath)
-        for opt in opts:
+        for opt in self._find_options_by_visible_text(text):
             if not self._has_css_property_and_visible(opt):
                 raise NoSuchElementException(f"Invisible option with text: {text}")
             self._unset_selected(opt)
             matched = True
         if not matched:
             raise NoSuchElementException(f"Could not locate element with visible text: {text}")
+
+    def _find_options_by_visible_text(self, text: str) -> Iterator[WebElement]:
+        xpath = f".//option[normalize-space(.) = {self._escape_string(text)}]"
+        opts = self._el.find_elements(By.XPATH, xpath)
+        yield from opts
+
+        # normalize-space() does not treat every space the browser renders as whitespace
+        # (e.g. &nbsp;), so fall back to comparing the rendered text.
+        if len(opts) == 0 and " " in text:
+            sub_string_without_space = self._get_longest_token(text)
+            if sub_string_without_space == "":
+                candidates = self.options
+            else:
+                xpath = f".//option[contains(.,{self._escape_string(sub_string_without_space)})]"
+                candidates = self._el.find_elements(By.XPATH, xpath)
+            for candidate in candidates:
+                if text == candidate.text:
+                    yield candidate
 
     def _set_selected(self, option) -> None:
         if not option.is_selected():
