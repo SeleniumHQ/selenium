@@ -45,6 +45,7 @@ jobs:
       contents: read
     outputs:
       changed: ${{ steps.fix.outputs.changed }}
+      matrix: ${{ steps.fix.outputs.matrix }}
     steps:
       - name: Checkout source tree
         uses: actions/checkout@v6
@@ -84,8 +85,16 @@ jobs:
             echo "$outside"
             exit 1
           fi
+          targets=.local/flaky-agent/targets.txt
+          if [ ! -s "$targets" ] || grep -vqE '^(Linux|macOS|Windows) //[A-Za-z0-9_./+-]*:[A-Za-z0-9_./+-]+$' "$targets"; then
+            echo "::error::The agent changed files without listing valid targets to verify"
+            exit 1
+          fi
           git diff --staged --binary > changes.patch
           echo "changed=true" >> "$GITHUB_OUTPUT"
+          jq -Rnc '[inputs | split(" ") | {os: {Linux: "ubuntu", macOS: "macos", Windows: "windows"}[.[0]], target: .[1]}]
+                   | group_by(.os) | map({os: .[0].os, targets: (map(.target) | join(" "))})' "$targets" \
+            | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
       - name: Upload patch
         if: steps.fix.outputs.changed == 'true'
         uses: actions/upload-artifact@v7
@@ -102,9 +111,34 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+  verify:
+    name: Verify
+    needs: investigate
+    if: needs.investigate.outputs.changed == 'true'
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.investigate.outputs.matrix) }}
+    uses: ./.github/workflows/bazel.yml
+    with:
+      name: Verify (${{ matrix.os }})
+      os: ${{ matrix.os }}
+      needs-display: true
+      safari-preview: ${{ contains(matrix.targets, 'safari-preview') }}
+      # The transient-download retry runs this again, after the patch is already applied
+      run: >
+        if git diff --quiet; then
+        gh run download "$GITHUB_RUN_ID" --name automated-fix-patch --dir "$RUNNER_TEMP" &&
+        git apply "$RUNNER_TEMP/changes.patch"; fi &&
+        bazel test --config=gh-browser --flaky_test_attempts=1 --test_output=errors
+        ${{ matrix.targets }}
+
   pull-request:
     name: Open Draft PR
-    needs: investigate
+    needs: [investigate, verify]
     if: needs.investigate.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -144,7 +178,7 @@ jobs:
   on-failure:
     name: On Flaky Test Agent Failure
     runs-on: ubuntu-latest
-    needs: [investigate, pull-request]
+    needs: [investigate, verify, pull-request]
     if: failure() || cancelled()
     steps:
       - name: Slack Notification

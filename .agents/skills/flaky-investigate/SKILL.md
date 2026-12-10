@@ -51,10 +51,11 @@ Do not fix anything unless asked; otherwise offer the fixes worth making. When a
 
 The nightly Flaky Test Agent workflow runs this skill with no one to ask, and opens a draft PR from whatever you change.
 
-- Fix every browser bug and stale guard whose fix is only a guard change, plus at most one other finding. If none meets the bar above, change nothing.
+- Fix every browser bug and stale guard whose fix is only a guard change, plus the other findings in at most one more target. If none meets the bar above, change nothing.
 - Edit only test code under `rb/spec`, `py/test`, `java/test`, `dotnet/test`, or `javascript/selenium-webdriver/test`.
 - Write the report to `.local/flaky-agent/summary.md`. Its first line is the commit message for your fixes with a prefix for each binding you changed, such as `[rb] wait for the alert before reading its text` or `[py][rb] update Safari guards`, or `No fix` if you changed nothing. For each fix, explain the cause and why the change removes it.
-- Do not commit, push, or run Bazel; the workflow opens the PR and its CI runs the tests.
+- Write `.local/flaky-agent/targets.txt` with one line per target you fixed, giving the OS it failed on as the survey table shows it and the full label, such as `macOS //rb/spec/integration/selenium/webdriver:navigation-safari`. The workflow runs exactly these before opening the PR.
+- Do not commit, push, or run Bazel.
 
 ## Notes
 
