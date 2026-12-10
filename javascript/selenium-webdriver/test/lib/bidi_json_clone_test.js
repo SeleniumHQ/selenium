@@ -185,6 +185,12 @@ suite(
         )
         assert.deepStrictEqual(
           await cloned(
+            '({a: {toJSON: () => undefined}, b: {toJSON: () => ({toJSON: (key) => key})}, c: [{toJSON() {}}]})',
+          ),
+          { b: 'b', c: [null] },
+        )
+        assert.deepStrictEqual(
+          await cloned(
             '(() => { const f = document.createElement("iframe"); document.body.append(f); const w = f.contentWindow; f.remove(); return w })()',
           ),
           { error: 'stale element reference' },

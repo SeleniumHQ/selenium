@@ -41,7 +41,7 @@ function jsonClone(value) {
   const stale = (element) => !element.isConnected || inactive(element)
   const seen = []
 
-  const clone = (v) => {
+  const clone = (v, key = '') => {
     if (v === undefined || v === null) {
       return null
     }
@@ -70,26 +70,30 @@ function jsonClone(value) {
     }
     if (Object.prototype.hasOwnProperty.call(v, 'toJSON')) {
       const toJSON = v.toJSON
-      // The spec leaves this result uncloned, for the JSON serialization of the response
+      // The spec leaves this result for the JSON serialization of the response, which passes it the key, and
+      // omits the property when it serializes to nothing
       if (typeof toJSON === 'function') {
-        const json = JSON.stringify(toJSON.call(v))
-        return json === undefined ? null : JSON.parse(json)
+        return JSON.parse(JSON.stringify({ [key]: Reflect.apply(toJSON, v, []) }))[key]
       }
     }
     if (seen.includes(v)) {
       throw new Refusal('javascript error', 'cyclic object value')
     }
     seen.push(v)
-    const result = Array.isArray(v) || collections.includes(tag(v)) ? new Array(v.length) : {}
+    const list = Array.isArray(v) || collections.includes(tag(v))
+    const result = list ? new Array(v.length) : {}
     for (const name in v) {
-      result[name] = clone(v[name])
+      const cloned = clone(v[name], name)
+      if (cloned !== undefined || list) {
+        result[name] = cloned
+      }
     }
     seen.pop()
     return result
   }
 
   try {
-    return ['success', clone(value)]
+    return ['success', clone(value) ?? null]
   } catch (error) {
     if (error instanceof Refusal) {
       return [error.error, error.message]
