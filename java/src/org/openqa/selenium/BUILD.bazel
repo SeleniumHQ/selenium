@@ -93,6 +93,29 @@ java_import(
     name = "build-properties",
     jars = [
         ":manifest-jar",
+    ] + select({
+        "//common:stamp": [":api-manifest-entries"],
+        "//conditions:default": [],
+    }),
+)
+
+# Tools such as Testcontainers read Selenium-Version from this section. Unstamped on purpose:
+# reading stable-status.txt would rebuild every Java export on each commit.
+genrule(
+    name = "api-manifest-entries",
+    outs = [
+        "api-manifest-entries.jar",
+    ],
+    cmd = """
+      mkdir -p META-INF &&
+      echo Manifest-Version: 1.0 >META-INF/MANIFEST.MF &&
+      echo "" >>META-INF/MANIFEST.MF &&
+      echo Name: Build-Info >>META-INF/MANIFEST.MF &&
+      echo Selenium-Version: %s >>META-INF/MANIFEST.MF &&
+      $(location @bazel_tools//tools/zip:zipper) c $@ META-INF/MANIFEST.MF
+      """ % SE_VERSION,
+    tools = [
+        "@bazel_tools//tools/zip:zipper",
     ],
 )
 
