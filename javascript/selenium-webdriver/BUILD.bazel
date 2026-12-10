@@ -327,6 +327,7 @@ LARGE_TEST_DATA = [
     "//common/extensions:js-lib",
     "//common/src/web:js-lib",
     "//javascript/selenium-webdriver/lib/atoms:bidi-json-clone",
+    "//javascript/selenium-webdriver/lib/atoms:dom-mutation-observer",
 ]
 
 # Behavior depends on the operating system, which RBE (Linux only) cannot cover.
