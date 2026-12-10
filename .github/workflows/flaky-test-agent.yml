@@ -126,6 +126,7 @@ jobs:
     with:
       name: Verify (${{ matrix.os }})
       os: ${{ matrix.os }}
+      ref: ${{ github.sha }}
       needs-display: true
       safari-preview: ${{ contains(matrix.targets, 'safari-preview') }}
       # The transient-download retry runs this again, after the patch is already applied
@@ -133,7 +134,8 @@ jobs:
         if git diff --quiet; then
         gh run download "$GITHUB_RUN_ID" --name automated-fix-patch --dir "$RUNNER_TEMP" &&
         git apply "$RUNNER_TEMP/changes.patch"; fi &&
-        bazel test --config=gh-browser --flaky_test_attempts=1 --test_output=errors
+        bazel test --config=gh-browser --noskip_incompatible_explicit_targets
+        --flaky_test_attempts=1 --test_output=errors
         ${{ matrix.targets }}
 
   pull-request:

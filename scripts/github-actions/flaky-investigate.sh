@@ -175,8 +175,10 @@ jq -r 'select(.status != "passed")
     continue
   fi
   echo "https://github.com/$REPO/actions/runs/$run/job/$job"
-  awk -v start="Test output for $target:" '
+  # A rerun-recovered target's debug rerun passed, so its output is not evidence of the failure
+  awk -v start="Test output for $target:" -v first_run="$([ "$status" = rerun-recovered ] && echo 1)" '
     BEGIN { end = sprintf("%80s", ""); gsub(/ /, "=", end) }
+    first_run && /^Rerunning tests: / { exit }
     index($0, start) { inside = 1; next }
     inside && $0 == end { inside = 0; print "--"; next }
     inside { print }
