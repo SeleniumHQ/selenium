@@ -32,11 +32,17 @@ module Selenium
 
         FRAME_KEY: String
 
+        CLONE: String
+
         @bridge: untyped
 
         def initialize: (untyped bridge) -> void
 
         def arguments: (Array[untyped] args) -> Array[untyped]
+
+        def cloning: (String declaration) -> String
+
+        def result: (untyped remote) -> untyped
 
         def from_remote: (untyped remote) -> untyped
 

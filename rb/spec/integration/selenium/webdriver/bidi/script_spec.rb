@@ -70,7 +70,9 @@ module Selenium
             'document.getElementById("iframe1")', '[document.body, document.body]',
             'document.querySelectorAll("iframe")', 'document.getElementsByTagName("iframe")',
             'new Map([["a", 1]])', 'new Set([1])', '10n', 'Symbol("s")', '(() => 1)', '/a/g', 'new Error("e")',
-            'window', 'window.frames[0]', '(() => { const o = {a: 1}; return [o, o] })()', 'Promise.resolve(1)'
+            'window', 'window.frames[0]', '(() => { const o = {a: 1}; return [o, o] })()', 'Promise.resolve(1)',
+            '({then: (resolve) => resolve(4)})', '({toJSON: () => 5})', '(function () { return arguments })(1, 2)',
+            'Object.create({inherited: 1})'
           ]
 
           expressions.each do |expression|
@@ -78,11 +80,22 @@ module Selenium
           end
         end
 
-        it 'raises for a cyclic result, as execute_script does' do
-          cyclic = '(() => { const o = {}; o.self = o; return o })()'
+        it 'raises what execute_script raises for a result it cannot return' do
+          errors = {
+            '(() => { const o = {}; o.self = o; return o })()' => Error::JavascriptError,
+            'document.createElement("div")' => Error::StaleElementReferenceError,
+            'document.createElement("div").attachShadow({mode: "open"})' => Error::DetachedShadowRootError
+          }
 
-          expect { driver.execute_script("return #{cyclic}") }.to raise_error(Error::JavascriptError)
-          expect { driver.script.execute("() => #{cyclic}") }.to raise_error(Error::JavascriptError)
+          errors.each do |expression, error|
+            expect { driver.execute_script("return #{expression}") }.to raise_error(error)
+            expect { driver.script.execute("() => #{expression}") }.to raise_error(error)
+          end
+        end
+
+        it 'follows the JSON clone of the WebDriver spec where drivers return different results' do
+          expect(driver.script.execute('() => [new Date(0), new Uint8Array([1, 2]), new String("ab")]'))
+            .to eq([{}, {'0' => 1, '1' => 2}, {'0' => 'a', '1' => 'b'}])
         end
 
         it 'passes arguments as execute_script passes them' do

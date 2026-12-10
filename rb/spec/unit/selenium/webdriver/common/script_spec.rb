@@ -54,7 +54,9 @@ module Selenium
             case method
             when 'session.subscribe' then {'subscription' => "sub-#{@ids[method] += 1}"}
             when 'script.addPreloadScript' then {'script' => "preload-#{@ids[method] += 1}"}
-            when 'script.callFunction' then success('type' => 'undefined')
+            when 'script.callFunction'
+              success('type' => 'array',
+                      'value' => [{'type' => 'string', 'value' => 'success'}, {'type' => 'undefined'}])
             when 'browsingContext.getTree' then {'contexts' => [info('win-1', [info('frame-1', [])])]}
             else {}
             end
@@ -115,6 +117,11 @@ module Selenium
         {'type' => 'success', 'realm' => 'realm-1', 'result' => result}
       end
 
+      # What a declaration wrapped by Values#cloning returns
+      def cloned(result, status = 'success')
+        success('type' => 'array', 'value' => [{'type' => 'string', 'value' => status}, result])
+      end
+
       def exception(text)
         {'type' => 'exception', 'realm' => 'realm-1',
          'exceptionDetails' => {'columnNumber' => 0, 'lineNumber' => 0, 'text' => text,
@@ -127,18 +134,19 @@ module Selenium
 
       describe '#execute' do
         it 'calls the function in the current window and awaits its result' do
-          connection.replies['script.callFunction'] = success('type' => 'string', 'value' => 'Title')
+          connection.replies['script.callFunction'] = cloned('type' => 'string', 'value' => 'Title')
 
           expect(script.execute('() => document.title')).to eq('Title')
+          declaration = Script::Values.new(bridge).cloning('() => document.title')
           expect(sent('script.callFunction')).to eq(
-            [{'functionDeclaration' => '() => document.title', 'awaitPromise' => true,
+            [{'functionDeclaration' => declaration, 'awaitPromise' => true,
               'target' => {'context' => 'win-1'}, 'arguments' => []}]
           )
         end
 
         it 'converts arguments and results as execute_script does' do
           connection.replies['script.callFunction'] =
-            success('type' => 'node', 'sharedId' => 'el-2', 'value' => {'nodeType' => 1, 'childNodeCount' => 0})
+            cloned('type' => 'node', 'sharedId' => 'el-2', 'value' => {'nodeType' => 1, 'childNodeCount' => 0})
 
           result = script.execute('(el, n) => el', Element.new(bridge, 'el-1'), 2)
 
@@ -166,7 +174,20 @@ module Selenium
           script.execute('return arguments[0]', 1, body: true)
 
           expect(sent('script.callFunction').first['functionDeclaration'])
-            .to eq("function () {\nreturn arguments[0]\n}")
+            .to eq(Script::Values.new(bridge).cloning("function () {\nreturn arguments[0]\n}"))
+        end
+
+        it 'clones the result in the page, and raises the error execute_script raises for one it cannot clone' do
+          errors = {'stale element reference' => Error::StaleElementReferenceError,
+                    'detached shadow root' => Error::DetachedShadowRootError,
+                    'javascript error' => Error::JavascriptError}
+
+          errors.each do |status, error|
+            connection.replies['script.callFunction'] = cloned({'type' => 'string', 'value' => 'gone'}, status)
+
+            expect { script.execute('() => 1') }.to raise_error(error, /gone/)
+          end
+          expect(sent('script.callFunction').first['functionDeclaration']).to include('const clone =')
         end
 
         it 'raises what the script throws' do
@@ -179,7 +200,7 @@ module Selenium
         def reply_after(seconds)
           lambda do |_|
             sleep seconds
-            success('type' => 'number', 'value' => 1)
+            cloned('type' => 'number', 'value' => 1)
           end
         end
 
@@ -200,7 +221,7 @@ module Selenium
 
         it 'returns a result without awaiting a promise when the script timeout is 0' do
           bridge.script_timeout = 0
-          connection.replies['script.callFunction'] = success('type' => 'number', 'value' => 1)
+          connection.replies['script.callFunction'] = cloned('type' => 'number', 'value' => 1)
 
           expect(script.execute('() => 1')).to eq(1)
           expect(sent('script.callFunction').first['awaitPromise']).to be(false)
@@ -277,8 +298,8 @@ module Selenium
         it 'invokes a pinned script by handle without resending its source' do
           pinned = script.pin('(el) => el.offsetParent !== null')
           connection.replies['script.callFunction'] =
-            success('type' => 'array', 'value' => [{'type' => 'boolean', 'value' => true},
-                                                   {'type' => 'boolean', 'value' => false}])
+            cloned('type' => 'array', 'value' => [{'type' => 'boolean', 'value' => true},
+                                                  {'type' => 'boolean', 'value' => false}])
 
           expect(script.execute(pinned, 1)).to be(false)
 
@@ -290,8 +311,8 @@ module Selenium
 
         it 'sends the source to a page the pinned script has not reached, then invokes it' do
           pinned = script.pin('(a) => a * 2', sandbox: 'isolated')
-          replies = [success('type' => 'array', 'value' => [{'type' => 'boolean', 'value' => false}]),
-                     success('type' => 'number', 'value' => 6)]
+          replies = [cloned('type' => 'array', 'value' => [{'type' => 'boolean', 'value' => false}]),
+                     cloned('type' => 'number', 'value' => 6)]
           connection.replies['script.callFunction'] = ->(_) { replies.shift }
 
           expect(script.execute(pinned, 3)).to eq(6)
