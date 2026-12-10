@@ -61,13 +61,15 @@ jobs:
           PROMPT: |
             Use the flaky-investigate skill in `.agents/skills/flaky-investigate/SKILL.md`, following its section on running unattended.
             ${{ inputs.target && format('Only consider targets matching the regex `{0}`.', inputs.target) || '' }}
-        run: >-
-          copilot -p "$PROMPT" --no-ask-user
-          --allow-tool='shell(./scripts/github-actions/flaky-investigate.sh:*)'
-          --allow-tool='shell(git log:*)'
-          --allow-tool='shell(git show:*)'
-          --allow-tool='shell(git diff:*)'
-          --allow-tool=write
+        run: |
+          # The agent's write tool cannot create directories
+          mkdir -p .local/flaky-agent
+          copilot -p "$PROMPT" --no-ask-user \
+            --allow-tool='shell(./scripts/github-actions/flaky-investigate.sh:*)' \
+            --allow-tool='shell(git log:*)' \
+            --allow-tool='shell(git show:*)' \
+            --allow-tool='shell(git diff:*)' \
+            --allow-tool=write
       - name: Save fix
         id: fix
         run: |
