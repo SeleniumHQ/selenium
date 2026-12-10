@@ -202,6 +202,13 @@ module Selenium
           expect(driver.title).to eq('Mocked')
         end
 
+        it 'responds to a request with only a status, so it does not reach the server' do
+          url = url_for('formPage.html')
+          network.add_request_handler(url_patterns: url) { |request| request.respond(status: 404) }
+
+          expect(fetched(url, read: 'reply.text().then(text => [reply.status, text])')).to eq([404, ''])
+        end
+
         it 'responds to a request with binary content' do
           bytes = (0..255).to_a.pack('C*')
           url = url_for('formPage.html?binary')

@@ -231,12 +231,14 @@ module Selenium
                             'statusCode' => 404, 'headers' => wire_headers('Content-Type' => 'text/plain')})
         end
 
-        it 'provides a 200 response with no body or headers by default' do
+        it 'provides a 200 response with an empty body and no headers by default' do
           request = request_event
           request.respond
 
           expect(settled_with(request))
-            .to eq(method: 'network.provideResponse', params: {'request' => 'request-1', 'statusCode' => 200})
+            .to eq(method: 'network.provideResponse',
+                   params: {'request' => 'request-1', 'statusCode' => 200,
+                            'body' => {'type' => 'string', 'value' => ''}})
         end
 
         it 'resends header and cookie values that are not text as base64' do

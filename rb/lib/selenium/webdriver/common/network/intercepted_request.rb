@@ -183,8 +183,10 @@ module Selenium
           BiDi::Protocol::Network::CookieHeader.new(name: cookie[:name], value: cookie_value(cookie))
         end
 
+        # Chromium before 158 continues to the server a response given neither a body nor headers
         def mock(content, status, headers)
-          {status_code: status, **wire_body(content), **(headers.empty? ? {} : {headers: wire_headers(headers)})}
+          {status_code: status, **wire_body(content.nil? ? '' : content),
+           **(headers.empty? ? {} : {headers: wire_headers(headers)})}
         end
 
         def wire_request_changes
