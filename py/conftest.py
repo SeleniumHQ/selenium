@@ -19,8 +19,10 @@ import http.server
 import json
 import logging
 import os
+import shutil
 import socketserver
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -191,6 +193,15 @@ def pytest_generate_tests(metafunc):
 
 
 selenium_driver = None
+_download_dir = None
+
+
+def _download_directory():
+    """Keeps tests that download files out of the user's real Downloads folder."""
+    global _download_dir
+    if _download_dir is None:
+        _download_dir = tempfile.mkdtemp(prefix="selenium-downloads-")
+    return _download_dir
 
 
 def _resolve_bazel_path(path):
@@ -434,8 +445,7 @@ class Driver:
             opts_cls = getattr(self.supported_options, cls_name.lower())
             self._options = getattr(webdriver, opts_cls)()
 
-        # Keeps tests that download files out of the user's real Downloads folder
-        download_dir = str(self._request.getfixturevalue("tmp_path_factory").mktemp("downloads"))
+        download_dir = _download_directory()
         if self.driver_class == self.supported_drivers.firefox:
             self._options.set_preference("browser.download.folderList", 2)
             self._options.set_preference("browser.download.dir", download_dir)
@@ -626,10 +636,13 @@ def driver(request, server):
 @pytest.fixture(scope="session", autouse=True)
 def stop_driver(request):
     def fin():
-        global selenium_driver
+        global selenium_driver, _download_dir
         if selenium_driver is not None:
             selenium_driver.stop_driver()
         selenium_driver = None
+        if _download_dir is not None:
+            shutil.rmtree(_download_dir, ignore_errors=True)
+            _download_dir = None
 
     request.addfinalizer(fin)  # noqa: PT021
 
