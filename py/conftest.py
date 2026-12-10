@@ -434,8 +434,15 @@ class Driver:
             opts_cls = getattr(self.supported_options, cls_name.lower())
             self._options = getattr(webdriver, opts_cls)()
 
+        # Keeps tests that download files out of the user's real Downloads folder
+        download_dir = str(self._request.getfixturevalue("tmp_path_factory").mktemp("downloads"))
+        if self.driver_class == self.supported_drivers.firefox:
+            self._options.set_preference("browser.download.folderList", 2)
+            self._options.set_preference("browser.download.dir", download_dir)
+
         if cls_name.lower() in ("chrome", "edge"):
             self._options.add_argument("--disable-dev-shm-usage")
+            self._options.add_experimental_option("prefs", {"download.default_directory": download_dir})
             if self.exe_platform == "Linux":
                 self._options.add_argument("--no-sandbox")
 
