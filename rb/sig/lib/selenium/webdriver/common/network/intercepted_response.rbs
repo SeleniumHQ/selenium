@@ -19,12 +19,12 @@ module Selenium
   module WebDriver
     class Network
       class InterceptedResponse < InterceptedEvent
-        class IgnoredCredentials
+        class Credentials
           attr_accessor username: String?
 
           attr_accessor password: String?
 
-          def self.new: (String? username, String? password) -> IgnoredCredentials
+          def self.new: (String? username, String? password) -> Credentials
         end
 
         @original: BiDi::Protocol::Network::ResponseStartedParameters
@@ -35,7 +35,7 @@ module Selenium
 
         @original_headers: Hash[String, untyped]
 
-        @credentials: IgnoredCredentials
+        @credentials: Credentials?
 
         attr_reader original: BiDi::Protocol::Network::ResponseStartedParameters
 
@@ -53,7 +53,7 @@ module Selenium
 
         def request: () -> Hash[String, untyped]
 
-        def credentials: (?username: String?, ?password: String?) -> IgnoredCredentials
+        def credentials: (?username: String?, ?password: String?) -> Credentials
 
         def fail: () -> nil
 
@@ -70,6 +70,8 @@ module Selenium
         def default_settlement: () -> [Symbol, Hash[Symbol, untyped]]
 
         def response_settlement: (untyped content) -> [Symbol, Hash[Symbol, untyped]]
+
+        def wire_credentials: () -> BiDi::Protocol::Network::AuthCredentials?
 
         def original_headers: () -> Hash[String, untyped]
 

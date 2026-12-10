@@ -26,9 +26,8 @@ module Selenium
       #
 
       class InterceptedResponse < InterceptedEvent
-        # What #credentials returns so that old handlers still run; nothing in it is sent
-        IgnoredCredentials = Struct.new(:username, :password)
-        private_constant :IgnoredCredentials
+        Credentials = Struct.new(:username, :password)
+        private_constant :Credentials
 
         # The event as the browser sent it, with the response unchanged by any handler in original.response and the
         # request that produced it in original.request. Its fields follow the WebDriver BiDi spec, not the
@@ -73,7 +72,7 @@ module Selenium
         def credentials(username: nil, password: nil)
           WebDriver.logger.deprecate("#{self.class.name}#credentials", 'Network#add_authentication',
                                      id: :network_response_credentials, reference: REFERENCE)
-          @credentials ||= IgnoredCredentials.new(username, password)
+          @credentials ||= Credentials.new(username, password)
         end
 
         # Ends the request with a network error once the handler returns.
@@ -130,9 +129,17 @@ module Selenium
           content = changes[:body] if content.nil?
           wire = {request: id, status_code: changes[:status], reason_phrase: changes[:reason],
                   **wire_changes(changes)}.compact
-          return [:continue_response, wire] if content.nil?
+          return [:continue_response, {**wire, credentials: wire_credentials}.compact] if content.nil?
 
           [:provide_response, {**wire, **wire_body(content)}]
+        end
+
+        def wire_credentials
+          username = @credentials&.username
+          password = @credentials&.password
+          return if username.nil? || password.nil?
+
+          BiDi::Protocol::Network::AuthCredentials.new(username: username, password: password)
         end
 
         def original_headers

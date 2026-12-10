@@ -54,11 +54,8 @@ module Selenium
         expect(response.changes).to eq(status: 201, reason: 'Created', body: 'text')
       end
 
-      it 'deprecates credentials, which it does not send' do
-        response = response_event
-
-        expect { response.credentials.username = 'user' }.to have_deprecated(:network_response_credentials)
-        expect(response.changes).to eq({})
+      it 'deprecates credentials' do
+        expect { response_event.credentials }.to have_deprecated(:network_response_credentials)
       end
 
       it 'deprecates the hash of the request that produced it, which still reads as it did' do
@@ -81,6 +78,26 @@ module Selenium
       describe 'what it sends' do
         it 'continues unchanged when no handler settles it' do
           expect(settled_with(response_event))
+            .to eq(method: 'network.continueResponse', params: {'request' => 'request-1'})
+        end
+
+        it 'continues with the credentials once both are given' do
+          response = response_event
+          allow(WebDriver.logger).to receive(:deprecate)
+          response.credentials(username: 'user').password = 'pass'
+
+          expect(settled_with(response))
+            .to eq(method: 'network.continueResponse',
+                   params: {'request' => 'request-1',
+                            'credentials' => {'type' => 'password', 'username' => 'user', 'password' => 'pass'}})
+        end
+
+        it 'continues without credentials when only one is given' do
+          response = response_event
+          allow(WebDriver.logger).to receive(:deprecate)
+          response.credentials(username: 'user')
+
+          expect(settled_with(response))
             .to eq(method: 'network.continueResponse', params: {'request' => 'request-1'})
         end
 
