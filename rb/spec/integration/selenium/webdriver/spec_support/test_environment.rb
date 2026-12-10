@@ -429,7 +429,10 @@ module Selenium
 
         # Keeps specs that download files out of the user's real Downloads folder
         def download_directory
-          @download_directory ||= Dir.mktmpdir('selenium-downloads')
+          return @download_directory if @download_directory
+
+          directory = Dir.mktmpdir('selenium-downloads')
+          @download_directory = Platform.windows? ? Platform.windows_path(directory) : directory
         end
 
         def ie_options(**opts)
