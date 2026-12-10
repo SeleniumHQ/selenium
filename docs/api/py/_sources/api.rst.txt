@@ -76,6 +76,7 @@ webdriver.common._bidi
 .. autosummary::
    :toctree: selenium_webdriver_common__bidi
 
+   selenium.webdriver.common._bidi.dispatcher
    selenium.webdriver.common._bidi.domain
    selenium.webdriver.common._bidi.serialization
    selenium.webdriver.common._bidi.transport

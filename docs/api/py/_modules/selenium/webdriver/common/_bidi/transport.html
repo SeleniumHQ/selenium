@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>selenium.webdriver.common._bidi.transport &#8212; Selenium 4.54.0 documentation</title>
+    <title>selenium.webdriver.common._bidi.transport &#8212; Selenium 4.55.0 documentation</title>
   
   
   
@@ -37,7 +37,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=a95f357e85573c9b56d5" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=a95f357e85573c9b56d5" />
 
-    <script src="../../../../../_static/documentation_options.js?v=c5c3a2a5"></script>
+    <script src="../../../../../_static/documentation_options.js?v=b416e8fc"></script>
     <script src="../../../../../_static/doctools.js?v=9bcbadda"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = '_modules/selenium/webdriver/common/_bidi/transport';</script>
@@ -46,7 +46,7 @@
     <link rel="search" title="Search" href="../../../../../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="4.54" />
+  <meta name="docsearch:version" content="4.55" />
   
     
     <script src="../../../../../_static/searchtools.js"></script>
@@ -114,7 +114,7 @@
   
   
   
-    <p class="title logo__title">Selenium 4.54.0 documentation</p>
+    <p class="title logo__title">Selenium 4.55.0 documentation</p>
   
 </a></div>
     
@@ -357,7 +357,7 @@
 
 <span class="sd">Hand-written (not generated). :class:`Transport` serializes a command's params,</span>
 <span class="sd">sends them over the session websocket, parses the reply into its declared result</span>
-<span class="sd">type, and exposes the underlying connection for event subscription.</span>
+<span class="sd">type, and relays event listeners to the connection's dispatcher, which stores them.</span>
 
 <span class="sd">This is internal, unsupported implementation. See</span>
 <span class="sd">https://www.selenium.dev/documentation/warnings/bidi-implementation/</span>
@@ -365,8 +365,10 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">selenium.webdriver.common._bidi.dispatcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">EventDispatcher</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">selenium.webdriver.common._bidi.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">exception_for</span>
 
 
@@ -376,9 +378,10 @@
 <span class="w">    </span><span class="sd">"""Serializes params, sends over a websocket connection, parses the reply.</span>
 
 <span class="sd">    Deliberately narrow: it holds only an immutable connection reference (the id</span>
-<span class="sd">    counter and callbacks live on the shared ``WebSocketConnection``). Each domain</span>
-<span class="sd">    wraps the session's connection in its own ``Transport``; all the state that</span>
-<span class="sd">    matters lives on the shared connection, so those transports are equivalent.</span>
+<span class="sd">    counter lives on the shared ``WebSocketConnection``, and event listeners on the</span>
+<span class="sd">    dispatcher attached to it). Each domain wraps the session's connection in its</span>
+<span class="sd">    own ``Transport``; all the state that matters lives on the shared connection,</span>
+<span class="sd">    so those transports are equivalent.</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">connection</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -386,7 +389,7 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">connection</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""The underlying websocket, for event subscription (which lives on it, not here)."""</span>
+<span class="w">        </span><span class="sd">"""The websocket connection this transport sends over."""</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_connection</span>
 
 <div class="viewcode-block" id="Transport.execute">
@@ -398,6 +401,22 @@
         <span class="n">value</span> <span class="o">=</span> <span class="n">reply</span><span class="p">[</span><span class="s2">"result"</span><span class="p">]</span>
         <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">from_json</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="n">result</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">value</span></div>
 
+
+<div class="viewcode-block" id="Transport.add_listener">
+<a class="viewcode-back" href="../../../../../selenium_webdriver_common__bidi/selenium.webdriver.common._bidi.transport.html#selenium.webdriver.common._bidi.transport.Transport.add_listener">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">add_listener</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">payload_type</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">listener</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Any</span><span class="p">],</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Add ``listener`` for the ``payload_type`` payloads of ``event`` to the connection's dispatcher."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dispatcher</span><span class="p">()</span><span class="o">.</span><span class="n">add_listener</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">payload_type</span><span class="p">,</span> <span class="n">listener</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Transport.remove_listener">
+<a class="viewcode-back" href="../../../../../selenium_webdriver_common__bidi/selenium.webdriver.common._bidi.transport.html#selenium.webdriver.common._bidi.transport.Transport.remove_listener">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">remove_listener</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">listener_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_dispatcher</span><span class="p">()</span><span class="o">.</span><span class="n">remove_listener</span><span class="p">(</span><span class="n">listener_id</span><span class="p">)</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_dispatcher</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">EventDispatcher</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_connection</span><span class="o">.</span><span class="n">attach_event_receiver</span><span class="p">(</span><span class="n">EventDispatcher</span><span class="p">)</span>
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_error</span><span class="p">(</span><span class="n">reply</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="ne">Exception</span><span class="p">:</span>

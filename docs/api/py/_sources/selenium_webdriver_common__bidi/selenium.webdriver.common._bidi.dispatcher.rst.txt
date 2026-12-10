@@ -1,0 +1,12 @@
+selenium.webdriver.common.\_bidi.dispatcher
+===========================================
+
+.. automodule:: selenium.webdriver.common._bidi.dispatcher
+
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      EventDispatcher
+   

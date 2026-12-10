@@ -6,7 +6,7 @@
 <title>
   Module: Selenium::WebDriver::BiDi::Serialization::Record::Deserializer
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; Documentation by YARD 0.9.46
   
 </title>
 
@@ -199,7 +199,6 @@ undeclared property is captured silently (extensible) or warned and dropped (clo
       <pre class="lines">
 
 
-88
 89
 90
 91
@@ -214,10 +213,11 @@ undeclared property is captured silently (extensible) or warned and dropped (clo
 100
 101
 102
-103</pre>
+103
+104</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/serialization/record.rb', line 88</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/serialization/record.rb', line 89</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_from_json'>from_json</span><span class='lparen'>(</span><span class='id identifier rubyid_json_payload'>json_payload</span><span class='rparen'>)</span>
   <span class='kw'>unless</span> <span class='id identifier rubyid_json_payload'>json_payload</span><span class='period'>.</span><span class='id identifier rubyid_is_a?'>is_a?</span><span class='lparen'>(</span><span class='op'>::</span><span class='const'>Hash</span><span class='rparen'>)</span>
@@ -233,7 +233,7 @@ undeclared property is captured silently (extensible) or warned and dropped (clo
 </span>  <span class='kw'>else</span>
     <span class='id identifier rubyid_warn_undeclared'>warn_undeclared</span><span class='lparen'>(</span><span class='id identifier rubyid_undeclared'>undeclared</span><span class='rparen'>)</span> <span class='kw'>unless</span> <span class='id identifier rubyid_undeclared'>undeclared</span><span class='period'>.</span><span class='id identifier rubyid_empty?'>empty?</span>
   <span class='kw'>end</span>
-  <span class='id identifier rubyid_construct'>construct</span><span class='lparen'>(</span><span class='op'>**</span><span class='id identifier rubyid_attributes'>attributes</span><span class='rparen'>)</span>
+  <span class='id identifier rubyid_construct'>construct</span><span class='lparen'>(</span><span class='op'>**</span><span class='id identifier rubyid_frozen_copy'>frozen_copy</span><span class='lparen'>(</span><span class='id identifier rubyid_attributes'>attributes</span><span class='rparen'>)</span><span class='rparen'>)</span>
 <span class='kw'>end</span></pre>
     </td>
   </tr>
@@ -268,7 +268,6 @@ undeclared property is captured silently (extensible) or warned and dropped (clo
       <pre class="lines">
 
 
-74
 75
 76
 77
@@ -276,10 +275,11 @@ undeclared property is captured silently (extensible) or warned and dropped (clo
 79
 80
 81
-82</pre>
+82
+83</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/serialization/record.rb', line 74</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/serialization/record.rb', line 75</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='op'>**</span><span class='id identifier rubyid_kwargs'>kwargs</span><span class='rparen'>)</span>
   <span class='comment'># Start from what was passed so ::Data&#39;s constructor rejects an unknown key, then fill
@@ -300,9 +300,9 @@ undeclared property is captured silently (extensible) or warned and dropped (clo
 </div>
 
       <div id="footer">
-  Generated on Mon Nov 23 09:08:59 2026 by
+  Generated on Thu Dec 10 18:45:15 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-3.3.12).
+  0.9.46 (ruby-3.3.12).
 </div>
 
     </div>

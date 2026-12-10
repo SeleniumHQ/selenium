@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>selenium.webdriver.common._bidi.serialization &#8212; Selenium 4.54.0 documentation</title>
+    <title>selenium.webdriver.common._bidi.serialization &#8212; Selenium 4.55.0 documentation</title>
   
   
   
@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=a95f357e85573c9b56d5" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=a95f357e85573c9b56d5" />
 
-    <script src="../_static/documentation_options.js?v=c5c3a2a5"></script>
+    <script src="../_static/documentation_options.js?v=b416e8fc"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'selenium_webdriver_common__bidi/selenium.webdriver.common._bidi.serialization';</script>
@@ -47,7 +47,7 @@
     <link rel="search" title="Search" href="../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="4.54" />
+  <meta name="docsearch:version" content="4.55" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -115,7 +115,7 @@
   
   
   
-    <p class="title logo__title">Selenium 4.54.0 documentation</p>
+    <p class="title logo__title">Selenium 4.55.0 documentation</p>
   
 </a></div>
     
@@ -514,6 +514,8 @@ primitive, rather than being rejected as non-objects.</p>
 <p>Immutable value-type base for generated params/results/event payloads.</p>
 <p>Subclasses are <code class="docutils literal notranslate"><span class="pre">&#64;dataclass(frozen=True)</span></code> whose fields are declared with
 <a class="reference internal" href="#selenium.webdriver.common._bidi.serialization.meta" title="selenium.webdriver.common._bidi.serialization.meta"><code class="xref py py-func docutils literal notranslate"><span class="pre">meta()</span></code></a>. The object itself is permissive; validation lives at the boundaries.
+A record built by <a class="reference internal" href="#selenium.webdriver.common._bidi.serialization.Record.from_json" title="selenium.webdriver.common._bidi.serialization.Record.from_json"><code class="xref py py-meth docutils literal notranslate"><span class="pre">from_json()</span></code></a> holds no mutable collection: a list arrives as a
+tuple and an object as a read-only mapping, since one payload is shared across listeners.
 Outbound (<a class="reference internal" href="#selenium.webdriver.common._bidi.serialization.Record.as_json" title="selenium.webdriver.common._bidi.serialization.Record.as_json"><code class="xref py py-meth docutils literal notranslate"><span class="pre">as_json()</span></code></a>) omits <code class="docutils literal notranslate"><span class="pre">UNSET</span></code>, emits <code class="docutils literal notranslate"><span class="pre">null</span></code> only for nullable fields,
 and errors if a required field is unset. Inbound (<a class="reference internal" href="#selenium.webdriver.common._bidi.serialization.Record.from_json" title="selenium.webdriver.common._bidi.serialization.Record.from_json"><code class="xref py py-meth docutils literal notranslate"><span class="pre">from_json()</span></code></a>) errors on a
 corrupt value or a missing required field, and tolerates only an undeclared property,

@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>selenium.webdriver.common._bidi.domain &#8212; Selenium 4.54.0 documentation</title>
+    <title>selenium.webdriver.common._bidi.domain &#8212; Selenium 4.55.0 documentation</title>
   
   
   
@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=a95f357e85573c9b56d5" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=a95f357e85573c9b56d5" />
 
-    <script src="../_static/documentation_options.js?v=c5c3a2a5"></script>
+    <script src="../_static/documentation_options.js?v=b416e8fc"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'selenium_webdriver_common__bidi/selenium.webdriver.common._bidi.domain';</script>
@@ -47,7 +47,7 @@
     <link rel="search" title="Search" href="../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="4.54" />
+  <meta name="docsearch:version" content="4.55" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -115,7 +115,7 @@
   
   
   
-    <p class="title logo__title">Selenium 4.54.0 documentation</p>
+    <p class="title logo__title">Selenium 4.55.0 documentation</p>
   
 </a></div>
     
@@ -362,6 +362,28 @@ own <code class="xref py py-class docutils literal notranslate"><span class="pre
 <dd class="field-odd"><p><strong>source</strong> (<em>Any</em>)</p>
 </dd>
 </dl>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="selenium.webdriver.common._bidi.domain.Domain.EVENT_TYPES">
+<span class="sig-name descname"><span class="pre">EVENT_TYPES</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#selenium.webdriver.common._bidi.domain.Domain.EVENT_TYPES" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="selenium.webdriver.common._bidi.domain.Domain.remove_listener">
+<span class="sig-name descname"><span class="pre">remove_listener</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">listener_id</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/selenium/webdriver/common/_bidi/domain.html#Domain.remove_listener"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#selenium.webdriver.common._bidi.domain.Domain.remove_listener" title="Link to this definition">#</a></dt>
+<dd><p>Stop invoking the listener an <code class="docutils literal notranslate"><span class="pre">add_&lt;event&gt;_listener</span></code> method returned <code class="docutils literal notranslate"><span class="pre">listener_id</span></code> for.</p>
+<p>Internal, unsupported. Local only: the subscription feeding it is left to the caller. Returns at once
+without waiting for a running invocation to finish, so a listener may remove itself. Removing an
+unknown or removed id does nothing.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>listener_id</strong> (<em>str</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>None</p>
+</dd>
+</dl>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -395,7 +417,11 @@ own <code class="xref py py-class docutils literal notranslate"><span class="pre
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#selenium.webdriver.common._bidi.domain.Domain"><code class="docutils literal notranslate"><span class="pre">Domain</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#selenium.webdriver.common._bidi.domain.Domain"><code class="docutils literal notranslate"><span class="pre">Domain</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#selenium.webdriver.common._bidi.domain.Domain.EVENT_TYPES"><code class="docutils literal notranslate"><span class="pre">Domain.EVENT_TYPES</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#selenium.webdriver.common._bidi.domain.Domain.remove_listener"><code class="docutils literal notranslate"><span class="pre">Domain.remove_listener()</span></code></a></li>
+</ul>
+</li>
 </ul>
   </nav></div>
 

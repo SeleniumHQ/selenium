@@ -6,7 +6,7 @@
 <title>
   Class: Selenium::WebDriver::BiDi::BrowsingContext
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; Documentation by YARD 0.9.46
   
 </title>
 
@@ -63,7 +63,7 @@
 
       <div id="content"><h1>Class: Selenium::WebDriver::BiDi::BrowsingContext
   
-  
+  <span class="deprecated note title">Deprecated</span>
   <span class="private note title">Private</span>
 </h1>
 <div class="box_info">
@@ -108,6 +108,7 @@
   <strong>This class is part of a private API.</strong>
   You should avoid using this class if possible, as it may be removed or be changed in the future.
 </p>
+<div class="note deprecated"><strong>Deprecated.</strong> <div class='inline'><p>Use BiDi::Protocol::BrowsingContext.new(driver) instead.</p></div></div>
 <p>Implements the BrowsingContext Module of the WebDriver-BiDi specification
 Continue to use functionality from existing <code>driver.navigate</code> method</p>
 
@@ -403,17 +404,25 @@ Continue to use functionality from existing <code>driver.navigate</code> method<
       <pre class="lines">
 
 
-36
 37
 38
 39
 40
-41</pre>
+41
+42
+43
+44
+45
+46</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 36</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 37</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_initialize'>initialize</span><span class='lparen'>(</span><span class='id identifier rubyid_bridge'>bridge</span><span class='rparen'>)</span>
+  <span class='const'><span class='object_link'><a href="../../WebDriver.html" title="Selenium::WebDriver (module)">WebDriver</a></span></span><span class='period'>.</span><span class='id identifier rubyid_logger'><span class='object_link'><a href="../../WebDriver.html#logger-class_method" title="Selenium::WebDriver.logger (method)">logger</a></span></span><span class='period'>.</span><span class='id identifier rubyid_deprecate'><span class='object_link'><a href="../Logger.html#deprecate-instance_method" title="Selenium::WebDriver::Logger#deprecate (method)">deprecate</a></span></span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&#39;</span><span class='tstring_content'>BiDi::BrowsingContext</span><span class='tstring_end'>&#39;</span></span><span class='comma'>,</span>
+                             <span class='tstring'><span class='tstring_beg'>&#39;</span><span class='tstring_content'>BiDi::Protocol::BrowsingContext.new(driver)</span><span class='tstring_end'>&#39;</span></span><span class='comma'>,</span>
+                             <span class='label'>id:</span> <span class='symbol'>:bidi_browsing_context</span><span class='comma'>,</span>
+                             <span class='label'>reference:</span> <span class='tstring'><span class='tstring_beg'>&#39;</span><span class='tstring_content'>https://www.selenium.dev/documentation/warnings/bidi-implementation/</span><span class='tstring_end'>&#39;</span></span><span class='rparen'>)</span>
   <span class='ivar'>@bridge</span> <span class='op'>=</span> <span class='id identifier rubyid_bridge'>bridge</span>
   <span class='ivar'>@bidi</span> <span class='op'>=</span> <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_bidi'>bidi</span>
   <span class='id identifier rubyid_page_load_strategy'>page_load_strategy</span> <span class='op'>=</span> <span class='id identifier rubyid_bridge'>bridge</span><span class='period'>.</span><span class='id identifier rubyid_capabilities'>capabilities</span><span class='lbracket'>[</span><span class='symbol'>:page_load_strategy</span><span class='rbracket'>]</span>
@@ -459,13 +468,13 @@ Continue to use functionality from existing <code>driver.navigate</code> method<
       <pre class="lines">
 
 
-109
-110
-111
-112</pre>
+114
+115
+116
+117</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 109</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 114</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_activate'>activate</span><span class='lparen'>(</span><span class='label'>context_id:</span> <span class='kw'>nil</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_context_id'>context_id</span> <span class='op'>||=</span> <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_window_handle'>window_handle</span>
@@ -525,13 +534,13 @@ Defaults to the window handle of the current context.</p></div>
       <pre class="lines">
 
 
-79
-80
-81
-82</pre>
+84
+85
+86
+87</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 79</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 84</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_close'>close</span><span class='lparen'>(</span><span class='label'>context_id:</span> <span class='kw'>nil</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_context_id'>context_id</span> <span class='op'>||=</span> <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_window_handle'>window_handle</span>
@@ -624,15 +633,15 @@ Defaults to the current window handle.</p></div>
       <pre class="lines">
 
 
-92
-93
-94
-95
-96
-97</pre>
+97
+98
+99
+100
+101
+102</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 92</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 97</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_create'>create</span><span class='lparen'>(</span><span class='label'>type:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>context_id:</span> <span class='kw'>nil</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_type'>type</span> <span class='op'>||=</span> <span class='symbol'>:window</span>
@@ -673,12 +682,12 @@ Defaults to the current window handle.</p></div>
       <pre class="lines">
 
 
-105
-106
-107</pre>
+110
+111
+112</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 105</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 110</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_handle_user_prompt'>handle_user_prompt</span><span class='lparen'>(</span><span class='id identifier rubyid_context_id'>context_id</span><span class='comma'>,</span> <span class='label'>accept:</span> <span class='kw'>true</span><span class='comma'>,</span> <span class='label'>text:</span> <span class='kw'>nil</span><span class='rparen'>)</span>
   <span class='ivar'>@bidi</span><span class='period'>.</span><span class='id identifier rubyid_send_cmd'>send_cmd</span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&#39;</span><span class='tstring_content'>browsingContext.handleUserPrompt</span><span class='tstring_end'>&#39;</span></span><span class='comma'>,</span> <span class='label'>context:</span> <span class='id identifier rubyid_context_id'>context_id</span><span class='comma'>,</span> <span class='label'>accept:</span> <span class='id identifier rubyid_accept'>accept</span><span class='comma'>,</span> <span class='label'>text:</span> <span class='id identifier rubyid_text'>text</span><span class='rparen'>)</span>
@@ -751,13 +760,13 @@ Defaults to the window handle of the current context.</p></div>
       <pre class="lines">
 
 
-48
-49
-50
-51</pre>
+53
+54
+55
+56</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 48</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 53</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_navigate'>navigate</span><span class='lparen'>(</span><span class='id identifier rubyid_url'>url</span><span class='comma'>,</span> <span class='label'>context_id:</span> <span class='kw'>nil</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_context_id'>context_id</span> <span class='op'>||=</span> <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_window_handle'>window_handle</span>
@@ -834,14 +843,14 @@ Defaults to false.</p></div>
       <pre class="lines">
 
 
-69
-70
-71
-72
-73</pre>
+74
+75
+76
+77
+78</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 69</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 74</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_reload'>reload</span><span class='lparen'>(</span><span class='label'>context_id:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>ignore_cache:</span> <span class='kw'>false</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_context_id'>context_id</span> <span class='op'>||=</span> <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_window_handle'>window_handle</span>
@@ -881,14 +890,14 @@ Defaults to false.</p></div>
       <pre class="lines">
 
 
-99
-100
-101
-102
-103</pre>
+104
+105
+106
+107
+108</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 99</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 104</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_set_viewport'>set_viewport</span><span class='lparen'>(</span><span class='label'>context_id:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>width:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>height:</span> <span class='kw'>nil</span><span class='comma'>,</span> <span class='label'>device_pixel_ratio:</span> <span class='kw'>nil</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_context_id'>context_id</span> <span class='op'>||=</span> <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_window_handle'>window_handle</span>
@@ -964,13 +973,13 @@ Defaults to the window handle of the current context.</p></div>
       <pre class="lines">
 
 
-59
-60
-61
-62</pre>
+64
+65
+66
+67</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 59</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi/browsing_context.rb', line 64</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_traverse_history'>traverse_history</span><span class='lparen'>(</span><span class='id identifier rubyid_delta'>delta</span><span class='comma'>,</span> <span class='label'>context_id:</span> <span class='kw'>nil</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_context_id'>context_id</span> <span class='op'>||=</span> <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_window_handle'>window_handle</span>
@@ -986,9 +995,9 @@ Defaults to the window handle of the current context.</p></div>
 </div>
 
       <div id="footer">
-  Generated on Mon Nov 23 09:09:02 2026 by
+  Generated on Thu Dec 10 18:45:18 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-3.3.12).
+  0.9.46 (ruby-3.3.12).
 </div>
 
     </div>

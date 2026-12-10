@@ -12,6 +12,7 @@ org.openqa.selenium.bidi.protocol.browser
 org.openqa.selenium.bidi.protocol.browsingcontext
 org.openqa.selenium.bidi.protocol.digitalcredentials
 org.openqa.selenium.bidi.protocol.emulation
+org.openqa.selenium.bidi.protocol.errors
 org.openqa.selenium.bidi.protocol.input
 org.openqa.selenium.bidi.protocol.log
 org.openqa.selenium.bidi.protocol.module
@@ -121,3 +122,4 @@ org.openqa.selenium.support.pagefactory
 org.openqa.selenium.support.pagefactory.internal
 org.openqa.selenium.support.ui
 org.openqa.selenium.virtualauthenticator
+org.openqa.selenium.webextension

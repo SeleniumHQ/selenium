@@ -6,7 +6,7 @@
 <title>
   Class: Selenium::WebDriver::Navigation
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; Documentation by YARD 0.9.46
   
 </title>
 
@@ -96,12 +96,24 @@
   
   <dl>
     <dt>Defined in:</dt>
-    <dd>rb/lib/selenium/webdriver/common/navigation.rb
+    <dd>rb/lib/selenium/webdriver/common/navigation.rb<span class="defines">,<br>
+  rb/lib/selenium/webdriver/common/navigation/tracker.rb,<br> rb/lib/selenium/webdriver/common/navigation/document.rb</span>
+
 </dd>
   </dl>
   
 </div>
 
+<h2>Defined Under Namespace</h2>
+<p class="children">
+  
+    
+  
+    
+      <strong class="classes">Classes:</strong> <span class='object_link'><a href="Navigation/Document.html" title="Selenium::WebDriver::Navigation::Document (class)">Document</a></span>, <span class='object_link'><a href="Navigation/Tracker.html" title="Selenium::WebDriver::Navigation::Tracker (class)">Tracker</a></span>
+    
+  
+</p>
 
 
 
@@ -260,12 +272,12 @@
       <pre class="lines">
 
 
-23
-24
-25</pre>
+26
+27
+28</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/navigation.rb', line 23</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/navigation.rb', line 26</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_initialize'>initialize</span><span class='lparen'>(</span><span class='id identifier rubyid_bridge'>bridge</span><span class='rparen'>)</span>
   <span class='ivar'>@bridge</span> <span class='op'>=</span> <span class='id identifier rubyid_bridge'>bridge</span>
@@ -306,12 +318,12 @@
       <pre class="lines">
 
 
-39
-40
-41</pre>
+42
+43
+44</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/navigation.rb', line 39</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/navigation.rb', line 42</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_back'>back</span>
   <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_go_back'>go_back</span>
@@ -345,12 +357,12 @@
       <pre class="lines">
 
 
-47
-48
-49</pre>
+50
+51
+52</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/navigation.rb', line 47</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/navigation.rb', line 50</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_forward'>forward</span>
   <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_go_forward'>go_forward</span>
@@ -384,12 +396,12 @@
       <pre class="lines">
 
 
-55
-56
-57</pre>
+58
+59
+60</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/navigation.rb', line 55</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/navigation.rb', line 58</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_refresh'>refresh</span>
   <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_refresh'>refresh</span>
@@ -423,12 +435,12 @@
       <pre class="lines">
 
 
-31
-32
-33</pre>
+34
+35
+36</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/navigation.rb', line 31</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/navigation.rb', line 34</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_to'>to</span><span class='lparen'>(</span><span class='id identifier rubyid_url'>url</span><span class='rparen'>)</span>
   <span class='ivar'>@bridge</span><span class='period'>.</span><span class='id identifier rubyid_get'>get</span> <span class='id identifier rubyid_url'>url</span>
@@ -443,9 +455,9 @@
 </div>
 
       <div id="footer">
-  Generated on Mon Nov 23 09:09:01 2026 by
+  Generated on Thu Dec 10 18:45:17 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-3.3.12).
+  0.9.46 (ruby-3.3.12).
 </div>
 
     </div>

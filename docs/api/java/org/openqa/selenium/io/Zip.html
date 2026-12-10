@@ -65,6 +65,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#zip(java.io.File)" tabindex="0">zip(File)</a></li>
+<li><a href="#zipToBase64PreservingRoot(java.io.File)" tabindex="0">zipToBase64PreservingRoot(File)</a></li>
 <li><a href="#unzipToTempDir(java.lang.String,java.lang.String,java.lang.String)" tabindex="0">unzipToTempDir(String, String, String)</a></li>
 <li><a href="#unzip(java.lang.String,java.io.File)" tabindex="0">unzip(String, File)</a></li>
 <li><a href="#unzipToTempDir(java.io.InputStream,java.lang.String,java.lang.String)" tabindex="0">unzipToTempDir(InputStream, String, String)</a></li>
@@ -141,6 +142,12 @@ loadScripts(document, 'script');</script>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#zip(java.io.File)" class="member-name-link">zip</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/File.html" title="class or interface in java.io" class="external-link">File</a>&nbsp;input)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#zipToBase64PreservingRoot(java.io.File)" class="member-name-link">zipToBase64PreservingRoot</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/File.html" title="class or interface in java.io" class="external-link">File</a>&nbsp;input)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Zips <code>input</code> into a Base64 string, keeping <code>input</code>'s own name as the archive's
+single top-level entry.</div>
+</div>
 </div>
 </div>
 </div>
@@ -183,6 +190,27 @@ loadScripts(document, 'script');</script>
 <dl class="notes">
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="zipToBase64PreservingRoot(java.io.File)">
+<h3>zipToBase64PreservingRoot</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">zipToBase64PreservingRoot</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/File.html" title="class or interface in java.io" class="external-link">File</a>&nbsp;input)</span>
+                                        throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></span></div>
+<div class="block">Zips <code>input</code> into a Base64 string, keeping <code>input</code>'s own name as the archive's
+single top-level entry. Unlike <a href="#zip(java.io.File)"><code>zip(File)</code></a> this does not flatten a directory's contents,
+so the <code>se/file</code> upload endpoint — which requires exactly one top-level entry — resolves
+the archive back to a single path on the remote end.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>input</code> - file or directory to zip</dd>
+<dt>Returns:</dt>
+<dd>the Base64-encoded archive</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/IOException.html" title="class or interface in java.io" class="external-link">IOException</a></code> - if <code>input</code> cannot be read</dd>
 </dl>
 </div>
 </section>

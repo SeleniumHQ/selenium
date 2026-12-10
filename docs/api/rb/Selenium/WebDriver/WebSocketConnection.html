@@ -6,7 +6,7 @@
 <title>
   Class: Selenium::WebDriver::WebSocketConnection
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; Documentation by YARD 0.9.46
   
 </title>
 
@@ -202,6 +202,25 @@
         </dt>
         <dd><pre class="code"><span class='int'>9999</span></pre></dd>
       
+        <dt id="MAX_JSON_NESTING-constant" class="">MAX_JSON_NESTING =
+          <div class="docstring">
+  <div class="discussion">
+    <p class="note private">
+  <strong>This constant is part of a private API.</strong>
+  You should avoid using this constant if possible, as it may be removed or be changed in the future.
+</p>
+<p>JSON's default of 100 is reached by a script value only ~48 arrays deep. Much past 500, rendering
+a frame for the debug log can exhaust a thread's stack, which Ruby 4.0 does not survive.</p>
+
+  </div>
+</div>
+<div class="tags">
+  
+
+</div>
+        </dt>
+        <dd><pre class="code"><span class='int'>500</span></pre></dd>
+      
         <dt id="MAX_FRAME_SIZE-constant" class="">MAX_FRAME_SIZE =
           <div class="docstring">
   <div class="discussion">
@@ -231,6 +250,38 @@ websocket clients' limits; this constant only affects websocket-ruby.</p>
 
 
 
+
+  <h2>Instance Attribute Summary <small><a href="#" class="summary_toggle">collapse</a></small></h2>
+  <ul class="summary">
+    
+      <li class="public ">
+  <span class="summary_signature">
+    
+      <a href="#before_send-instance_method" title="#before_send (instance method)">#<strong>before_send</strong>  &#x21d2; Object </a>
+    
+
+    
+  </span>
+  
+  
+  
+    
+      <span class="note title readonly">readonly</span>
+    
+    
+  
+  
+  
+  
+  <span class="private note title">private</span>
+
+  
+    <span class="summary_desc"><div class='inline'><p>Callables given each command's payload before it is sent; one may raise to refuse it.</p></div></span>
+  
+</li>
+
+    
+  </ul>
 
 
 
@@ -434,10 +485,6 @@ websocket clients' limits; this constant only affects websocket-ruby.</p>
       <pre class="lines">
 
 
-48
-49
-50
-51
 52
 53
 54
@@ -449,10 +496,16 @@ websocket clients' limits; this constant only affects websocket-ruby.</p>
 60
 61
 62
-63</pre>
+63
+64
+65
+66
+67
+68
+69</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 48</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 52</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_initialize'>initialize</span><span class='lparen'>(</span><span class='label'>url:</span><span class='rparen'>)</span>
   <span class='ivar'>@callback_threads</span> <span class='op'>=</span> <span class='const'>ThreadGroup</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span>
@@ -461,10 +514,12 @@ websocket clients' limits; this constant only affects websocket-ruby.</p>
   <span class='ivar'>@event_receiver_mtx</span> <span class='op'>=</span> <span class='const'>Mutex</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span>
   <span class='ivar'>@messages_mtx</span> <span class='op'>=</span> <span class='const'>Mutex</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span>
   <span class='ivar'>@closing_mtx</span> <span class='op'>=</span> <span class='const'>Mutex</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span>
+  <span class='ivar'>@write_mtx</span> <span class='op'>=</span> <span class='const'>Mutex</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span>
 
   <span class='ivar'>@closing</span> <span class='op'>=</span> <span class='kw'>false</span>
   <span class='ivar'>@session_id</span> <span class='op'>=</span> <span class='kw'>nil</span>
   <span class='ivar'>@url</span> <span class='op'>=</span> <span class='id identifier rubyid_url'>url</span>
+  <span class='ivar'>@before_send</span> <span class='op'>=</span> <span class='lbracket'>[</span><span class='rbracket'>]</span>
 
   <span class='id identifier rubyid_apply_frame_size_limit'>apply_frame_size_limit</span>
   <span class='id identifier rubyid_process_handshake'>process_handshake</span>
@@ -476,6 +531,56 @@ websocket clients' limits; this constant only affects websocket-ruby.</p>
 </div>
   
 </div>
+
+  <div id="instance_attr_details" class="attr_details">
+    <h2>Instance Attribute Details</h2>
+    
+      
+      <span id=""></span>
+      <div class="method_details first">
+  <h3 class="signature first" id="before_send-instance_method">
+  
+    #<strong>before_send</strong>  &#x21d2; <tt>Object</tt>  <span class="extras">(readonly)</span>
+  
+
+  
+
+  
+</h3><div class="docstring">
+  <div class="discussion">
+    <p class="note private">
+  <strong>This method is part of a private API.</strong>
+  You should avoid using this method if possible, as it may be removed or be changed in the future.
+</p>
+<p>Callables given each command's payload before it is sent; one may raise to refuse it</p>
+
+  </div>
+</div>
+<div class="tags">
+  
+
+</div><table class="source_code">
+  <tr>
+    <td>
+      <pre class="lines">
+
+
+120
+121
+122</pre>
+    </td>
+    <td>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 120</span>
+
+<span class='kw'>def</span> <span class='id identifier rubyid_before_send'>before_send</span>
+  <span class='ivar'>@before_send</span>
+<span class='kw'>end</span></pre>
+    </td>
+  </tr>
+</table>
+</div>
+    
+  </div>
 
 
   <div id="instance_method_details" class="method_details_list">
@@ -510,15 +615,15 @@ websocket clients' limits; this constant only affects websocket-ruby.</p>
       <pre class="lines">
 
 
-94
-95
-96
-97
-98
-99</pre>
+100
+101
+102
+103
+104
+105</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 94</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 100</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_add_callback'>add_callback</span><span class='lparen'>(</span><span class='id identifier rubyid_event'>event</span><span class='comma'>,</span> <span class='op'>&amp;</span><span class='id identifier rubyid_block'>block</span><span class='rparen'>)</span>
   <span class='ivar'>@callbacks_mtx</span><span class='period'>.</span><span class='id identifier rubyid_synchronize'>synchronize</span> <span class='kw'>do</span>
@@ -559,12 +664,12 @@ websocket clients' limits; this constant only affects websocket-ruby.</p>
       <pre class="lines">
 
 
-90
-91
-92</pre>
+96
+97
+98</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 90</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 96</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_callbacks'>callbacks</span>
   <span class='ivar'>@callbacks</span> <span class='op'>||=</span> <span class='const'>Hash</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span> <span class='lbrace'>{</span> <span class='op'>|</span><span class='id identifier rubyid_callbacks'>callbacks</span><span class='comma'>,</span> <span class='id identifier rubyid_event'>event</span><span class='op'>|</span> <span class='id identifier rubyid_callbacks'>callbacks</span><span class='lbracket'>[</span><span class='id identifier rubyid_event'>event</span><span class='rbracket'>]</span> <span class='op'>=</span> <span class='lbracket'>[</span><span class='rbracket'>]</span> <span class='rbrace'>}</span>
@@ -604,20 +709,20 @@ than short-circuiting on @closing.</p>
       <pre class="lines">
 
 
-68
-69
-70
-71
-72
-73
 74
 75
 76
 77
-78</pre>
+78
+79
+80
+81
+82
+83
+84</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 68</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 74</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_close'>close</span>
   <span class='id identifier rubyid_close_socket'>close_socket</span>
@@ -664,16 +769,16 @@ Assigned before @closing is checked so a close racing the attach still closes it
       <pre class="lines">
 
 
-82
-83
-84
-85
-86
-87
-88</pre>
+88
+89
+90
+91
+92
+93
+94</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 82</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 88</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_event_receiver'>event_receiver</span><span class='lparen'>(</span><span class='op'>&amp;</span><span class='id identifier rubyid_factory'>factory</span><span class='rparen'>)</span>
   <span class='ivar'>@event_receiver_mtx</span><span class='period'>.</span><span class='id identifier rubyid_synchronize'>synchronize</span> <span class='kw'>do</span>
@@ -715,20 +820,20 @@ Assigned before @closing is checked so a close racing the attach still closes it
       <pre class="lines">
 
 
-101
-102
-103
-104
-105
-106
 107
 108
 109
 110
-111</pre>
+111
+112
+113
+114
+115
+116
+117</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 101</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 107</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_remove_callback'>remove_callback</span><span class='lparen'>(</span><span class='id identifier rubyid_event'>event</span><span class='comma'>,</span> <span class='id identifier rubyid_id'>id</span><span class='rparen'>)</span>
   <span class='ivar'>@callbacks_mtx</span><span class='period'>.</span><span class='id identifier rubyid_synchronize'>synchronize</span> <span class='kw'>do</span>
@@ -787,15 +892,6 @@ Assigned before @closing is checked so a close racing the attach still closes it
       <pre class="lines">
 
 
-113
-114
-115
-116
-117
-118
-119
-120
-121
 122
 123
 124
@@ -816,10 +912,12 @@ Assigned before @closing is checked so a close racing the attach still closes it
 139
 140
 141
-142</pre>
+142
+143
+144</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 113</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/common/websocket_connection.rb', line 122</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_send_cmd'>send_cmd</span><span class='lparen'>(</span><span class='op'>**</span><span class='id identifier rubyid_payload'>payload</span><span class='rparen'>)</span>
   <span class='comment'># IOError to match what writing to an already-closed socket raises
@@ -832,17 +930,10 @@ Assigned before @closing is checked so a close racing the attach still closes it
   <span class='kw'>end</span>
 
   <span class='kw'>begin</span>
+    <span class='id identifier rubyid_before_send'>before_send</span><span class='period'>.</span><span class='id identifier rubyid_each'>each</span> <span class='lbrace'>{</span> <span class='op'>|</span><span class='id identifier rubyid_callable'>callable</span><span class='op'>|</span> <span class='id identifier rubyid_callable'>callable</span><span class='period'>.</span><span class='id identifier rubyid_call'>call</span><span class='lparen'>(</span><span class='id identifier rubyid_payload'>payload</span><span class='rparen'>)</span> <span class='rbrace'>}</span>
     <span class='id identifier rubyid_data'>data</span> <span class='op'>=</span> <span class='id identifier rubyid_payload'>payload</span><span class='period'>.</span><span class='id identifier rubyid_merge'>merge</span><span class='lparen'>(</span><span class='label'>id:</span> <span class='id identifier rubyid_id'>id</span><span class='rparen'>)</span>
     <span class='const'><span class='object_link'><a href="../WebDriver.html" title="Selenium::WebDriver (module)">WebDriver</a></span></span><span class='period'>.</span><span class='id identifier rubyid_logger'><span class='object_link'><a href="../WebDriver.html#logger-class_method" title="Selenium::WebDriver.logger (method)">logger</a></span></span><span class='period'>.</span><span class='id identifier rubyid_debug'><span class='object_link'><a href="Logger.html#debug-instance_method" title="Selenium::WebDriver::Logger#debug (method)">debug</a></span></span><span class='lparen'>(</span><span class='tstring'><span class='tstring_beg'>&#39;</span><span class='tstring_content'>WebSocket -&gt;</span><span class='tstring_end'>&#39;</span></span><span class='comma'>,</span> <span class='label'>id:</span> <span class='symbol'>:ws</span><span class='rparen'>)</span> <span class='lbrace'>{</span> <span class='id identifier rubyid_data'>data</span><span class='period'>.</span><span class='id identifier rubyid_to_s'>to_s</span><span class='lbracket'>[</span><span class='op'>...</span><span class='const'><span class='object_link'><a href="#MAX_LOG_MESSAGE_SIZE-constant" title="Selenium::WebDriver::WebSocketConnection::MAX_LOG_MESSAGE_SIZE (constant)">MAX_LOG_MESSAGE_SIZE</a></span></span><span class='rbracket'>]</span> <span class='rbrace'>}</span>
-    <span class='id identifier rubyid_data'>data</span> <span class='op'>=</span> <span class='const'>JSON</span><span class='period'>.</span><span class='id identifier rubyid_generate'>generate</span><span class='lparen'>(</span><span class='id identifier rubyid_data'>data</span><span class='rparen'>)</span>
-    <span class='id identifier rubyid_out_frame'>out_frame</span> <span class='op'>=</span> <span class='const'>WebSocket</span><span class='op'>::</span><span class='const'>Frame</span><span class='op'>::</span><span class='const'>Outgoing</span><span class='op'>::</span><span class='const'>Client</span><span class='period'>.</span><span class='id identifier rubyid_new'>new</span><span class='lparen'>(</span><span class='label'>version:</span> <span class='id identifier rubyid_ws'>ws</span><span class='period'>.</span><span class='id identifier rubyid_version'>version</span><span class='comma'>,</span> <span class='label'>data:</span> <span class='id identifier rubyid_data'>data</span><span class='comma'>,</span> <span class='label'>type:</span> <span class='tstring'><span class='tstring_beg'>&#39;</span><span class='tstring_content'>text</span><span class='tstring_end'>&#39;</span></span><span class='rparen'>)</span>
-
-    <span class='kw'>begin</span>
-      <span class='id identifier rubyid_socket'>socket</span><span class='period'>.</span><span class='id identifier rubyid_write'>write</span><span class='lparen'>(</span><span class='id identifier rubyid_out_frame'>out_frame</span><span class='period'>.</span><span class='id identifier rubyid_to_s'>to_s</span><span class='rparen'>)</span>
-    <span class='kw'>rescue</span> <span class='op'>*</span><span class='const'><span class='object_link'><a href="#CONNECTION_ERRORS-constant" title="Selenium::WebDriver::WebSocketConnection::CONNECTION_ERRORS (constant)">CONNECTION_ERRORS</a></span></span> <span class='op'>=&gt;</span> <span class='id identifier rubyid_e'>e</span>
-      <span class='id identifier rubyid_raise'>raise</span> <span class='id identifier rubyid_e'>e</span><span class='comma'>,</span> <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='tstring_content'>WebSocket is closed (</span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_e'>e</span><span class='period'>.</span><span class='id identifier rubyid_class'>class</span><span class='embexpr_end'>}</span><span class='tstring_content'>: </span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_e'>e</span><span class='period'>.</span><span class='id identifier rubyid_message'>message</span><span class='embexpr_end'>}</span><span class='tstring_content'>)</span><span class='tstring_end'>&quot;</span></span>
-    <span class='kw'>end</span>
-
+    <span class='id identifier rubyid_write_frame'>write_frame</span><span class='lparen'>(</span><span class='const'>JSON</span><span class='period'>.</span><span class='id identifier rubyid_generate'>generate</span><span class='lparen'>(</span><span class='id identifier rubyid_data'>data</span><span class='rparen'>)</span><span class='rparen'>)</span>
     <span class='id identifier rubyid_await_response'>await_response</span><span class='lparen'>(</span><span class='id identifier rubyid_id'>id</span><span class='rparen'>)</span>
   <span class='kw'>ensure</span>
     <span class='ivar'>@messages_mtx</span><span class='period'>.</span><span class='id identifier rubyid_synchronize'>synchronize</span> <span class='kw'>do</span>
@@ -861,9 +952,9 @@ Assigned before @closing is checked so a close racing the attach still closes it
 </div>
 
       <div id="footer">
-  Generated on Mon Nov 23 09:09:04 2026 by
+  Generated on Thu Dec 10 18:45:19 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-3.3.12).
+  0.9.46 (ruby-3.3.12).
 </div>
 
     </div>

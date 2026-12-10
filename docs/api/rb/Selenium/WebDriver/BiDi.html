@@ -6,7 +6,7 @@
 <title>
   Class: Selenium::WebDriver::BiDi
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; Documentation by YARD 0.9.46
   
 </title>
 
@@ -97,7 +97,7 @@
   <dl>
     <dt>Defined in:</dt>
     <dd>rb/lib/selenium/webdriver/bidi.rb<span class="defines">,<br>
-  rb/lib/selenium/webdriver/bidi/error.rb,<br> rb/lib/selenium/webdriver/bidi/struct.rb,<br> rb/lib/selenium/webdriver/bidi/browser.rb,<br> rb/lib/selenium/webdriver/bidi/network.rb,<br> rb/lib/selenium/webdriver/bidi/session.rb,<br> rb/lib/selenium/webdriver/bidi/transport.rb,<br> rb/lib/selenium/webdriver/bidi/dispatcher.rb,<br> rb/lib/selenium/webdriver/bidi/log_handler.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/log.rb,<br> rb/lib/selenium/webdriver/bidi/serialization.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/input.rb,<br> rb/lib/selenium/webdriver/bidi/network/cookies.rb,<br> rb/lib/selenium/webdriver/bidi/network/headers.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/domain.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/script.rb,<br> rb/lib/selenium/webdriver/bidi/browsing_context.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/browser.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/network.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/session.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/storage.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/bluetooth.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/emulation.rb,<br> rb/lib/selenium/webdriver/bidi/dispatcher/listener.rb,<br> rb/lib/selenium/webdriver/bidi/network/credentials.rb,<br> rb/lib/selenium/webdriver/bidi/network/url_pattern.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/error_code.rb,<br> rb/lib/selenium/webdriver/bidi/serialization/union.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/permissions.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/speculation.rb,<br> rb/lib/selenium/webdriver/bidi/serialization/record.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/moz_profiler.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/moz_debugging.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/web_extension.rb,<br> rb/lib/selenium/webdriver/bidi/network/intercepted_auth.rb,<br> rb/lib/selenium/webdriver/bidi/network/intercepted_item.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/browsing_context.rb,<br> rb/lib/selenium/webdriver/bidi/dispatcher/ordered_listener.rb,<br> rb/lib/selenium/webdriver/bidi/network/intercepted_request.rb,<br> rb/lib/selenium/webdriver/bidi/network/intercepted_response.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/digital_credentials.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/user_agent_client_hints.rb</span>
+  rb/lib/selenium/webdriver/bidi/error.rb,<br> rb/lib/selenium/webdriver/bidi/struct.rb,<br> rb/lib/selenium/webdriver/bidi/browser.rb,<br> rb/lib/selenium/webdriver/bidi/network.rb,<br> rb/lib/selenium/webdriver/bidi/session.rb,<br> rb/lib/selenium/webdriver/bidi/transport.rb,<br> rb/lib/selenium/webdriver/bidi/dispatcher.rb,<br> rb/lib/selenium/webdriver/bidi/log_handler.rb,<br> rb/lib/selenium/webdriver/bidi/context_tree.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/log.rb,<br> rb/lib/selenium/webdriver/bidi/serialization.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/input.rb,<br> rb/lib/selenium/webdriver/bidi/network/cookies.rb,<br> rb/lib/selenium/webdriver/bidi/network/headers.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/domain.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/script.rb,<br> rb/lib/selenium/webdriver/bidi/browsing_context.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/browser.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/domains.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/network.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/session.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/storage.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/bluetooth.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/emulation.rb,<br> rb/lib/selenium/webdriver/bidi/dispatcher/listener.rb,<br> rb/lib/selenium/webdriver/bidi/network/credentials.rb,<br> rb/lib/selenium/webdriver/bidi/network/url_pattern.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/error_code.rb,<br> rb/lib/selenium/webdriver/bidi/serialization/union.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/permissions.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/speculation.rb,<br> rb/lib/selenium/webdriver/bidi/serialization/record.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/moz_profiler.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/moz_debugging.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/web_extension.rb,<br> rb/lib/selenium/webdriver/bidi/network/intercepted_auth.rb,<br> rb/lib/selenium/webdriver/bidi/network/intercepted_item.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/browsing_context.rb,<br> rb/lib/selenium/webdriver/bidi/dispatcher/ordered_listener.rb,<br> rb/lib/selenium/webdriver/bidi/network/intercepted_request.rb,<br> rb/lib/selenium/webdriver/bidi/network/intercepted_response.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/digital_credentials.rb,<br> rb/lib/selenium/webdriver/bidi/protocol/user_agent_client_hints.rb</span>
 
 </dd>
   </dl>
@@ -112,10 +112,36 @@
     
   
     
-      <strong class="classes">Classes:</strong> <span class='object_link'><a href="BiDi/Browser.html" title="Selenium::WebDriver::BiDi::Browser (class)">Browser</a></span>, <span class='object_link'><a href="BiDi/BrowsingContext.html" title="Selenium::WebDriver::BiDi::BrowsingContext (class)">BrowsingContext</a></span>, <span class='object_link'><a href="BiDi/Cookies.html" title="Selenium::WebDriver::BiDi::Cookies (class)">Cookies</a></span>, <span class='object_link'><a href="BiDi/Credentials.html" title="Selenium::WebDriver::BiDi::Credentials (class)">Credentials</a></span>, <span class='object_link'><a href="BiDi/Dispatcher.html" title="Selenium::WebDriver::BiDi::Dispatcher (class)">Dispatcher</a></span>, <span class='object_link'><a href="BiDi/Headers.html" title="Selenium::WebDriver::BiDi::Headers (class)">Headers</a></span>, <span class='object_link'><a href="BiDi/InterceptedAuth.html" title="Selenium::WebDriver::BiDi::InterceptedAuth (class)">InterceptedAuth</a></span>, <span class='object_link'><a href="BiDi/InterceptedItem.html" title="Selenium::WebDriver::BiDi::InterceptedItem (class)">InterceptedItem</a></span>, <span class='object_link'><a href="BiDi/InterceptedRequest.html" title="Selenium::WebDriver::BiDi::InterceptedRequest (class)">InterceptedRequest</a></span>, <span class='object_link'><a href="BiDi/InterceptedResponse.html" title="Selenium::WebDriver::BiDi::InterceptedResponse (class)">InterceptedResponse</a></span>, <span class='object_link'><a href="BiDi/LogHandler.html" title="Selenium::WebDriver::BiDi::LogHandler (class)">LogHandler</a></span>, <span class='object_link'><a href="BiDi/Network.html" title="Selenium::WebDriver::BiDi::Network (class)">Network</a></span>, <span class='object_link'><a href="BiDi/Session.html" title="Selenium::WebDriver::BiDi::Session (class)">Session</a></span>, <span class='object_link'><a href="BiDi/Struct.html" title="Selenium::WebDriver::BiDi::Struct (class)">Struct</a></span>, <span class='object_link'><a href="BiDi/Transport.html" title="Selenium::WebDriver::BiDi::Transport (class)">Transport</a></span>
+      <strong class="classes">Classes:</strong> <span class='object_link'><a href="BiDi/Browser.html" title="Selenium::WebDriver::BiDi::Browser (class)">Browser</a></span>, <span class='object_link'><a href="BiDi/BrowsingContext.html" title="Selenium::WebDriver::BiDi::BrowsingContext (class)">BrowsingContext</a></span>, <span class='object_link'><a href="BiDi/ContextTree.html" title="Selenium::WebDriver::BiDi::ContextTree (class)">ContextTree</a></span>, <span class='object_link'><a href="BiDi/Cookies.html" title="Selenium::WebDriver::BiDi::Cookies (class)">Cookies</a></span>, <span class='object_link'><a href="BiDi/Credentials.html" title="Selenium::WebDriver::BiDi::Credentials (class)">Credentials</a></span>, <span class='object_link'><a href="BiDi/Dispatcher.html" title="Selenium::WebDriver::BiDi::Dispatcher (class)">Dispatcher</a></span>, <span class='object_link'><a href="BiDi/Headers.html" title="Selenium::WebDriver::BiDi::Headers (class)">Headers</a></span>, <span class='object_link'><a href="BiDi/InterceptedAuth.html" title="Selenium::WebDriver::BiDi::InterceptedAuth (class)">InterceptedAuth</a></span>, <span class='object_link'><a href="BiDi/InterceptedItem.html" title="Selenium::WebDriver::BiDi::InterceptedItem (class)">InterceptedItem</a></span>, <span class='object_link'><a href="BiDi/InterceptedRequest.html" title="Selenium::WebDriver::BiDi::InterceptedRequest (class)">InterceptedRequest</a></span>, <span class='object_link'><a href="BiDi/InterceptedResponse.html" title="Selenium::WebDriver::BiDi::InterceptedResponse (class)">InterceptedResponse</a></span>, <span class='object_link'><a href="BiDi/LogHandler.html" title="Selenium::WebDriver::BiDi::LogHandler (class)">LogHandler</a></span>, <span class='object_link'><a href="BiDi/Network.html" title="Selenium::WebDriver::BiDi::Network (class)">Network</a></span>, <span class='object_link'><a href="BiDi/Session.html" title="Selenium::WebDriver::BiDi::Session (class)">Session</a></span>, <span class='object_link'><a href="BiDi/Struct.html" title="Selenium::WebDriver::BiDi::Struct (class)">Struct</a></span>, <span class='object_link'><a href="BiDi/Transport.html" title="Selenium::WebDriver::BiDi::Transport (class)">Transport</a></span>
     
   
 </p>
+
+  
+    <h2>
+      Constant Summary
+      <small><a href="#" class="constants_summary_toggle">collapse</a></small>
+    </h2>
+
+    <dl class="constants">
+      
+        <dt id="STACK_OVERFLOW_ERRORS-constant" class="">STACK_OVERFLOW_ERRORS =
+          <div class="docstring">
+  <div class="discussion">
+    <p>JRuby raises a Java StackOverflowError, which SystemStackError does not match.</p>
+
+  </div>
+</div>
+<div class="tags">
+  
+
+</div>
+        </dt>
+        <dd><pre class="code"><span class='lbracket'>[</span><span class='const'>SystemStackError</span><span class='comma'>,</span>
+<span class='lparen'>(</span><span class='const'>Java</span><span class='op'>::</span><span class='const'>JavaLang</span><span class='op'>::</span><span class='const'>StackOverflowError</span> <span class='kw'>if</span> <span class='const'>RUBY_ENGINE</span> <span class='op'>==</span> <span class='tstring'><span class='tstring_beg'>&#39;</span><span class='tstring_content'>jruby</span><span class='tstring_end'>&#39;</span></span><span class='rparen'>)</span><span class='rbracket'>]</span><span class='period'>.</span><span class='id identifier rubyid_compact'>compact</span><span class='period'>.</span><span class='id identifier rubyid_freeze'>freeze</span></pre></dd>
+      
+    </dl>
+  
 
 
 
@@ -372,12 +398,12 @@
       <pre class="lines">
 
 
-34
-35
-36</pre>
+39
+40
+41</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 34</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 39</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_initialize'>initialize</span><span class='lparen'>(</span><span class='label'>url:</span><span class='rparen'>)</span>
   <span class='ivar'>@ws</span> <span class='op'>=</span> <span class='const'><span class='object_link'><a href="WebSocketConnection.html" title="Selenium::WebDriver::WebSocketConnection (class)">WebSocketConnection</a></span></span><span class='period'>.</span><span class='id identifier rubyid_new'><span class='object_link'><a href="WebSocketConnection.html#initialize-instance_method" title="Selenium::WebDriver::WebSocketConnection#initialize (method)">new</a></span></span><span class='lparen'>(</span><span class='label'>url:</span> <span class='id identifier rubyid_url'>url</span><span class='rparen'>)</span>
@@ -422,12 +448,12 @@
       <pre class="lines">
 
 
-39
-40
-41</pre>
+44
+45
+46</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 39</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 44</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_ws'>ws</span>
   <span class='ivar'>@ws</span>
@@ -459,12 +485,12 @@
       <pre class="lines">
 
 
-49
-50
-51</pre>
+54
+55
+56</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 49</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 54</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_add_callback'>add_callback</span><span class='lparen'>(</span><span class='id identifier rubyid_event'>event</span><span class='comma'>,</span> <span class='op'>&amp;</span><span class='id identifier rubyid_block'>block</span><span class='rparen'>)</span>
   <span class='ivar'>@ws</span><span class='period'>.</span><span class='id identifier rubyid_add_callback'>add_callback</span><span class='lparen'>(</span><span class='id identifier rubyid_event'>event</span><span class='comma'>,</span> <span class='op'>&amp;</span><span class='id identifier rubyid_block'>block</span><span class='rparen'>)</span>
@@ -489,12 +515,12 @@
       <pre class="lines">
 
 
-45
-46
-47</pre>
+50
+51
+52</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 45</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 50</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_callbacks'>callbacks</span>
   <span class='ivar'>@ws</span><span class='period'>.</span><span class='id identifier rubyid_callbacks'>callbacks</span>
@@ -519,12 +545,12 @@
       <pre class="lines">
 
 
-41
-42
-43</pre>
+46
+47
+48</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 41</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 46</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_close'>close</span>
   <span class='ivar'>@ws</span><span class='period'>.</span><span class='id identifier rubyid_close'>close</span>
@@ -549,12 +575,12 @@
       <pre class="lines">
 
 
-69
-70
-71</pre>
+74
+75
+76</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 69</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 74</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_error_message'>error_message</span><span class='lparen'>(</span><span class='id identifier rubyid_message'>message</span><span class='rparen'>)</span>
   <span class='tstring'><span class='tstring_beg'>&quot;</span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_message'>message</span><span class='lbracket'>[</span><span class='tstring'><span class='tstring_beg'>&#39;</span><span class='tstring_content'>error</span><span class='tstring_end'>&#39;</span></span><span class='rbracket'>]</span><span class='embexpr_end'>}</span><span class='tstring_content'>: </span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_message'>message</span><span class='lbracket'>[</span><span class='tstring'><span class='tstring_beg'>&#39;</span><span class='tstring_content'>message</span><span class='tstring_end'>&#39;</span></span><span class='rbracket'>]</span><span class='embexpr_end'>}</span><span class='tstring_content'>\n</span><span class='embexpr_beg'>#{</span><span class='id identifier rubyid_message'>message</span><span class='lbracket'>[</span><span class='tstring'><span class='tstring_beg'>&#39;</span><span class='tstring_content'>stacktrace</span><span class='tstring_end'>&#39;</span></span><span class='rbracket'>]</span><span class='embexpr_end'>}</span><span class='tstring_end'>&quot;</span></span>
@@ -579,12 +605,12 @@
       <pre class="lines">
 
 
-53
-54
-55</pre>
+58
+59
+60</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 53</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 58</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_remove_callback'>remove_callback</span><span class='lparen'>(</span><span class='id identifier rubyid_event'>event</span><span class='comma'>,</span> <span class='id identifier rubyid_id'>id</span><span class='rparen'>)</span>
   <span class='ivar'>@ws</span><span class='period'>.</span><span class='id identifier rubyid_remove_callback'>remove_callback</span><span class='lparen'>(</span><span class='id identifier rubyid_event'>event</span><span class='comma'>,</span> <span class='id identifier rubyid_id'>id</span><span class='rparen'>)</span>
@@ -631,16 +657,16 @@
       <pre class="lines">
 
 
-61
-62
-63
-64
-65
 66
-67</pre>
+67
+68
+69
+70
+71
+72</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 61</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 66</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_send_cmd'>send_cmd</span><span class='lparen'>(</span><span class='id identifier rubyid_method'>method</span><span class='comma'>,</span> <span class='op'>**</span><span class='id identifier rubyid_params'>params</span><span class='rparen'>)</span>
   <span class='id identifier rubyid_data'>data</span> <span class='op'>=</span> <span class='lbrace'>{</span><span class='label'>method:</span> <span class='id identifier rubyid_method'>method</span><span class='comma'>,</span> <span class='label'>params:</span> <span class='id identifier rubyid_params'>params</span><span class='period'>.</span><span class='id identifier rubyid_compact'>compact</span><span class='rbrace'>}</span>
@@ -669,12 +695,12 @@
       <pre class="lines">
 
 
-57
-58
-59</pre>
+62
+63
+64</pre>
     </td>
     <td>
-      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 57</span>
+      <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/bidi.rb', line 62</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_session'>session</span>
   <span class='ivar'>@session</span> <span class='op'>||=</span> <span class='const'><span class='object_link'><a href="BiDi/Session.html" title="Selenium::WebDriver::BiDi::Session (class)">Session</a></span></span><span class='period'>.</span><span class='id identifier rubyid_new'><span class='object_link'><a href="BiDi/Session.html#initialize-instance_method" title="Selenium::WebDriver::BiDi::Session#initialize (method)">new</a></span></span><span class='lparen'>(</span><span class='kw'>self</span><span class='rparen'>)</span>
@@ -689,9 +715,9 @@
 </div>
 
       <div id="footer">
-  Generated on Mon Nov 23 09:09:00 2026 by
+  Generated on Thu Dec 10 18:45:15 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-3.3.12).
+  0.9.46 (ruby-3.3.12).
 </div>
 
     </div>

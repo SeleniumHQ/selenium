@@ -6,7 +6,7 @@
 <title>
   Module: Selenium::WebDriver::Firefox::Features
   
-    &mdash; Documentation by YARD 0.9.45
+    &mdash; Documentation by YARD 0.9.46
   
 </title>
 
@@ -553,7 +553,7 @@
   <span class='kw'>end</span>
 
   <span class='id identifier rubyid_options'>options</span> <span class='op'>=</span> <span class='lbrace'>{</span><span class='label'>allow_private_browsing:</span><span class='comma'>,</span> <span class='label'>permanent:</span><span class='rbrace'>}</span><span class='period'>.</span><span class='id identifier rubyid_compact'>compact</span>
-  <span class='id identifier rubyid_result'>result</span> <span class='op'>=</span> <span class='id identifier rubyid_web_extension'>web_extension</span><span class='period'>.</span><span class='id identifier rubyid_moz'>moz</span><span class='period'>.</span><span class='id identifier rubyid_install'>install</span><span class='lparen'>(</span><span class='label'>extension_data:</span> <span class='id identifier rubyid_web_extension_data'>web_extension_data</span><span class='lparen'>(</span><span class='id identifier rubyid_path'>path</span><span class='rparen'>)</span><span class='comma'>,</span> <span class='op'>**</span><span class='id identifier rubyid_options'>options</span><span class='rparen'>)</span>
+  <span class='id identifier rubyid_result'>result</span> <span class='op'>=</span> <span class='id identifier rubyid_bidi_web_extension'>bidi_web_extension</span><span class='period'>.</span><span class='id identifier rubyid_moz'>moz</span><span class='period'>.</span><span class='id identifier rubyid_install'>install</span><span class='lparen'>(</span><span class='label'>extension_data:</span> <span class='id identifier rubyid_web_extension_data'>web_extension_data</span><span class='lparen'>(</span><span class='id identifier rubyid_path'>path</span><span class='rparen'>)</span><span class='comma'>,</span> <span class='op'>**</span><span class='id identifier rubyid_options'>options</span><span class='rparen'>)</span>
   <span class='const'><span class='object_link'><a href="../../WebDriver.html" title="Selenium::WebDriver (module)">WebDriver</a></span></span><span class='op'>::</span><span class='const'><span class='object_link'><a href="../WebExtension.html" title="Selenium::WebDriver::WebExtension (class)">WebExtension</a></span></span><span class='period'>.</span><span class='id identifier rubyid_new'><span class='object_link'><a href="../WebExtension.html#initialize-instance_method" title="Selenium::WebDriver::WebExtension#initialize (method)">new</a></span></span><span class='lparen'>(</span><span class='id identifier rubyid_result'>result</span><span class='period'>.</span><span class='id identifier rubyid_extension'>extension</span><span class='rparen'>)</span>
 <span class='kw'>end</span></pre>
     </td>
@@ -615,7 +615,7 @@
       <pre class="code"><span class="info file"># File 'rb/lib/selenium/webdriver/firefox/features.rb', line 62</span>
 
 <span class='kw'>def</span> <span class='id identifier rubyid_uninstall_web_extension'>uninstall_web_extension</span><span class='lparen'>(</span><span class='id identifier rubyid_extension_id'>extension_id</span><span class='rparen'>)</span>
-  <span class='id identifier rubyid_bidi?'>bidi?</span> <span class='op'>?</span> <span class='id identifier rubyid_web_extension'>web_extension</span><span class='period'>.</span><span class='id identifier rubyid_uninstall'>uninstall</span><span class='lparen'>(</span><span class='label'>extension:</span> <span class='id identifier rubyid_extension_id'>extension_id</span><span class='rparen'>)</span> <span class='op'>:</span> <span class='id identifier rubyid_uninstall_addon'>uninstall_addon</span><span class='lparen'>(</span><span class='id identifier rubyid_extension_id'>extension_id</span><span class='rparen'>)</span>
+  <span class='id identifier rubyid_bidi?'>bidi?</span> <span class='op'>?</span> <span class='id identifier rubyid_bidi_web_extension'>bidi_web_extension</span><span class='period'>.</span><span class='id identifier rubyid_uninstall'>uninstall</span><span class='lparen'>(</span><span class='label'>extension:</span> <span class='id identifier rubyid_extension_id'>extension_id</span><span class='rparen'>)</span> <span class='op'>:</span> <span class='id identifier rubyid_uninstall_addon'>uninstall_addon</span><span class='lparen'>(</span><span class='id identifier rubyid_extension_id'>extension_id</span><span class='rparen'>)</span>
   <span class='kw'>nil</span>
 <span class='kw'>end</span></pre>
     </td>
@@ -628,9 +628,9 @@
 </div>
 
       <div id="footer">
-  Generated on Mon Nov 23 09:08:59 2026 by
+  Generated on Thu Dec 10 18:45:15 2026 by
   <a href="https://yardoc.org" title="Yay! A Ruby Documentation Tool" target="_parent">yard</a>
-  0.9.45 (ruby-3.3.12).
+  0.9.46 (ruby-3.3.12).
 </div>
 
     </div>

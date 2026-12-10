@@ -96,6 +96,11 @@ loadScripts(document, 'script');</script>
 <li><a href="#getCurrentUrl()" tabindex="0">getCurrentUrl()</a></li>
 <li><a href="#getScreenshotAs(org.openqa.selenium.OutputType)" tabindex="0">getScreenshotAs(OutputType)</a></li>
 <li><a href="#print(org.openqa.selenium.print.PrintOptions)" tabindex="0">print(PrintOptions)</a></li>
+<li><a href="#installWebExtension(java.nio.file.Path)" tabindex="0">installWebExtension(Path)</a></li>
+<li><a href="#installWebExtension(java.nio.file.Path,org.openqa.selenium.webextension.WebExtensionOptions)" tabindex="0">installWebExtension(Path, WebExtensionOptions)</a></li>
+<li><a href="#installWebExtension(java.lang.String)" tabindex="0">installWebExtension(String)</a></li>
+<li><a href="#installWebExtension(java.lang.String,org.openqa.selenium.webextension.WebExtensionOptions)" tabindex="0">installWebExtension(String, WebExtensionOptions)</a></li>
+<li><a href="#uninstallWebExtension(org.openqa.selenium.webextension.WebExtension)" tabindex="0">uninstallWebExtension(WebExtension)</a></li>
 <li><a href="#findElement(org.openqa.selenium.By)" tabindex="0">findElement(By)</a></li>
 <li><a href="#findElements(org.openqa.selenium.By)" tabindex="0">findElements(By)</a></li>
 <li><a href="#findElements(org.openqa.selenium.SearchContext,java.util.function.BiFunction,org.openqa.selenium.By)" tabindex="0">findElements(SearchContext, BiFunction, By)</a></li>
@@ -154,7 +159,7 @@ loadScripts(document, 'script');</script>
 <section class="class-description" id="class-description">
 <dl class="notes">
 <dt>All Implemented Interfaces:</dt>
-<dd><code><a href="../bidi/HasBiDi.html" title="interface in org.openqa.selenium.bidi">HasBiDi</a>, <a href="../federatedcredentialmanagement/HasFederatedCredentialManagement.html" title="interface in org.openqa.selenium.federatedcredentialmanagement">HasFederatedCredentialManagement</a>, <a href="../HasCapabilities.html" title="interface in org.openqa.selenium">HasCapabilities</a>, <a href="../HasDownloads.html" title="interface in org.openqa.selenium">HasDownloads</a>, <a href="../interactions/Interactive.html" title="interface in org.openqa.selenium.interactions">Interactive</a>, <a href="../JavascriptExecutor.html" title="interface in org.openqa.selenium">JavascriptExecutor</a>, <a href="../PrintsPage.html" title="interface in org.openqa.selenium">PrintsPage</a>, <a href="../SearchContext.html" title="interface in org.openqa.selenium">SearchContext</a>, <a href="../TakesScreenshot.html" title="interface in org.openqa.selenium">TakesScreenshot</a>, <a href="../virtualauthenticator/HasVirtualAuthenticator.html" title="interface in org.openqa.selenium.virtualauthenticator">HasVirtualAuthenticator</a>, <a href="../WebDriver.html" title="interface in org.openqa.selenium">WebDriver</a></code></dd>
+<dd><code><a href="../bidi/HasBiDi.html" title="interface in org.openqa.selenium.bidi">HasBiDi</a>, <a href="../federatedcredentialmanagement/HasFederatedCredentialManagement.html" title="interface in org.openqa.selenium.federatedcredentialmanagement">HasFederatedCredentialManagement</a>, <a href="../HasCapabilities.html" title="interface in org.openqa.selenium">HasCapabilities</a>, <a href="../HasDownloads.html" title="interface in org.openqa.selenium">HasDownloads</a>, <a href="../interactions/Interactive.html" title="interface in org.openqa.selenium.interactions">Interactive</a>, <a href="../JavascriptExecutor.html" title="interface in org.openqa.selenium">JavascriptExecutor</a>, <a href="../PrintsPage.html" title="interface in org.openqa.selenium">PrintsPage</a>, <a href="../SearchContext.html" title="interface in org.openqa.selenium">SearchContext</a>, <a href="../TakesScreenshot.html" title="interface in org.openqa.selenium">TakesScreenshot</a>, <a href="../virtualauthenticator/HasVirtualAuthenticator.html" title="interface in org.openqa.selenium.virtualauthenticator">HasVirtualAuthenticator</a>, <a href="../WebDriver.html" title="interface in org.openqa.selenium">WebDriver</a>, <a href="../webextension/HasWebExtensions.html" title="interface in org.openqa.selenium.webextension">HasWebExtensions</a></code></dd>
 </dl>
 <dl class="notes">
 <dt>Direct Known Subclasses:</dt>
@@ -164,7 +169,7 @@ loadScripts(document, 'script');</script>
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public class </span><span class="element-name type-name-label">RemoteWebDriver</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>
-implements <a href="../WebDriver.html" title="interface in org.openqa.selenium">WebDriver</a>, <a href="../bidi/HasBiDi.html" title="interface in org.openqa.selenium.bidi">HasBiDi</a>, <a href="../JavascriptExecutor.html" title="interface in org.openqa.selenium">JavascriptExecutor</a>, <a href="../HasCapabilities.html" title="interface in org.openqa.selenium">HasCapabilities</a>, <a href="../HasDownloads.html" title="interface in org.openqa.selenium">HasDownloads</a>, <a href="../federatedcredentialmanagement/HasFederatedCredentialManagement.html" title="interface in org.openqa.selenium.federatedcredentialmanagement">HasFederatedCredentialManagement</a>, <a href="../virtualauthenticator/HasVirtualAuthenticator.html" title="interface in org.openqa.selenium.virtualauthenticator">HasVirtualAuthenticator</a>, <a href="../interactions/Interactive.html" title="interface in org.openqa.selenium.interactions">Interactive</a>, <a href="../PrintsPage.html" title="interface in org.openqa.selenium">PrintsPage</a>, <a href="../TakesScreenshot.html" title="interface in org.openqa.selenium">TakesScreenshot</a></span></div>
+implements <a href="../WebDriver.html" title="interface in org.openqa.selenium">WebDriver</a>, <a href="../bidi/HasBiDi.html" title="interface in org.openqa.selenium.bidi">HasBiDi</a>, <a href="../JavascriptExecutor.html" title="interface in org.openqa.selenium">JavascriptExecutor</a>, <a href="../HasCapabilities.html" title="interface in org.openqa.selenium">HasCapabilities</a>, <a href="../HasDownloads.html" title="interface in org.openqa.selenium">HasDownloads</a>, <a href="../federatedcredentialmanagement/HasFederatedCredentialManagement.html" title="interface in org.openqa.selenium.federatedcredentialmanagement">HasFederatedCredentialManagement</a>, <a href="../virtualauthenticator/HasVirtualAuthenticator.html" title="interface in org.openqa.selenium.virtualauthenticator">HasVirtualAuthenticator</a>, <a href="../interactions/Interactive.html" title="interface in org.openqa.selenium.interactions">Interactive</a>, <a href="../PrintsPage.html" title="interface in org.openqa.selenium">PrintsPage</a>, <a href="../TakesScreenshot.html" title="interface in org.openqa.selenium">TakesScreenshot</a>, <a href="../webextension/HasWebExtensions.html" title="interface in org.openqa.selenium.webextension">HasWebExtensions</a></span></div>
 </div>
 </section>
 <section class="summary">
@@ -440,6 +445,29 @@ client.</div>
 <div class="block">Return a set of window handles which can be used to iterate over all open windows of this
 WebDriver instance by passing them to <a href="../WebDriver.html#switchTo()"><code>WebDriver.switchTo()</code></a>.<a href="../WebDriver.Options.html#window()"><code>WebDriver.Options.window()</code></a></div>
 </div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../webextension/WebExtension.html" title="class in org.openqa.selenium.webextension">WebExtension</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#installWebExtension(java.lang.String)" class="member-name-link">installWebExtension</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;base64Encoded)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Installs an extension from the Base64-encoded bytes of a packed extension.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../webextension/WebExtension.html" title="class in org.openqa.selenium.webextension">WebExtension</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#installWebExtension(java.lang.String,org.openqa.selenium.webextension.WebExtensionOptions)" class="member-name-link">installWebExtension</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;base64Encoded,
+ <a href="../webextension/WebExtensionOptions.html" title="class in org.openqa.selenium.webextension">WebExtensionOptions</a>&nbsp;options)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Installs an extension from Base64-encoded bytes, passing vendor-specific options.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../webextension/WebExtension.html" title="class in org.openqa.selenium.webextension">WebExtension</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#installWebExtension(java.nio.file.Path)" class="member-name-link">installWebExtension</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;path)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Installs an extension from a packed archive (<code>.xpi</code> / <code>.zip</code> / <code>.crx</code>) or an
+unpacked extension directory.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../webextension/WebExtension.html" title="class in org.openqa.selenium.webextension">WebExtension</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#installWebExtension(java.nio.file.Path,org.openqa.selenium.webextension.WebExtensionOptions)" class="member-name-link">installWebExtension</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;path,
+ <a href="../webextension/WebExtensionOptions.html" title="class in org.openqa.selenium.webextension">WebExtensionOptions</a>&nbsp;options)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Installs an extension from a path, passing vendor-specific options.</div>
+</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#isDownloadsEnabled()" class="member-name-link">isDownloadsEnabled</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
@@ -543,6 +571,11 @@ URL.</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toString()" class="member-name-link">toString</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#uninstallWebExtension(org.openqa.selenium.webextension.WebExtension)" class="member-name-link">uninstallWebExtension</a><wbr>(<a href="../webextension/WebExtension.html" title="class in org.openqa.selenium.webextension">WebExtension</a>&nbsp;extension)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Uninstalls a previously installed extension.</div>
+</div>
 </div>
 </div>
 </div>
@@ -929,6 +962,105 @@ depending on the browser to return the following in order of preference:
 <dd><code><a href="../PrintsPage.html#print(org.openqa.selenium.print.PrintOptions)">print</a></code>&nbsp;in interface&nbsp;<code><a href="../PrintsPage.html" title="interface in org.openqa.selenium">PrintsPage</a></code></dd>
 <dt>Throws:</dt>
 <dd><code><a href="../WebDriverException.html" title="class in org.openqa.selenium">WebDriverException</a></code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="installWebExtension(java.nio.file.Path)">
+<h3>installWebExtension</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../webextension/WebExtension.html" title="class in org.openqa.selenium.webextension">WebExtension</a></span>&nbsp;<span class="element-name">installWebExtension</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;path)</span></div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../webextension/HasWebExtensions.html#installWebExtension(java.nio.file.Path)">HasWebExtensions</a></code></span></div>
+<div class="block">Installs an extension from a packed archive (<code>.xpi</code> / <code>.zip</code> / <code>.crx</code>) or an
+unpacked extension directory. The kind is detected from the path.
+
+<p>On Firefox, whether the install is temporary or permanent depends on the protocol; see
+<a href="../webextension/FirefoxWebExtensionOptions.html#permanent(boolean)"><code>FirefoxWebExtensionOptions.permanent(boolean)</code></a>.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="../webextension/HasWebExtensions.html#installWebExtension(java.nio.file.Path)">installWebExtension</a></code>&nbsp;in interface&nbsp;<code><a href="../webextension/HasWebExtensions.html" title="interface in org.openqa.selenium.webextension">HasWebExtensions</a></code></dd>
+<dt>Parameters:</dt>
+<dd><code>path</code> - local path to the extension archive or directory</dd>
+<dt>Returns:</dt>
+<dd>a handle to the installed extension</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="installWebExtension(java.nio.file.Path,org.openqa.selenium.webextension.WebExtensionOptions)">
+<h3>installWebExtension</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../webextension/WebExtension.html" title="class in org.openqa.selenium.webextension">WebExtension</a></span>&nbsp;<span class="element-name">installWebExtension</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;path,
+ <a href="../webextension/WebExtensionOptions.html" title="class in org.openqa.selenium.webextension">WebExtensionOptions</a>&nbsp;options)</span></div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../webextension/HasWebExtensions.html#installWebExtension(java.nio.file.Path,org.openqa.selenium.webextension.WebExtensionOptions)">HasWebExtensions</a></code></span></div>
+<div class="block">Installs an extension from a path, passing vendor-specific options.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="../webextension/HasWebExtensions.html#installWebExtension(java.nio.file.Path,org.openqa.selenium.webextension.WebExtensionOptions)">installWebExtension</a></code>&nbsp;in interface&nbsp;<code><a href="../webextension/HasWebExtensions.html" title="interface in org.openqa.selenium.webextension">HasWebExtensions</a></code></dd>
+<dt>Parameters:</dt>
+<dd><code>path</code> - local path to the extension archive or directory</dd>
+<dd><code>options</code> - vendor-specific options; today only <a href="../webextension/FirefoxWebExtensionOptions.html" title="class in org.openqa.selenium.webextension"><code>FirefoxWebExtensionOptions</code></a></dd>
+<dt>Returns:</dt>
+<dd>a handle to the installed extension</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="installWebExtension(java.lang.String)">
+<h3>installWebExtension</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../webextension/WebExtension.html" title="class in org.openqa.selenium.webextension">WebExtension</a></span>&nbsp;<span class="element-name">installWebExtension</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;base64Encoded)</span></div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../webextension/HasWebExtensions.html#installWebExtension(java.lang.String)">HasWebExtensions</a></code></span></div>
+<div class="block">Installs an extension from the Base64-encoded bytes of a packed extension.
+
+<p>On Firefox, whether the install is temporary or permanent depends on the protocol; see
+<a href="../webextension/FirefoxWebExtensionOptions.html#permanent(boolean)"><code>FirefoxWebExtensionOptions.permanent(boolean)</code></a>.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="../webextension/HasWebExtensions.html#installWebExtension(java.lang.String)">installWebExtension</a></code>&nbsp;in interface&nbsp;<code><a href="../webextension/HasWebExtensions.html" title="interface in org.openqa.selenium.webextension">HasWebExtensions</a></code></dd>
+<dt>Parameters:</dt>
+<dd><code>base64Encoded</code> - Base64-encoded bytes of the extension archive</dd>
+<dt>Returns:</dt>
+<dd>a handle to the installed extension</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="installWebExtension(java.lang.String,org.openqa.selenium.webextension.WebExtensionOptions)">
+<h3>installWebExtension</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../webextension/WebExtension.html" title="class in org.openqa.selenium.webextension">WebExtension</a></span>&nbsp;<span class="element-name">installWebExtension</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;base64Encoded,
+ <a href="../webextension/WebExtensionOptions.html" title="class in org.openqa.selenium.webextension">WebExtensionOptions</a>&nbsp;options)</span></div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../webextension/HasWebExtensions.html#installWebExtension(java.lang.String,org.openqa.selenium.webextension.WebExtensionOptions)">HasWebExtensions</a></code></span></div>
+<div class="block">Installs an extension from Base64-encoded bytes, passing vendor-specific options.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="../webextension/HasWebExtensions.html#installWebExtension(java.lang.String,org.openqa.selenium.webextension.WebExtensionOptions)">installWebExtension</a></code>&nbsp;in interface&nbsp;<code><a href="../webextension/HasWebExtensions.html" title="interface in org.openqa.selenium.webextension">HasWebExtensions</a></code></dd>
+<dt>Parameters:</dt>
+<dd><code>base64Encoded</code> - Base64-encoded bytes of the extension archive</dd>
+<dd><code>options</code> - vendor-specific options; today only <a href="../webextension/FirefoxWebExtensionOptions.html" title="class in org.openqa.selenium.webextension"><code>FirefoxWebExtensionOptions</code></a></dd>
+<dt>Returns:</dt>
+<dd>a handle to the installed extension</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="uninstallWebExtension(org.openqa.selenium.webextension.WebExtension)">
+<h3>uninstallWebExtension</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">uninstallWebExtension</span><wbr><span class="parameters">(<a href="../webextension/WebExtension.html" title="class in org.openqa.selenium.webextension">WebExtension</a>&nbsp;extension)</span></div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../webextension/HasWebExtensions.html#uninstallWebExtension(org.openqa.selenium.webextension.WebExtension)">HasWebExtensions</a></code></span></div>
+<div class="block">Uninstalls a previously installed extension.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="../webextension/HasWebExtensions.html#uninstallWebExtension(org.openqa.selenium.webextension.WebExtension)">uninstallWebExtension</a></code>&nbsp;in interface&nbsp;<code><a href="../webextension/HasWebExtensions.html" title="interface in org.openqa.selenium.webextension">HasWebExtensions</a></code></dd>
+<dt>Parameters:</dt>
+<dd><code>extension</code> - the handle returned by <code>installWebExtension</code></dd>
 </dl>
 </div>
 </section>

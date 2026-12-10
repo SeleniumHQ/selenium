@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>selenium.webdriver.common._bidi.transport &#8212; Selenium 4.54.0 documentation</title>
+    <title>selenium.webdriver.common._bidi.transport &#8212; Selenium 4.55.0 documentation</title>
   
   
   
@@ -38,7 +38,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=a95f357e85573c9b56d5" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=a95f357e85573c9b56d5" />
 
-    <script src="../_static/documentation_options.js?v=c5c3a2a5"></script>
+    <script src="../_static/documentation_options.js?v=b416e8fc"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'selenium_webdriver_common__bidi/selenium.webdriver.common._bidi.transport';</script>
@@ -47,7 +47,7 @@
     <link rel="search" title="Search" href="../search.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="4.54" />
+  <meta name="docsearch:version" content="4.55" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -115,7 +115,7 @@
   
   
   
-    <p class="title logo__title">Selenium 4.54.0 documentation</p>
+    <p class="title logo__title">Selenium 4.55.0 documentation</p>
   
 </a></div>
     
@@ -340,7 +340,7 @@
 <p>The command seam between the generated BiDi protocol layer and the websocket.</p>
 <p>Hand-written (not generated). <a class="reference internal" href="#selenium.webdriver.common._bidi.transport.Transport" title="selenium.webdriver.common._bidi.transport.Transport"><code class="xref py py-class docutils literal notranslate"><span class="pre">Transport</span></code></a> serializes a command’s params,
 sends them over the session websocket, parses the reply into its declared result
-type, and exposes the underlying connection for event subscription.</p>
+type, and relays event listeners to the connection’s dispatcher, which stores them.</p>
 <p>This is internal, unsupported implementation. See
 <a class="reference external" href="https://www.selenium.dev/documentation/warnings/bidi-implementation/">https://www.selenium.dev/documentation/warnings/bidi-implementation/</a></p>
 <p class="rubric">Classes</p>
@@ -358,9 +358,10 @@ type, and exposes the underlying connection for event subscription.</p>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Serializes params, sends over a websocket connection, parses the reply.</p>
 <p>Deliberately narrow: it holds only an immutable connection reference (the id
-counter and callbacks live on the shared <code class="docutils literal notranslate"><span class="pre">WebSocketConnection</span></code>). Each domain
-wraps the session’s connection in its own <code class="docutils literal notranslate"><span class="pre">Transport</span></code>; all the state that
-matters lives on the shared connection, so those transports are equivalent.</p>
+counter lives on the shared <code class="docutils literal notranslate"><span class="pre">WebSocketConnection</span></code>, and event listeners on the
+dispatcher attached to it). Each domain wraps the session’s connection in its
+own <code class="docutils literal notranslate"><span class="pre">Transport</span></code>; all the state that matters lives on the shared connection,
+so those transports are equivalent.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>connection</strong> (<em>Any</em>)</p>
@@ -369,7 +370,7 @@ matters lives on the shared connection, so those transports are equivalent.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="selenium.webdriver.common._bidi.transport.Transport.connection">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">connection</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Any</span></em><a class="headerlink" href="#selenium.webdriver.common._bidi.transport.Transport.connection" title="Link to this definition">#</a></dt>
-<dd><p>The underlying websocket, for event subscription (which lives on it, not here).</p>
+<dd><p>The websocket connection this transport sends over.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -385,6 +386,37 @@ matters lives on the shared connection, so those transports are equivalent.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><em>Any</em></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="selenium.webdriver.common._bidi.transport.Transport.add_listener">
+<span class="sig-name descname"><span class="pre">add_listener</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">event</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">payload_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">listener</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/selenium/webdriver/common/_bidi/transport.html#Transport.add_listener"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#selenium.webdriver.common._bidi.transport.Transport.add_listener" title="Link to this definition">#</a></dt>
+<dd><p>Add <code class="docutils literal notranslate"><span class="pre">listener</span></code> for the <code class="docutils literal notranslate"><span class="pre">payload_type</span></code> payloads of <code class="docutils literal notranslate"><span class="pre">event</span></code> to the connection’s dispatcher.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>event</strong> (<em>str</em>)</p></li>
+<li><p><strong>payload_type</strong> (<em>Any</em>)</p></li>
+<li><p><strong>listener</strong> (<em>Callable</em><em>[</em><em>[</em><em>Any</em><em>]</em><em>, </em><em>Any</em><em>]</em>)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="selenium.webdriver.common._bidi.transport.Transport.remove_listener">
+<span class="sig-name descname"><span class="pre">remove_listener</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">listener_id</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/selenium/webdriver/common/_bidi/transport.html#Transport.remove_listener"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#selenium.webdriver.common._bidi.transport.Transport.remove_listener" title="Link to this definition">#</a></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>listener_id</strong> (<em>str</em>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>None</p>
 </dd>
 </dl>
 </dd></dl>
@@ -425,6 +457,8 @@ matters lives on the shared connection, so those transports are equivalent.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#selenium.webdriver.common._bidi.transport.Transport"><code class="docutils literal notranslate"><span class="pre">Transport</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#selenium.webdriver.common._bidi.transport.Transport.connection"><code class="docutils literal notranslate"><span class="pre">Transport.connection</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#selenium.webdriver.common._bidi.transport.Transport.execute"><code class="docutils literal notranslate"><span class="pre">Transport.execute()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#selenium.webdriver.common._bidi.transport.Transport.add_listener"><code class="docutils literal notranslate"><span class="pre">Transport.add_listener()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#selenium.webdriver.common._bidi.transport.Transport.remove_listener"><code class="docutils literal notranslate"><span class="pre">Transport.remove_listener()</span></code></a></li>
 </ul>
 </li>
 </ul>
