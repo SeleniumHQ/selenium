@@ -63,6 +63,35 @@ module Selenium
           expect(driver.script.execute('() => document.getElementById("consoleLog")')).to eq(button)
         end
 
+        it 'returns what execute_script returns' do
+          driver.navigate.to url_for('iframes.html')
+          expressions = [
+            'null', 'undefined', 'true', '"a"', '1.5', '2 ** 60', 'NaN', 'Infinity', '-0', '[1, [2, {a: 3}]]',
+            'document.getElementById("iframe1")', '[document.body, document.body]',
+            'document.querySelectorAll("iframe")', 'document.getElementsByTagName("iframe")',
+            'new Map([["a", 1]])', 'new Set([1])', '10n', 'Symbol("s")', '(() => 1)', '/a/g', 'new Error("e")',
+            'window', 'window.frames[0]', '(() => { const o = {a: 1}; return [o, o] })()', 'Promise.resolve(1)'
+          ]
+
+          expressions.each do |expression|
+            expect(driver.script.execute("() => #{expression}")).to eq(driver.execute_script("return #{expression}"))
+          end
+        end
+
+        it 'raises for a cyclic result, as execute_script does' do
+          cyclic = '(() => { const o = {}; o.self = o; return o })()'
+
+          expect { driver.execute_script("return #{cyclic}") }.to raise_error(Error::JavascriptError)
+          expect { driver.script.execute("() => #{cyclic}") }.to raise_error(Error::JavascriptError)
+        end
+
+        it 'passes arguments as execute_script passes them' do
+          arguments = [nil, 1, 2**60, 'a', :b, [1, {c: 'd'}], driver.find_element(id: 'consoleLog')]
+
+          expect(driver.script.execute('(...args) => args', *arguments))
+            .to eq(driver.execute_script('return Array.from(arguments)', *arguments))
+        end
+
         it 'awaits a promise' do
           expect(driver.script.execute('() => new Promise((resolve) => setTimeout(() => resolve(7), 10))')).to eq(7)
         end

@@ -21,7 +21,9 @@ module Selenium
   module WebDriver
     class Script
       #
-      # Converts script arguments to BiDi values and results back, as Driver#execute_script converts them.
+      # Converts script arguments to BiDi values and results back, as Driver#execute_script converts them: arguments
+      # are serialized as for a Classic command, and a result is cloned as a Classic driver clones it before sending,
+      # then unwrapped by the same code.
       #
       # @api private
       #
@@ -29,92 +31,108 @@ module Selenium
       class Values
         # JSON has no NaN or Infinity, so execute_script returns them as null, and -0 as 0
         SPECIAL_NUMBERS = {'NaN' => nil, '-0' => 0, 'Infinity' => nil, '-Infinity' => nil}.freeze
-        LISTS = %w[array set nodelist htmlcollection].freeze
-        # JSON.stringify drops these, so execute_script returns them as null
-        WITHOUT_JSON_FORM = %w[undefined null function symbol].freeze
+        # The collections a Classic driver clones to an array; BiDi does not mark the arguments object as one
+        LISTS = %w[array nodelist htmlcollection].freeze
         ELEMENT_NODE = 1
         DOCUMENT_FRAGMENT_NODE = 11
         WINDOW_KEY = 'window-fcc6-11e5-b4f8-330a88ab9d7f'
+        FRAME_KEY = 'frame-075b-4da1-b6ba-e579c2d3230a'
 
         def initialize(bridge)
           @bridge = bridge
         end
+
+        # @param args [Array] serialized as Driver#execute_script serializes them
+        # @return [Array<BiDi::Protocol::Script::local_value>]
+        def arguments(args)
+          JSON.parse(JSON.generate(args)).map { |arg| local_value(arg) }
+        end
+
+        # @param remote [BiDi::Protocol::Script::RemoteValue, Hash] as typed, or as JSON
+        # @return what Driver#execute_script returns for the same value
+        def from_remote(remote)
+          @bridge.unwrap_script_result(clone(BiDi::Serialization::Record::Serializable.as_json(remote), [], {}))
+        end
+
+        # A console call takes values a script cannot return, such as a cyclic object; those stand in as nil
+        def logged(remote)
+          from_remote(remote)
+        rescue Error::JavascriptError, Error::StaleElementReferenceError
+          nil
+        end
+
+        private
 
         def local_value(value)
           script = BiDi::Protocol::Script
           case value
           when nil then script::NullValue.new
           when true, false then script::BooleanValue.new(value: value)
-          when Numeric then number(value)
-          when String, Symbol then script::StringValue.new(value: value.to_s)
-          when Array, Hash then collection(value)
-          when Element, ShadowRoot then script::SharedReference.new(shared_id: value.ref.last)
-          else raise ArgumentError, "#{value.class} cannot be passed to a script"
+          when Numeric then script::NumberValue.new(value: value)
+          when String then script::StringValue.new(value: value)
+          when Array then script::ArrayLocalValue.new(value: value.map { |item| local_value(item) })
+          else object(value)
           end
         end
 
-        # @param remote [BiDi::Protocol::Script::RemoteValue, Hash] as typed, or as JSON
-        def from_remote(remote)
-          remote = BiDi::Serialization::Record::Serializable.as_json(remote)
-          type = remote['type']
+        def object(hash)
+          reference = hash[Element::ELEMENT_KEY] || hash[ShadowRoot::ROOT_KEY]
+          return BiDi::Protocol::Script::SharedReference.new(shared_id: reference) if reference
+          raise ArgumentError, 'BiDi cannot pass a window to a script' if hash.key?(WINDOW_KEY) || hash.key?(FRAME_KEY)
+
+          BiDi::Protocol::Script::ObjectLocalValue.new(value: hash.map { |key, item| [key, local_value(item)] })
+        end
+
+        # The JSON clone of the WebDriver spec
+        def clone(remote, ancestors, seen)
+          remote = first_sent(remote, ancestors, seen)
           value = remote['value']
-          case type
-          when *WITHOUT_JSON_FORM then nil
-          when 'string', 'boolean', 'date' then value
+          case remote['type']
+          when 'undefined', 'null' then nil
+          when 'string', 'boolean' then value
           when 'number' then SPECIAL_NUMBERS.fetch(value, value)
-          when 'bigint' then Integer(value)
-          else structured(type, remote)
+          when 'node' then node(remote)
+          when 'window' then window(value['context'])
+          else properties(remote, ancestors + [remote['internalId']], seen)
           end
         end
 
-        private
+        # A value BiDi sends more than once carries its contents only the first time, and one that repeats an ancestor
+        # is a cycle
+        def first_sent(remote, ancestors, seen)
+          id = remote['internalId']
+          return remote unless id
+          raise Error::JavascriptError, 'cyclic object value' if ancestors.include?(id)
 
-        def structured(type, remote)
+          seen[id] ||= remote
+        end
+
+        # BiDi reports the enumerable properties of only lists and plain objects
+        def properties(remote, ancestors, seen)
           value = remote['value']
-          case type
-          when *LISTS then Array(value).map { |item| from_remote(item) }
-          when 'object', 'map' then entries(value)
-          when 'node' then node(remote)
-          when 'window' then {WINDOW_KEY => value['context']}
+          case remote['type']
+          when *LISTS then Array(value).map { |item| clone(item, ancestors, seen) }
+          when 'object' then Array(value).to_h { |key, item| [key, clone(item, ancestors, seen)] }
           else {}
           end
         end
 
-        def collection(value)
-          script = BiDi::Protocol::Script
-          return script::ArrayLocalValue.new(value: value.map { |item| local_value(item) }) if value.is_a?(Array)
-
-          script::ObjectLocalValue.new(value: value.map { |key, item| [key.to_s, local_value(item)] })
-        end
-
-        def number(value)
-          BiDi::Protocol::Script::NumberValue.new(value: value.is_a?(Float) ? float(value) : value)
-        end
-
-        def float(value)
-          if value.nan? then 'NaN'
-          elsif value.infinite? then value.positive? ? 'Infinity' : '-Infinity'
-          elsif value.zero? && (1 / value).negative? then '-0'
-          else value
-          end
-        end
-
-        def entries(pairs)
-          Array(pairs).each_with_object({}) do |(key, item), hash|
-            hash[key.is_a?(String) ? key : from_remote(key).to_s] = from_remote(item)
-          end
-        end
-
         def node(remote)
-          shared_id = remote['sharedId']
           properties = remote['value'] || {}
-          return unless shared_id
-
           case properties['nodeType']
-          when ELEMENT_NODE then Remote::Bridge.element_class.new(@bridge, shared_id)
-          # Only a shadow root carries a mode; other fragments have no classic equivalent
-          when DOCUMENT_FRAGMENT_NODE then ShadowRoot.new(@bridge, shared_id) if properties.key?('mode')
+          when ELEMENT_NODE then {Element::ELEMENT_KEY => remote['sharedId']}
+          # Only a shadow root carries a mode
+          when DOCUMENT_FRAGMENT_NODE then properties.key?('mode') ? {ShadowRoot::ROOT_KEY => remote['sharedId']} : {}
+          else {}
           end
+        end
+
+        # The tree names the parent that makes it a frame, and refuses a destroyed context
+        def window(context)
+          parent = @bridge.bidi_browsing_context.get_tree(root: context, max_depth: 0).contexts.first.parent
+          {(parent.nil? || BiDi::Serialization::UNSET.equal?(parent) ? WINDOW_KEY : FRAME_KEY) => context}
+        rescue Error::NoSuchFrameError
+          raise Error::StaleElementReferenceError, "the browsing context of window #{context} is gone"
         end
       end # Values
     end # Script
