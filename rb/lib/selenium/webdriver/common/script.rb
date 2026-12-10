@@ -254,7 +254,7 @@ module Selenium
       private
 
       def run(declaration, args, context, sandbox, timeout)
-        @values.from_remote(Script.check(call(declaration, args, context, sandbox, timeout)).result)
+        @values.result(Script.check(call(@values.cloning(declaration), args, context, sandbox, timeout)).result)
       end
 
       def call(declaration, args, context, sandbox, timeout)
@@ -297,16 +297,15 @@ module Selenium
         JS
       end
 
-      # Returns a promise only when the pinned script does, so a timeout of 0 treats both alike. The tag, unlike
-      # instanceof, also finds a promise made in another frame.
+      # Returns a promise only when the pinned script returns a thenable, so a timeout of 0 treats both alike
       def invoke(pinned)
         <<~JS
           function (...args) {
             const pinned = #{PINNED}?.get(#{pinned.key.to_json});
             if (!pinned) return [false];
             const value = pinned(...args);
-            const promise = Object.prototype.toString.call(value) === '[object Promise]';
-            return promise ? value.then((resolved) => [true, resolved]) : [true, value];
+            return typeof value?.then === 'function' ? Promise.resolve(value).then((resolved) => [true, resolved])
+                                                       : [true, value];
           }
         JS
       end
