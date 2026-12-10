@@ -19,19 +19,32 @@ function observeDomMutations(emit, kinds) {
   const observed = kinds && kinds.length ? kinds : ['attributes', 'child_list', 'character_data']
   const attributes = observed.includes('attributes')
   const characterData = observed.includes('character_data')
-  const shape = (record) => {
-    const { type, target, attributeName, oldValue } = record
+  const liveValue = (record) =>
+    record.type === 'attributes'
+      ? record.target.getAttributeNS(record.attributeNamespace, record.attributeName)
+      : record.target.data
+  // A record has no new value: it is the next change's old value, or the live value for the last change.
+  const newValues = (records) => {
+    const following = new Map()
+    const values = []
+    for (let i = records.length - 1; i >= 0; i--) {
+      const record = records[i]
+      if (record.type === 'childList') continue
+      const key = record.type === 'attributes' ? `${record.attributeNamespace} ${record.attributeName}` : 'data'
+      const pending = following.get(record.target) || new Map()
+      following.set(record.target, pending)
+      values[i] = pending.has(key) ? pending.get(key) : liveValue(record)
+      pending.set(key, record.oldValue)
+    }
+    return values
+  }
+  const shape = (record, newValue) => {
+    const { type, target, attributeName, attributeNamespace, oldValue } = record
     if (type === 'attributes') {
-      return {
-        kind: 'attributes',
-        element: target,
-        attributeName,
-        oldValue,
-        newValue: target.getAttributeNS(record.attributeNamespace, attributeName),
-      }
+      return { kind: 'attributes', element: target, attributeName, attributeNamespace, oldValue, newValue }
     }
     if (type === 'characterData') {
-      return { kind: 'character_data', element: target.parentElement, oldValue, newValue: target.data }
+      return { kind: 'character_data', element: target.parentElement, oldValue, newValue }
     }
     return {
       kind: 'child_list',
@@ -41,7 +54,10 @@ function observeDomMutations(emit, kinds) {
     }
   }
   const present = (record) => Object.fromEntries(Object.entries(record).filter(([, value]) => value !== null))
-  new MutationObserver((records) => records.forEach((record) => emit(present(shape(record))))).observe(document, {
+  new MutationObserver((records) => {
+    const values = newValues(records)
+    records.forEach((record, i) => emit(present(shape(record, values[i]))))
+  }).observe(document, {
     subtree: true,
     childList: observed.includes('child_list'),
     attributes,
