@@ -24,8 +24,8 @@ dispatch ``selector``, group composition flattened, wire names + nullability
 preserved), so this generator is a straight projection into Python — no CDDL
 interpretation. Ported from the Ruby generator (PR #17731).
 
-Output is close to ``ruff format`` style; the build applies a format pass so the
-checked-in files (and the verify test's comparison) are canonical.
+The generator emits canonical Python. The ``//py:generated-bidi-lint`` Bazel
+check verifies formatting, lint and types on the generated modules.
 
 Usage:
     python generate_bidi_protocol.py <schema.json> <output_dir>

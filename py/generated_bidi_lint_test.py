@@ -46,7 +46,7 @@ def main() -> int:
         print(stdout, end="")
     if stderr:
         print(stderr, end="", file=sys.stderr)
-    return max(check.returncode, format_check.returncode, type_status)
+    return int(any((check.returncode, format_check.returncode, type_status)))
 
 
 if __name__ == "__main__":
