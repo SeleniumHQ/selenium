@@ -26,4 +26,5 @@ public sealed record Info(
     BrowsingContext? OriginalOpener,
     string Url,
     Browser.UserContext UserContext,
-    BrowsingContext? Parent);
+    BrowsingContext? Parent,
+    string? Title);
