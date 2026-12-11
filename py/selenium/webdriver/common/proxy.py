@@ -77,7 +77,7 @@ class Proxy:
     proxyType: dict = ProxyType.UNSPECIFIED
     autodetect: bool = False
     httpProxy: str = ""
-    noProxy: str | list[str] = ""
+    noProxy: str | list[str] | tuple[str, ...] = ""
     proxyAutoconfigUrl: str = ""
     sslProxy: str = ""
     socksProxy: str = ""
@@ -192,7 +192,8 @@ class Proxy:
         if isinstance(self.noProxy, (list, tuple)):
             if not all(isinstance(h, str) for h in self.noProxy):
                 raise TypeError("no_proxy list must contain only strings")
-            return list(self.noProxy)
+            # Return a list unchanged so edits made after options.proxy is set still reach the session.
+            return self.noProxy if isinstance(self.noProxy, list) else list(self.noProxy)
         raise TypeError("no_proxy must be a comma-separated string or a list or tuple of strings")
 
     def to_bidi_dict(self) -> dict:

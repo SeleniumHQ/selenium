@@ -69,6 +69,18 @@ def test_no_proxy_list_is_sent_as_list():
     assert ["localhost", "foo.localhost"] == options.to_capabilities()["proxy"]["noProxy"]
 
 
+def test_no_proxy_list_edits_after_assignment_are_sent():
+    proxy = Proxy()
+    proxy.http_proxy = MANUAL_PROXY["httpProxy"]
+    proxy.no_proxy = ["localhost"]
+
+    options = ArgOptions()
+    options.proxy = proxy
+    proxy.no_proxy.append("foo.localhost")
+
+    assert ["localhost", "foo.localhost"] == options.to_capabilities()["proxy"]["noProxy"]
+
+
 def test_no_proxy_tuple_is_sent_as_list():
     proxy = Proxy()
     proxy.http_proxy = MANUAL_PROXY["httpProxy"]
