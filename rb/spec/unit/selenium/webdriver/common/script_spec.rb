@@ -118,6 +118,10 @@ module Selenium
       end
 
       # What a declaration wrapped by Values#cloning returns
+      def cloned_value(value, status = 'success')
+        {'type' => 'array', 'value' => [{'type' => 'string', 'value' => status}, value]}
+      end
+
       def cloned(result, status = 'success')
         success('type' => 'array', 'value' => [{'type' => 'string', 'value' => status}, result])
       end
@@ -571,10 +575,20 @@ module Selenium
         it 'gives the handler what was emitted, converted, and the window it came from' do
           script.add_event_handler(emitter) { |value, window_handle| received << [value, window_handle] }
 
-          data = {'type' => 'array', 'value' => [{'type' => 'number', 'value' => 1}]}
-          connection.emit('script.message', message(data))
+          emitted = cloned_value({'type' => 'array', 'value' => [{'type' => 'number', 'value' => 1}]})
+          connection.emit('script.message', message(emitted))
 
           expect(take).to eq([[1], 'win-1'])
+        end
+
+        it 'logs an emitted value execute_script could not return, without calling the handler' do
+          script.add_event_handler(emitter) { |value| received << value }
+
+          expect {
+            refusal = cloned_value({'type' => 'string', 'value' => 'cyclic object value'}, 'javascript error')
+            connection.emit('script.message', message(refusal))
+            expect(received.pop(timeout: 0.5)).to be_nil
+          }.to have_error(:script, /event handler raised Selenium::WebDriver::Error::JavascriptError: cyclic/)
         end
 
         it 'ignores the messages of other channels' do
@@ -665,6 +679,17 @@ module Selenium
           expect(mutation).to have_attributes(kind: :attributes, attribute_name: 'class', old_value: nil,
                                               new_value: 'shown', added_nodes: nil, window_handle: 'win-1')
           expect(mutation.element).to have_attributes(ref: [:element, 'el-1'])
+        end
+
+        it 'gives the handler no element for a change to the document itself' do
+          script.add_dom_mutation_handler { |mutation| received << mutation }
+
+          document = {'type' => 'node', 'sharedId' => 'doc-1', 'value' => {'nodeType' => 9, 'childNodeCount' => 1}}
+          emit(object(kind: string('child_list'), element: document,
+                      addedNodes: {'type' => 'array', 'value' => [element('el-2')]},
+                      removedNodes: {'type' => 'array', 'value' => []}))
+
+          expect(take).to have_attributes(kind: :child_list, element: nil)
         end
 
         it 'gives the handler the elements a child list change added and removed, leaving out other nodes' do

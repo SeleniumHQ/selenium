@@ -56,6 +56,12 @@ module Selenium
           expect(driver.script.execute('(a, b) => a + b', 1, 2)).to eq(3)
         end
 
+        it 'reads the page globals a script names, and runs a script ending in a comment' do
+          driver.execute_script('window.result = 1; window.declaration = 2; window.clone = 3;')
+
+          expect(driver.script.execute('() => [result, declaration, clone] // the globals')).to eq([1, 2, 3])
+        end
+
         it 'passes and returns elements' do
           button = driver.find_element(id: 'consoleLog')
 
@@ -238,6 +244,14 @@ module Selenium
           pinned << driver.script.pin('() => window.frames[0].Promise.resolve(1)')
 
           2.times { expect(driver.script.execute(pinned.last)).to eq(1) }
+        end
+
+        it 'reads the page globals a pinned script names' do
+          driver.navigate.to log_page
+          driver.execute_script('window.handler = 1; window.pinned = 2;')
+          pinned << driver.script.pin('(value) => [value, handler, pinned] // the globals')
+
+          expect(driver.script.execute(pinned.last, 0)).to eq([0, 1, 2])
         end
 
         it 'runs a script that declares no parameter on each load, and again when executed' do
@@ -423,6 +437,18 @@ module Selenium
           driver.navigate.to url_for('formPage.html')
           driver.find_element(id: 'checky').click
           expect(events.pop(timeout: 5)&.first).to eq(driver.find_element(id: 'checky'))
+        ensure
+          driver.script.remove_event_handler(handle) if handle
+        end
+
+        it 'gives the handler what execute_script would return for an emitted value' do
+          driver.navigate.to log_page
+          events = Queue.new
+          handle = driver.script.add_event_handler(
+            '(emit) => { emit(new Uint8Array([1, 2])); emit({toJSON: () => "custom"}); }'
+          ) { |value| events << value }
+
+          expect([events.pop(timeout: 5), events.pop(timeout: 5)]).to eq([{'0' => 1, '1' => 2}, 'custom'])
         ensure
           driver.script.remove_event_handler(handle) if handle
         end

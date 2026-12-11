@@ -52,10 +52,24 @@ module Selenium
         # @return [String] the declaration, returning its result cloned in the page
         def cloning(declaration)
           <<~JS
-            function (...args) {
-              const clone = #{clone_atom};
-              const result = (#{declaration}).apply(this, args);
-              return typeof result?.then === 'function' ? Promise.resolve(result).then(clone) : clone(result);
+            function () {
+              return ((declaration, clone, self, args) => {
+                const result = declaration.apply(self, args);
+                return typeof result?.then === 'function' ? Promise.resolve(result).then(clone) : clone(result);
+              })(
+            #{declaration}
+            , #{clone_atom}, this, arguments);
+            }
+          JS
+        end
+
+        # @return [String] the event script, calling its emit function with each value cloned in the page
+        def emitting(source)
+          <<~JS
+            function () {
+              return ((handler, clone, emit) => handler((value) => emit(clone(value))))(
+            #{source}
+            , #{clone_atom}, arguments[0]);
             }
           JS
         end

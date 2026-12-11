@@ -142,13 +142,14 @@ module Selenium
         # the run now
         def once(source, channel)
           <<~JS
-            function (emit) {
-              const started = #{STARTED};
-              if (started.has(#{channel.to_json})) return;
-              started.add(#{channel.to_json});
-              return (
+            function () {
+              return ((handler, emit, started) => {
+                if (started.has(#{channel.to_json})) return;
+                started.add(#{channel.to_json});
+                return handler(emit);
+              })(
             #{source}
-              )(emit);
+            , arguments[0], #{STARTED});
             }
           JS
         end
@@ -198,12 +199,11 @@ module Selenium
           return unless handler
 
           window_handle = window_of(BiDi::Serialization::Record::Serializable.as_json(message.source))
-          value = @values.from_remote(message.data)
           call(handler) do |block|
             if handler.kind == :dom_mutation
-              block.call(DomMutation.from(value, window_handle))
+              block.call(DomMutation.from(@values.from_remote(message.data), window_handle))
             else
-              block.call(value, window_handle)
+              block.call(@values.result(message.data), window_handle)
             end
           end
         end

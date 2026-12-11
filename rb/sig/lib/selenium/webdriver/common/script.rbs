@@ -84,7 +84,7 @@ module Selenium
 
       def install: (PinnedScript pinned) -> String
 
-      def keep: (String source, String key) -> String
+      def keep: (String key) -> String
 
       def mutation_observer: (Array[Symbol] types) -> String
 
