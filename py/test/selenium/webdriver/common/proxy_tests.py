@@ -69,6 +69,18 @@ def test_no_proxy_list_is_sent_as_list():
     assert ["localhost", "foo.localhost"] == options.to_capabilities()["proxy"]["noProxy"]
 
 
+def test_no_proxy_tuple_is_sent_as_list():
+    proxy = Proxy()
+    proxy.http_proxy = MANUAL_PROXY["httpProxy"]
+    proxy.no_proxy = ("localhost", "foo.localhost")
+
+    options = ArgOptions()
+    options.proxy = proxy
+
+    assert ["localhost", "foo.localhost"] == options.to_capabilities()["proxy"]["noProxy"]
+    assert ["localhost", "foo.localhost"] == proxy.to_bidi_dict()["noProxy"]
+
+
 def test_can_add_autodetect_proxy_to_options():
     proxy = Proxy()
     proxy.auto_detect = AUTODETECT_PROXY["autodetect"]

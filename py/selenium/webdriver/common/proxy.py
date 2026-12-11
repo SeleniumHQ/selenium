@@ -189,11 +189,11 @@ class Proxy:
     def _no_proxy_list(self) -> list[str]:
         if isinstance(self.noProxy, str):
             return [host.strip() for host in self.noProxy.split(",") if host.strip()]
-        if isinstance(self.noProxy, list):
+        if isinstance(self.noProxy, (list, tuple)):
             if not all(isinstance(h, str) for h in self.noProxy):
                 raise TypeError("no_proxy list must contain only strings")
-            return self.noProxy
-        raise TypeError("no_proxy must be a comma-separated string or a list of strings")
+            return list(self.noProxy)
+        raise TypeError("no_proxy must be a comma-separated string or a list or tuple of strings")
 
     def to_bidi_dict(self) -> dict:
         """Convert proxy settings to BiDi format.
