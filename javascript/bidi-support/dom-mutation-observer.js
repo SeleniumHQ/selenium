@@ -30,7 +30,7 @@ function observeDomMutations(emit, kinds) {
     for (let i = records.length - 1; i >= 0; i--) {
       const record = records[i]
       if (record.type === 'childList') continue
-      const key = record.type === 'attributes' ? `${record.attributeNamespace} ${record.attributeName}` : 'data'
+      const key = record.type === 'attributes' ? JSON.stringify([record.attributeNamespace, record.attributeName]) : 'data'
       const pending = following.get(record.target) || new Map()
       following.set(record.target, pending)
       values[i] = pending.has(key) ? pending.get(key) : liveValue(record)
