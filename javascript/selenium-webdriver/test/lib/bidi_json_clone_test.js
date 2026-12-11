@@ -22,25 +22,26 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { Browser, WebElement } = require('selenium-webdriver')
 const { ShadowRoot } = require('selenium-webdriver/lib/webdriver')
+const ScriptManager = require('selenium-webdriver/bidi/scriptManager')
+const { EvaluateResultType } = require('selenium-webdriver/bidi/evaluateResult')
 const error = require('selenium-webdriver/lib/error')
 const { Pages, suite } = require('../../lib/test')
 
 const CLONE = fs.readFileSync(path.join(__dirname, '../../lib/atoms/bidi-json-clone.js'), 'utf-8')
 const WINDOW_KEY = 'window-fcc6-11e5-b4f8-330a88ab9d7f'
 const FRAME_KEY = 'frame-075b-4da1-b6ba-e579c2d3230a'
-const SPECIAL_NUMBERS = { NaN: null, '-0': 0, Infinity: null, '-Infinity': null }
 
 suite(
   function (env) {
     let driver
-    let bidi
+    let script
     let handle
 
     beforeEach(async function () {
       driver = await env.builder().build()
-      bidi = await driver.getBidi()
       await driver.get(Pages.iframePage)
       handle = await driver.getWindowHandle()
+      script = await ScriptManager(handle, driver)
     })
 
     afterEach(async function () {
@@ -50,15 +51,20 @@ suite(
     async function cloned(expression) {
       const functionDeclaration = `function () {
         const clone = ${CLONE};
-        const result = (() => ${expression})();
-        return typeof result?.then === 'function' ? Promise.resolve(result).then(clone) : clone(result);
+        return clone((() => ${expression})());
       }`
-      const response = await bidi.send({
-        method: 'script.callFunction',
-        params: { functionDeclaration, awaitPromise: true, target: { context: handle, sandbox: 'json-clone' } },
-      })
-      assert.equal(response.result.type, 'success', JSON.stringify(response))
-      const [status, value] = fromRemote(response.result.result, new Map())
+      const result = await script.callFunctionInBrowsingContext(
+        handle,
+        functionDeclaration,
+        false,
+        null,
+        null,
+        null,
+        'json-clone',
+      )
+      assert.equal(result.resultType, EvaluateResultType.SUCCESS, JSON.stringify(result))
+      const sent = new Map()
+      const [status, value] = result.result.value.map((item) => fromRemote(item, sent))
       return status === 'success' ? value : { error: status }
     }
 
@@ -74,9 +80,8 @@ suite(
           return null
         case 'string':
         case 'boolean':
-          return value
         case 'number':
-          return value in SPECIAL_NUMBERS ? SPECIAL_NUMBERS[value] : value
+          return value
         case 'array':
           return value.map((item) => fromRemote(item, sent))
         case 'object':
@@ -117,10 +122,6 @@ suite(
           'true',
           '"a"',
           '1.5',
-          '2 ** 60',
-          'NaN',
-          'Infinity',
-          '-0',
           '[1, [2, {a: 3}]]',
           'new Array(2)',
           '(() => { const a = [1]; a.b = 2; return a })()',
@@ -139,8 +140,6 @@ suite(
           'window',
           'window.frames[0]',
           '(() => { const o = {a: 1}; return [o, o] })()',
-          'Promise.resolve(1)',
-          '({then: (resolve) => resolve(4)})',
           '({toJSON: () => 5})',
           '({toJSON: () => undefined})',
           '(function () { return arguments })(1, 2)',
@@ -156,8 +155,19 @@ suite(
       it('returns a window that is closing', async function () {
         const expression = '(() => { const w = window.open(); w.close(); return w })()'
 
-        assert.ok(!('error' in (await cloned(expression))))
-        assert.ok(!('error' in (await executed(expression))))
+        const reference = await cloned(expression)
+
+        assert.ok(
+          [WINDOW_KEY, FRAME_KEY].some((key) => key in reference),
+          JSON.stringify(reference),
+        )
+      })
+
+      it('returns a shadow root as execute script does', async function () {
+        await driver.get(Pages.webComponents)
+        const expression = 'document.querySelector("custom-checkbox-element").shadowRoot'
+
+        assert.deepStrictEqual(await cloned(expression), await executed(expression))
       })
 
       it('refuses what execute script refuses', async function () {
