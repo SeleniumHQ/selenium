@@ -32,6 +32,10 @@ module Selenium
       autoload :InterceptedAuth, 'selenium/webdriver/bidi/network/intercepted_auth'
       autoload :InterceptedItem, 'selenium/webdriver/bidi/network/intercepted_item'
 
+      # JRuby raises a Java StackOverflowError, which SystemStackError does not match.
+      STACK_OVERFLOW_ERRORS = [SystemStackError,
+                               (Java::JavaLang::StackOverflowError if RUBY_ENGINE == 'jruby')].compact.freeze
+
       def initialize(url:)
         @ws = WebSocketConnection.new(url: url)
       end

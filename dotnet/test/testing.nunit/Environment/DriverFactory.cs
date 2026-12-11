@@ -30,6 +30,9 @@ namespace OpenQA.Selenium.Testing.NUnit.Environment;
 
 public class DriverFactory
 {
+    // Keeps tests that download files out of the user's real Downloads folder
+    private static readonly Lazy<string> downloadDirectory = new(() => Directory.CreateTempSubdirectory("selenium-downloads-").FullName);
+
     private readonly Browser browser;
     private readonly DriverConfig driverConfig;
     private readonly string driverPath;
@@ -106,6 +109,7 @@ public class DriverFactory
                     chromeOptions.BrowserVersion = chromeConfig.BrowserVersion;
                 }
                 chromeOptions.AddArguments("--no-sandbox", "--disable-dev-shm-usage");
+                chromeOptions.AddUserProfilePreference("download.default_directory", downloadDirectory.Value);
                 if (this.headless)
                 {
                     chromeOptions.AddArgument("--headless");
@@ -123,6 +127,7 @@ public class DriverFactory
                     edgeOptions.BrowserVersion = edgeConfig.BrowserVersion;
                 }
                 edgeOptions.AddArguments("--no-sandbox", "--disable-dev-shm-usage");
+                edgeOptions.AddUserProfilePreference("download.default_directory", downloadDirectory.Value);
                 if (this.headless)
                 {
                     edgeOptions.AddArgument("--headless");
@@ -151,6 +156,8 @@ public class DriverFactory
                 {
                     firefoxOptions.BrowserVersion = firefoxConfig.BrowserVersion;
                 }
+                firefoxOptions.SetPreference("browser.download.folderList", 2);
+                firefoxOptions.SetPreference("browser.download.dir", downloadDirectory.Value);
                 if (this.headless)
                 {
                     firefoxOptions.AddArgument("-headless");
@@ -184,6 +191,23 @@ public class DriverFactory
             Browser.Safari => SafariDriverService.CreateDefaultService(),
             _ => throw new InvalidOperationException($"Unsupported browser: {this.browser}"),
         };
+    }
+
+    internal static void DeleteDownloadDirectory()
+    {
+        if (!downloadDirectory.IsValueCreated)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.Delete(downloadDirectory.Value, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Windows keeps a file locked while a browser process still holds it
+        }
     }
 
     private static T ApplyOverriddenOptions<T>(T options, DriverOptions overriddenOptions) where T : DriverOptions

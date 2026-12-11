@@ -1,3 +1,16 @@
+## 4.55.0
+
+- Support CDP versions: v157, v158, v159
+- [bidi] Throw WebDriverError from generated BiDi modules (#18360)
+- [build] accept the -1 response status Chrome sends on network.authRequired (#18390)
+- give the new window test as long to see the window as the other waits (#18403)
+- [build] accept the empty session.subscribe result Safari sends so subscribing stops failing Safari BiDi sessions (#18410)
+- [bidi] Add tuple types for map entries to the schema (#18362)
+- [build] Automated Dependency Update (#18416)
+- Reject BiDi map entries that are not a [key, value] pair (#18418)
+- Run Edge tests on Grid (#18417)
+- [build] Automated Browser Version Update (major) with CDP (#18439)
+
 ## 4.54.0
 
 - Support CDP versions: v156, v157, v158

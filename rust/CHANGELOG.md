@@ -1,3 +1,7 @@
+0.4.55
+======
+* Find the cached Grid jar in the offline fallback (#18392)
+
 0.4.54
 ======
 * Write se-metadata.json atomically (#18200)

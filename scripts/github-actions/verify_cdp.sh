@@ -4,9 +4,11 @@
 # bumps never hold up a release; only a promotion the Scheduled - Update Browsers workflow has yet to land.
 set -euo pipefail
 
-versions_url="https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json"
+# Each platform's newest major, then the lowest: early stable reaches Windows and Mac first, and a
+# late respin of the previous major can be any platform's latest release.
+versions_url="https://chromiumdash.appspot.com/fetch_releases?channel=Stable&num=10&platform=Win32,Windows,Mac,Linux"
 major=$(curl -fsS --retry 3 --retry-delay 2 --max-time 30 "$versions_url" |
-  jq -r '.channels.Stable.version | split(".")[0]')
+  jq -r 'group_by(.platform) | map(map(.version | split(".")[0] | tonumber) | max) | min')
 
 # Guard the parse so an upstream schema change reads as itself rather than as a hunt for "vnull".
 if ! [[ "$major" =~ ^[0-9]+$ ]]; then

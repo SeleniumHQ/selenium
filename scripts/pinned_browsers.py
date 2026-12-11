@@ -40,11 +40,17 @@ def calculate_hash(url):
 
 
 def get_chrome_info_for_channel(channel):
+    # Each platform's newest major, then the lowest: early stable reaches Windows and Mac first,
+    # and a late respin of the previous major can be any platform's latest release
     r = http.request(
         "GET",
-        "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json",
+        f"https://chromiumdash.appspot.com/fetch_releases?channel={channel}&num=10&platform=Win32,Windows,Mac,Linux",
     )
-    milestone = json.loads(r.data)["channels"][channel]["version"].split(".")[0]
+    newest = {}
+    for release in json.loads(r.data):
+        major = int(release["version"].split(".")[0])
+        newest[release["platform"]] = max(newest.get(release["platform"], 0), major)
+    milestone = min(newest.values())
     r = http.request(
         "GET",
         "https://googlechromelabs.github.io/chrome-for-testing/known-good-versions-with-downloads.json",
