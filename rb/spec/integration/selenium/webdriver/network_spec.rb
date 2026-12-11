@@ -238,8 +238,12 @@ module Selenium
           network.add_request_handler { |request| request.respond(content: mock('Never')) }
           network.add_request_handler { raise ArgumentError, 'handler failed' }
 
-          expect { fetched(url_for('formPage.html')) }.to raise_error(ArgumentError, 'handler failed')
-          expect(driver.execute_script('return window.fetched')).to eq('failed')
+          # A poll sent just before the handler raised can still see the failure, so one more command is sent
+          expect {
+            fetched(url_for('formPage.html'))
+            driver.execute_script('return window.fetched')
+          }.to raise_error(ArgumentError, 'handler failed')
+          expect(short_wait { driver.execute_script('return window.fetched') }).to eq('failed')
         end
 
         it 'applies a handler to the URLs its patterns match' do
