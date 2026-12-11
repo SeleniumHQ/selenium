@@ -1,0 +1,195 @@
+name: Scheduled - Flaky Test Agent
+
+on:
+  schedule:
+    # After the Test Health Report at 07:00 UTC.
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Regex of Bazel targets to investigate; empty lets the agent choose
+        required: false
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: flaky-test-agent
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check for Open Fix PR
+    if: github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    outputs:
+      open: ${{ steps.branch.outputs.exists }}
+    steps:
+      - name: Find fix branch
+        id: branch
+        # The branch is deleted when its PR is merged or closed
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/$GITHUB_REPOSITORY" automated-flaky-test-fix; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  investigate:
+    name: Investigate
+    needs: check
+    if: needs.check.outputs.open != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      changed: ${{ steps.fix.outputs.changed }}
+      matrix: ${{ steps.fix.outputs.matrix }}
+    steps:
+      - name: Checkout source tree
+        uses: actions/checkout@v6
+        with:
+          # History lets the agent compare the last passing and first failing commits
+          fetch-depth: 0
+          filter: blob:none
+      - name: Install Copilot CLI
+        run: npm install -g @github/copilot
+      - name: Run Copilot
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          PROMPT: |
+            Use the flaky-investigate skill in `.agents/skills/flaky-investigate/SKILL.md`, following its section on running unattended.
+            ${{ inputs.target && format('Only consider targets matching the regex `{0}`.', inputs.target) || '' }}
+        run: |
+          # The agent's write tool cannot create directories
+          mkdir -p .local/flaky-agent
+          copilot -p "$PROMPT" --no-ask-user \
+            --allow-tool='shell(./scripts/github-actions/flaky-investigate.sh:*)' \
+            --allow-tool='shell(git log:*)' \
+            --allow-tool='shell(git show:*)' \
+            --allow-tool='shell(git diff:*)' \
+            --allow-tool=write
+      - name: Save fix
+        id: fix
+        run: |
+          summary=.local/flaky-agent/summary.md
+          [ -s "$summary" ] && cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          git add -A
+          git diff --staged --quiet && exit 0
+          outside=$(git diff --staged --name-only --no-renames \
+            | grep -vE '^(rb/spec|py/test|java/test|dotnet/test|javascript/selenium-webdriver/test)/' || true)
+          if [ -n "$outside" ]; then
+            echo "::error::The agent changed files outside test code:"
+            echo "$outside"
+            exit 1
+          fi
+          targets=.local/flaky-agent/targets.txt
+          if [ ! -s "$targets" ] || grep -vqE '^(Linux|macOS|Windows) //[A-Za-z0-9_./+-]*:[A-Za-z0-9_./+-]+$' "$targets"; then
+            echo "::error::The agent changed files without listing valid targets to verify"
+            exit 1
+          fi
+          git diff --staged --binary > changes.patch
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          jq -Rnc '[inputs | split(" ") | {os: {Linux: "ubuntu", macOS: "macos", Windows: "windows"}[.[0]], target: .[1]}]
+                   | group_by(.os) | map({os: .[0].os, targets: (map(.target) | join(" "))})' "$targets" \
+            | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"
+      - name: Upload patch
+        if: steps.fix.outputs.changed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: automated-fix-patch
+          path: changes.patch
+          retention-days: 7
+      - name: Upload summary
+        if: steps.fix.outputs.changed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: automated-fix-summary
+          path: .local/flaky-agent/summary.md
+          include-hidden-files: true
+          retention-days: 7
+
+  verify:
+    name: Verify
+    needs: investigate
+    if: needs.investigate.outputs.changed == 'true'
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.investigate.outputs.matrix) }}
+    uses: ./.github/workflows/bazel.yml
+    with:
+      name: Verify (${{ matrix.os }})
+      os: ${{ matrix.os }}
+      ref: ${{ github.sha }}
+      needs-display: true
+      safari-preview: ${{ contains(matrix.targets, 'safari-preview') }}
+      # The transient-download retry runs this again, after the patch is already applied
+      run: >
+        if git diff --quiet; then
+        gh run download "$GITHUB_RUN_ID" --name automated-fix-patch --dir "$RUNNER_TEMP" &&
+        git apply "$RUNNER_TEMP/changes.patch"; fi &&
+        bazel test --config=gh-browser --noskip_incompatible_explicit_targets
+        --flaky_test_attempts=1 --test_output=errors
+        ${{ matrix.targets }}
+
+  pull-request:
+    name: Open Draft PR
+    needs: [investigate, verify]
+    if: needs.investigate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout source tree
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Download patch and summary
+        uses: actions/download-artifact@v8
+        with:
+          pattern: automated-fix-*
+          merge-multiple: true
+      - name: Commit and open draft PR
+        env:
+          # A PR opened with GITHUB_TOKEN would not trigger CI
+          GH_TOKEN: ${{ secrets.SELENIUM_CI_TOKEN }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title=$(head -1 summary.md)
+          git apply --index changes.patch
+          git -c user.name="Selenium CI Bot" -c user.email="selenium-ci@users.noreply.github.com" commit -qm "$title"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" HEAD:refs/heads/automated-flaky-test-fix
+          {
+            echo "Opened by the [flaky test agent]($RUN_URL) (GitHub Copilot CLI)."
+            echo "A maintainer must review it and take ownership before marking it ready."
+            echo
+            tail -n +2 summary.md
+          } > body.md
+          gh pr create --repo "$REPO" --draft --base "$BASE" --head automated-flaky-test-fix \
+            --title "$title" --body-file body.md --label Q-qodo-review
+
+  on-failure:
+    name: On Flaky Test Agent Failure
+    runs-on: ubuntu-latest
+    needs: [investigate, verify, pull-request]
+    if: failure() || cancelled()
+    steps:
+      - name: Slack Notification
+        uses: rtCamp/action-slack-notify@v2
+        env:
+          SLACK_ICON_EMOJI: ":rotating_light:"
+          SLACK_COLOR: failure
+          SLACK_CHANNEL: selenium-tlc
+          SLACK_USERNAME: GitHub Workflows
+          SLACK_MESSAGE: "Needs investigation: the nightly Flaky Test Agent failed. <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|view run>"
+          MSG_MINIMAL: true
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
