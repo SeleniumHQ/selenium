@@ -37,54 +37,6 @@ module Selenium
         DOCUMENT_FRAGMENT_NODE = 11
         WINDOW_KEY = 'window-fcc6-11e5-b4f8-330a88ab9d7f'
         FRAME_KEY = 'frame-075b-4da1-b6ba-e579c2d3230a'
-        # The JSON clone of the WebDriver spec, run in the page, which alone can tell whether an element is still
-        # attached, call a toJSON, or read the properties of a typed array. Elements, shadow roots and windows are
-        # left for BiDi to reference. It returns the Classic error code and the clone, or the error's message.
-        CLONE = <<~'JS'
-          (value) => {
-            const tag = (v) => Object.prototype.toString.call(v).slice(8, -1);
-            const collections = ['Arguments', 'DOMTokenList', 'FileList', 'HTMLAllCollection', 'HTMLCollection',
-                                 'HTMLFormControlsCollection', 'HTMLOptionsCollection', 'NodeList'];
-            class Refusal { constructor(error, message) { this.error = error; this.message = message; } }
-            const inactive = (node) => node.ownerDocument.defaultView?.document !== node.ownerDocument;
-            const stale = (element) => !element.isConnected || inactive(element);
-            const seen = [];
-            const clone = (v) => {
-              if (v === undefined || v === null) return null;
-              if (['boolean', 'number', 'string'].includes(typeof v)) return v;
-              if (v.window === v) {
-                if (v.closed) throw new Refusal('stale element reference', 'the window has been closed');
-                return v;
-              }
-              if (v.nodeType === 1 && tag(v).endsWith('Element')) {
-                if (stale(v)) throw new Refusal('stale element reference', 'the element is no longer attached');
-                return v;
-              }
-              if (tag(v) === 'ShadowRoot') {
-                if (stale(v.host) || inactive(v)) throw new Refusal('detached shadow root', 'the shadow root is detached');
-                return v;
-              }
-              if (Object.prototype.hasOwnProperty.call(v, 'toJSON') && typeof v.toJSON === 'function') return v.toJSON();
-              if (seen.includes(v)) throw new Refusal('javascript error', 'cyclic object value');
-              seen.push(v);
-              const list = Array.isArray(v) || collections.includes(tag(v));
-              const result = list ? new Array(v.length) : {};
-              for (const name in v) {
-                if (list && !/^\d+$/.test(name)) continue;
-                Object.defineProperty(result, name, {value: clone(v[name]), enumerable: true, writable: true});
-              }
-              seen.pop();
-              return result;
-            };
-            try {
-              return ['success', clone(value)];
-            } catch (error) {
-              if (error instanceof Refusal) return [error.error, error.message];
-              throw error;
-            }
-          }
-        JS
-
         def initialize(bridge)
           @bridge = bridge
         end
@@ -101,7 +53,7 @@ module Selenium
         def cloning(declaration)
           <<~JS
             function (...args) {
-              const clone = #{CLONE.chomp};
+              const clone = #{clone_atom};
               const result = (#{declaration}).apply(this, args);
               return typeof result?.then === 'function' ? Promise.resolve(result).then(clone) : clone(result);
             }
@@ -133,6 +85,10 @@ module Selenium
         end
 
         private
+
+        # The JSON clone of the WebDriver spec, run in the page, which alone can tell whether an element is still
+        # attached, call a toJSON, or read the properties of a typed array
+        def clone_atom = @clone_atom ||= Atoms.read(:jsonClone).strip
 
         def local_value(value)
           script = BiDi::Protocol::Script

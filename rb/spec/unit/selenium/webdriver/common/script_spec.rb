@@ -640,15 +640,15 @@ module Selenium
 
           preload = sent('script.addPreloadScript').first
           expect(preload['sandbox']).to eq('selenium')
-          expect(preload['functionDeclaration']).to include('"childList":true', '"attributes":true',
-                                                            '"characterData":true', '"attributeOldValue":true')
+          expect(preload['functionDeclaration'])
+            .to include('function observeDomMutations', '(emit, ["attributes","child_list","character_data"])')
         end
 
         it 'observes only the kinds of change given' do
           script.add_dom_mutation_handler(types: [:attributes]) { nil }
 
           expect(sent('script.addPreloadScript').first['functionDeclaration'])
-            .to include('"childList":false', '"attributes":true', '"characterData":false')
+            .to include('(emit, ["attributes"])')
         end
 
         it 'refuses an unknown kind of change' do
@@ -667,12 +667,14 @@ module Selenium
           expect(mutation.element).to have_attributes(ref: [:element, 'el-1'])
         end
 
-        it 'gives the handler the elements a child list change added and removed' do
+        it 'gives the handler the elements a child list change added and removed, leaving out other nodes' do
           script.add_dom_mutation_handler { |mutation| received << mutation }
 
+          text = {'type' => 'node', 'sharedId' => 'text-1',
+                  'value' => {'nodeType' => 3, 'childNodeCount' => 0, 'nodeValue' => 'hi'}}
           emit(object(kind: string('child_list'), element: element('el-1'),
-                      addedNodes: {'type' => 'array', 'value' => [element('el-2')]},
-                      removedNodes: {'type' => 'array', 'value' => []}))
+                      addedNodes: {'type' => 'array', 'value' => [text, element('el-2')]},
+                      removedNodes: {'type' => 'array', 'value' => [text]}))
 
           mutation = take
           expect(mutation).to have_attributes(kind: :child_list, attribute_name: nil, removed_nodes: [])

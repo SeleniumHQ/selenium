@@ -50,27 +50,7 @@ module Selenium
       # Scripts Selenium injects on its own behalf stay out of the page's globals
       SANDBOX = 'selenium'
       PINNED = "globalThis[Symbol.for('selenium.pinned')]"
-      # OPTIONS is replaced with the observer's options
-      MUTATION_OBSERVER = <<~JS
-        (emit) => {
-          const elements = (nodes) => Array.from(nodes).filter((node) => node.nodeType === Node.ELEMENT_NODE);
-          const shape = (record) => {
-            const {type, target, attributeName, oldValue} = record;
-            if (type === 'attributes') {
-              return {kind: 'attributes', element: target, attributeName, oldValue,
-                      newValue: target.getAttributeNS(record.attributeNamespace, attributeName)};
-            }
-            if (type === 'characterData') {
-              return {kind: 'character_data', element: target.parentElement, oldValue, newValue: target.data};
-            }
-            return {kind: 'child_list', element: target, addedNodes: elements(record.addedNodes),
-                    removedNodes: elements(record.removedNodes)};
-          };
-          new MutationObserver((records) => records.forEach((record) => emit(shape(record))))
-            .observe(document, OPTIONS);
-        }
-      JS
-      private_constant :MUTATION_TYPES, :SANDBOX, :PINNED, :MUTATION_OBSERVER
+      private_constant :MUTATION_TYPES, :SANDBOX, :PINNED
 
       # @api private
       # @raise [Error::JavascriptError] if the script threw
@@ -335,11 +315,7 @@ module Selenium
       end
 
       def mutation_observer(types)
-        attributes = types.include?(:attributes)
-        character_data = types.include?(:character_data)
-        options = {subtree: true, childList: types.include?(:child_list), attributes: attributes,
-                   attributeOldValue: attributes, characterData: character_data, characterDataOldValue: character_data}
-        MUTATION_OBSERVER.sub('OPTIONS', JSON.generate(options))
+        "(emit) => (#{Atoms.read(:domMutationObserver).strip})(emit, #{JSON.generate(types)})"
       end
 
       def promise?(result) = result.respond_to?(:result) && result.result.type == 'promise'
