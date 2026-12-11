@@ -22,6 +22,8 @@ module Selenium
       include _Bridge
       include _ExecuteScript
 
+      def self.read: (Symbol function) -> String
+
       def atom_script: (Symbol) -> String
 
       private

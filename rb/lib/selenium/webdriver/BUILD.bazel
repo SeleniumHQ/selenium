@@ -13,9 +13,11 @@ rb_library(
     name = "atoms",
     srcs = ["atoms.rb"],
     data = [
+        "//rb/lib/selenium/webdriver/atoms:dom-mutation-observer",
         "//rb/lib/selenium/webdriver/atoms:find-elements",
         "//rb/lib/selenium/webdriver/atoms:get-attribute",
         "//rb/lib/selenium/webdriver/atoms:is-displayed",
+        "//rb/lib/selenium/webdriver/atoms:json-clone",
     ],
 )
 

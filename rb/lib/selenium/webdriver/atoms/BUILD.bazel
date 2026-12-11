@@ -21,6 +21,18 @@ copy_file(
 )
 
 copy_file(
+    name = "dom-mutation-observer",
+    src = "//javascript/bidi-support:dom-mutation-observer.js",
+    out = "domMutationObserver.js",
+)
+
+copy_file(
+    name = "json-clone",
+    src = "//javascript/bidi-support:bidi-json-clone.js",
+    out = "jsonClone.js",
+)
+
+copy_file(
     name = "mutation-listener",
     src = "//javascript/cdp-support:mutation-listener.js",
     out = "mutationListener.js",

@@ -27,7 +27,6 @@ module Selenium
 
       PINNED: String
 
-      MUTATION_OBSERVER: String
 
       @bridge: untyped
 

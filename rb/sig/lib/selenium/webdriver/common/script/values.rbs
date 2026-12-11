@@ -32,9 +32,10 @@ module Selenium
 
         FRAME_KEY: String
 
-        CLONE: String
 
         @bridge: untyped
+
+        @clone_atom: String
 
         def initialize: (untyped bridge) -> void
 
@@ -49,6 +50,8 @@ module Selenium
         def logged: (untyped remote) -> untyped
 
         private
+
+        def clone_atom: () -> String
 
         def local_value: (untyped value) -> untyped
 

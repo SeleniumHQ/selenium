@@ -101,6 +101,8 @@ module Selenium
                        window_handle: String?) -> DomMutation
 
         def self.from: (Hash[String, untyped] value, String? window_handle) -> DomMutation
+
+        def self.elements: (Array[untyped]? nodes) -> Array[Element]?
       end
     end
   end

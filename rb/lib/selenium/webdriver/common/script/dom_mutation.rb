@@ -47,8 +47,14 @@ module Selenium
         # @api private
         def self.from(value, window_handle)
           new(kind: value['kind'].to_sym, element: value['element'], attribute_name: value['attributeName'],
-              old_value: value['oldValue'], new_value: value['newValue'], added_nodes: value['addedNodes']&.compact,
-              removed_nodes: value['removedNodes']&.compact, window_handle: window_handle)
+              old_value: value['oldValue'], new_value: value['newValue'], added_nodes: elements(value['addedNodes']),
+              removed_nodes: elements(value['removedNodes']), window_handle: window_handle)
+        end
+
+        # @api private
+        # Text and comment nodes have no WebDriver reference
+        def self.elements(nodes)
+          nodes&.grep(Element)
         end
       end
     end # Script
