@@ -18,8 +18,10 @@
 'use strict'
 
 const assert = require('node:assert')
+const fs = require('node:fs')
 const { Browser } = require('selenium-webdriver')
 const { Pages, suite } = require('../../lib/test')
+const { locate } = require('../../lib/test/resources')
 const BrowsingContext = require('selenium-webdriver/bidi/browsingContext')
 const ScriptManager = require('selenium-webdriver/bidi/scriptManager')
 const {
@@ -822,6 +824,109 @@ suite(
         assert.notEqual(realmInfo, null)
         assert.notEqual(realmInfo.realmId, null)
         assert.equal(realmInfo.realmType, RealmType.WINDOW)
+      })
+    })
+
+    describe('dom mutation observer atom', function () {
+      const atom = fs.readFileSync(locate('javascript/selenium-webdriver/lib/atoms/dom-mutation-observer.js'), 'utf-8')
+
+      async function observe(kinds) {
+        const records = []
+        manager = await ScriptManager(await driver.getWindowHandle(), driver)
+        await manager.onMessage((message) => records.push(message.data.value))
+        await manager.addPreloadScript(
+          `(channel) => (${atom})(channel, ${JSON.stringify(kinds)})`,
+          [LocalValue.createChannelValue(new ChannelValue('mutations'))],
+          'selenium',
+        )
+        await driver.get(Pages.dynamicPage)
+        return records
+      }
+
+      async function waitForRecord(records, predicate, message) {
+        return driver.wait(() => records.find(predicate), 5000, message)
+      }
+
+      it('reports each attribute change with its own values when changes are batched', async function () {
+        const records = await observe(['attributes'])
+        const revealed = driver.findElement({ id: 'revealed' })
+        const revealedId = await revealed.getId()
+
+        await driver.executeScript(
+          "arguments[0].setAttribute('title', 'added'); arguments[0].removeAttribute('title')",
+          revealed,
+        )
+        const removed = await waitForRecord(
+          records,
+          (r) => r.element.sharedId === revealedId && r.attributeName.value === 'title' && 'oldValue' in r,
+          'Timed out waiting for attribute removal',
+        )
+        const added = records.find(
+          (r) => r.element.sharedId === revealedId && r.attributeName.value === 'title' && !('oldValue' in r),
+        )
+
+        assert.strictEqual(added.kind.value, 'attributes')
+        assert.strictEqual(added.newValue.value, 'added')
+        assert.strictEqual(removed.oldValue.value, 'added')
+        assert.ok(!('newValue' in removed))
+        assert.strictEqual(await revealed.getAttribute('data-__webdriver_id'), null)
+      })
+
+      it('reports the namespace of a namespaced attribute', async function () {
+        const records = await observe(['attributes'])
+        const revealed = driver.findElement({ id: 'revealed' })
+        const revealedId = await revealed.getId()
+        const xlink = 'http://www.w3.org/1999/xlink'
+
+        await driver.executeScript(
+          "arguments[0].setAttribute('href', 'plain'); arguments[0].setAttributeNS(arguments[1], 'xlink:href', 'linked')",
+          revealed,
+          xlink,
+        )
+        const linked = await waitForRecord(
+          records,
+          (r) => r.element.sharedId === revealedId && 'attributeNamespace' in r,
+          'Timed out waiting for namespaced attribute record',
+        )
+        const plain = records.find(
+          (r) => r.element.sharedId === revealedId && r.attributeName.value === 'href' && !('attributeNamespace' in r),
+        )
+
+        assert.strictEqual(linked.attributeName.value, 'href')
+        assert.strictEqual(linked.attributeNamespace.value, xlink)
+        assert.strictEqual(linked.newValue.value, 'linked')
+        assert.strictEqual(plain.newValue.value, 'plain')
+      })
+
+      it('reports added nodes and text changes but not unrequested kinds', async function () {
+        const records = await observe(['child_list', 'character_data'])
+
+        await driver.executeScript(`
+          const added = document.createElement('div')
+          added.id = 'added'
+          document.body.append(added, 'text')
+          added.append('old')
+          added.setAttribute('title', 'ignored')
+          added.firstChild.data = 'new'
+        `)
+        const addedId = await driver.findElement({ id: 'added' }).getId()
+        const characterData = await waitForRecord(
+          records,
+          (r) => r.kind.value === 'character_data' && r.element.sharedId === addedId,
+          'Timed out waiting for character data record',
+        )
+        const childList = records.find(
+          (r) => r.kind.value === 'child_list' && r.addedNodes.value.some((node) => node.sharedId === addedId),
+        )
+
+        assert.strictEqual(characterData.oldValue.value, 'old')
+        assert.strictEqual(characterData.newValue.value, 'new')
+        const [element, text] = childList.addedNodes.value
+        assert.strictEqual(childList.addedNodes.value.length, 2)
+        assert.strictEqual(element.sharedId, addedId)
+        assert.strictEqual(text.value.nodeType, 3)
+        assert.strictEqual(text.value.nodeValue, 'text')
+        assert.ok(!records.some((r) => r.kind.value === 'attributes'))
       })
     })
   },
