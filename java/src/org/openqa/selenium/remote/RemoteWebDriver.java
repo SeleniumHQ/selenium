@@ -42,6 +42,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -100,6 +101,11 @@ import org.openqa.selenium.remote.http.ConnectionFailedException;
 import org.openqa.selenium.remote.http.Contents;
 import org.openqa.selenium.remote.http.HttpClient;
 import org.openqa.selenium.remote.http.jdk.ConnectionException;
+import org.openqa.selenium.remote.internal.ApiCall;
+import org.openqa.selenium.remote.internal.BiDiPageData;
+import org.openqa.selenium.remote.internal.Trace;
+import org.openqa.selenium.remote.internal.TraceArchive;
+import org.openqa.selenium.remote.internal.TraceRecorder;
 import org.openqa.selenium.remote.tracing.TracedHttpClient;
 import org.openqa.selenium.remote.tracing.opentelemetry.OpenTelemetryTracer;
 import org.openqa.selenium.virtualauthenticator.Credential;
@@ -157,6 +163,12 @@ public class RemoteWebDriver
   private Optional<BiDi> biDi = Optional.empty();
 
   @Nullable private HasWebExtensions webExtensions;
+
+  @Nullable private String recordPath;
+
+  @Nullable private TraceRecorder recorder;
+
+  @Nullable private BiDiPageData pageData;
 
   // For cglib
   @SuppressWarnings("DataFlowIssue")
@@ -311,6 +323,8 @@ public class RemoteWebDriver
   protected void startSession(Capabilities capabilities) {
     checkNonW3CCapabilities(capabilities);
     checkChromeW3CFalse(capabilities);
+    // Before any copy of the capabilities: the trace path is kept by the options object only.
+    capabilities = prepareRecording(capabilities);
     capabilities = addRemoteUrl(capabilities);
 
     try {
@@ -342,6 +356,7 @@ public class RemoteWebDriver
       this.capabilities = returnedCapabilities;
       sessionId = new SessionId(response.getSessionId());
       this.biDi = createBiDi();
+      startRecording();
     } catch (Exception e) {
       // Without a session id quit() is a no-op, so this is the only chance to release the
       // executor's HTTP client and threads; with one, the constructor's quit() must still be able
@@ -522,6 +537,88 @@ public class RemoteWebDriver
     return (String) execute(DriverCommand.GET_PAGE_SOURCE).getValue();
   }
 
+  private Capabilities prepareRecording(Capabilities capabilities) {
+    if (!(capabilities instanceof AbstractDriverOptions)) {
+      return capabilities;
+    }
+    recordPath = ((AbstractDriverOptions<?>) capabilities).getRecordPath();
+    if (recordPath == null || capabilities.getCapability("webSocketUrl") != null) {
+      return capabilities;
+    }
+    // Console and network data come from the bidirectional connection, so ask for it.
+    MutableCapabilities withBiDi = new MutableCapabilities(capabilities);
+    withBiDi.setCapability("webSocketUrl", true);
+    return withBiDi;
+  }
+
+  private void startRecording() {
+    if (recordPath == null) {
+      return;
+    }
+    Platform platform = capabilities.getPlatformName();
+    Trace trace =
+        new Trace(
+            capabilities.getBrowserName(),
+            platform == null ? "" : platform.toString().toLowerCase(Locale.ROOT),
+            System.currentTimeMillis());
+    if (biDi.isPresent()) {
+      try {
+        pageData = BiDiPageData.start(biDi.get(), trace);
+      } catch (RuntimeException e) {
+        LOG.log(Level.FINE, "Could not subscribe to page data for the trace", e);
+      }
+    }
+    if (pageData == null) {
+      LOG.warning(
+          "The session is recorded without console and network data, because the browser did not"
+              + " open a bidirectional connection.");
+    }
+    BiDiPageData page = pageData;
+    recorder =
+        new TraceRecorder(
+            trace, page == null ? this::recordScreenshot : page, System::currentTimeMillis);
+  }
+
+  // Ends the last step while the browser can still be captured, before the session closes.
+  private void stopRecording() {
+    TraceRecorder recording = recorder;
+    if (recording != null) {
+      recording.endOpenStep();
+    }
+    BiDiPageData page = pageData;
+    pageData = null;
+    if (page != null) {
+      page.stop();
+    }
+  }
+
+  private byte @Nullable [] recordScreenshot() {
+    try {
+      Object base64 = execute(DriverCommand.SCREENSHOT).getValue();
+      return base64 instanceof String ? Base64.getMimeDecoder().decode((String) base64) : null;
+    } catch (RuntimeException e) {
+      // Some pages cannot be captured, such as while an alert is open; the step stays without one.
+      LOG.log(Level.FINE, "Could not take a screenshot for the trace", e);
+      return null;
+    }
+  }
+
+  private void writeRecording() {
+    TraceRecorder finished = recorder;
+    String path = recordPath;
+    recorder = null;
+    if (finished == null || path == null) {
+      return;
+    }
+    finished.endOpenStep();
+    try {
+      TraceArchive.write(finished.trace(), Path.of(path));
+      LOG.info("Trace written to " + path);
+    } catch (IOException | RuntimeException e) {
+      LOG.log(Level.WARNING, "Could not write the trace to " + path, e);
+    }
+  }
+
   private Optional<BiDi> createBiDi() {
     Object rawUrl = this.capabilities.getCapability("webSocketUrl");
     if (!(rawUrl instanceof String)) {
@@ -624,12 +721,14 @@ public class RemoteWebDriver
         ((HasDevTools) this).maybeGetDevTools().ifPresent(DevTools::close);
       }
 
+      stopRecording();
       biDi.ifPresent(BiDi::close);
 
       execute(DriverCommand.QUIT);
     } finally {
       sessionId = null;
       closeExecutor();
+      writeRecording();
     }
   }
 
@@ -730,6 +829,44 @@ public class RemoteWebDriver
 
   @Nullable
   protected Response execute(CommandPayload payload) {
+    TraceRecorder recording = recorder;
+    if (recording == null) {
+      return send(payload);
+    }
+    recording.beforeCommand(
+        ApiCall.from(
+            StackWalker.getInstance()
+                .walk(frames ->
+                    frames
+                        .map(StackWalker.StackFrame::toStackTraceElement)
+                        .collect(Collectors.toList()))),
+        payload.getParameters());
+    String error = null;
+    try {
+      Response response = send(payload);
+      BiDiPageData page = pageData;
+      if (page != null && DriverCommand.SWITCH_TO_WINDOW.equals(payload.getName())) {
+        page.switchedTo(String.valueOf(payload.getParameters().get("handle")));
+      }
+      return response;
+    } catch (RuntimeException e) {
+      error = firstLine(e.getMessage());
+      throw e;
+    } finally {
+      recording.afterCommand(error);
+    }
+  }
+
+  private static String firstLine(@Nullable String message) {
+    if (message == null) {
+      return "";
+    }
+    int end = message.indexOf('\n');
+    return end < 0 ? message : message.substring(0, end);
+  }
+
+  @Nullable
+  private Response send(CommandPayload payload) {
     Command command = new Command(sessionId, payload);
     Response response;
 
