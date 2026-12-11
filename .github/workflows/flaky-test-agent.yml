@@ -131,9 +131,9 @@ jobs:
       safari-preview: ${{ contains(matrix.targets, 'safari-preview') }}
       # The transient-download retry runs this again, after the patch is already applied
       run: >
-        if git diff --quiet; then
-        gh run download "$GITHUB_RUN_ID" --name automated-fix-patch --dir "$RUNNER_TEMP" &&
-        git apply "$RUNNER_TEMP/changes.patch"; fi &&
+        [ -f "$RUNNER_TEMP/changes.patch" ] ||
+        { gh run download "$GITHUB_RUN_ID" --name automated-fix-patch --dir "$RUNNER_TEMP" &&
+        git apply "$RUNNER_TEMP/changes.patch"; } &&
         bazel test --config=gh-browser --noskip_incompatible_explicit_targets
         --flaky_test_attempts=1 --test_output=errors
         ${{ matrix.targets }}
