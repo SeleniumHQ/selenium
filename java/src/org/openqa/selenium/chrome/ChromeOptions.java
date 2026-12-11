@@ -66,6 +66,6 @@ public class ChromeOptions extends ChromiumOptions<ChromeOptions> {
     newInstance.mergeInPlace(extraCapabilities);
     newInstance.mergeInOptionsFromCaps(CAPABILITY, extraCapabilities);
 
-    return newInstance;
+    return keepLocalSettings(newInstance, extraCapabilities);
   }
 }

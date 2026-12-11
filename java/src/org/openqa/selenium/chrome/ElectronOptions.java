@@ -61,7 +61,7 @@ public class ElectronOptions extends ChromiumOptions<ElectronOptions> {
     newInstance.mergeInPlace(extraCapabilities);
     newInstance.mergeInOptionsFromCaps(CAPABILITY, extraCapabilities);
     Require.nonNull("Path to the Electron executable", getBinary(newInstance));
-    return newInstance;
+    return keepLocalSettings(newInstance, extraCapabilities);
   }
 
   @SuppressWarnings("unchecked")

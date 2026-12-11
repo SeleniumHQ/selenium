@@ -39,6 +39,7 @@ java_library(
         "//java/src/org/openqa/selenium/remote:__pkg__",
         "//java/test/org/openqa/selenium/bidi:__subpackages__",
         "//java/test/org/openqa/selenium/grid:__subpackages__",
+        "//java/test/org/openqa/selenium/remote/internal:__pkg__",
     ],
     deps = [
         ":bidi-errors",

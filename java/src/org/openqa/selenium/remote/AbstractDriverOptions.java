@@ -37,6 +37,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
+import org.openqa.selenium.Beta;
+import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.MutableCapabilities;
 import org.openqa.selenium.PageLoadStrategy;
 import org.openqa.selenium.Proxy;
@@ -45,6 +47,10 @@ import org.openqa.selenium.internal.Require;
 
 public abstract class AbstractDriverOptions<DO extends AbstractDriverOptions<DO>>
     extends MutableCapabilities {
+
+  // Kept out of the capabilities: the path is local and is never sent to the remote end.
+  private @Nullable String recordPath;
+
   public DO setBrowserVersion(String browserVersion) {
     setCapability(BROWSER_VERSION, Require.nonNull("Browser version", browserVersion));
     return self();
@@ -108,6 +114,48 @@ public abstract class AbstractDriverOptions<DO extends AbstractDriverOptions<DO>
   public DO setEnableDownloads(boolean enableDownloads) {
     setCapability(ENABLE_DOWNLOADS, enableDownloads);
     return self();
+  }
+
+  /**
+   * Records the session into a trace archive at the given path, written when the session quits. The
+   * trace can be opened in trace viewers that read the Playwright trace format.
+   *
+   * <p>Recording works for local and remote sessions, and the archive is always written on this
+   * machine. It uses the session's bidirectional connection for console and network data when the
+   * browser supports it.
+   *
+   * @param path where to write the trace archive
+   * @return these options
+   */
+  @Beta
+  public DO setRecord(String path) {
+    this.recordPath = Require.nonNull("Record path", path);
+    return self();
+  }
+
+  /**
+   * @return where the session's trace archive is written, or {@code null} if it is not recorded
+   */
+  @Beta
+  public @Nullable String getRecordPath() {
+    return recordPath;
+  }
+
+  /**
+   * Carries the settings that are not capabilities, such as {@link #setRecord(String)}, into the
+   * result of {@code merge}. As with capabilities, the merged-in options win.
+   *
+   * @param merged the new options that {@code merge} built from these and {@code extra}
+   * @param extra the capabilities merged into these options
+   * @return {@code merged}
+   */
+  protected <T extends AbstractDriverOptions<?>> T keepLocalSettings(T merged, Capabilities extra) {
+    String fromExtra =
+        extra instanceof AbstractDriverOptions
+            ? ((AbstractDriverOptions<?>) extra).recordPath
+            : null;
+    ((AbstractDriverOptions<?>) merged).recordPath = fromExtra != null ? fromExtra : recordPath;
+    return merged;
   }
 
   @SuppressWarnings("unchecked")
