@@ -109,6 +109,7 @@ def test_named_color():
     assert Color.from_string("gray").rgba == "rgba(128, 128, 128, 1)"
     assert Color.from_string("aqua").hex == "#00ffff"
     assert Color.from_string("transparent").rgba == "rgba(0, 0, 0, 0)"
+    assert Color.from_string("rebeccapurple").rgba == "rgba(102, 51, 153, 1)"
 
 
 def test_equals():
