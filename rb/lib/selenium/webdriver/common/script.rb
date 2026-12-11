@@ -222,8 +222,9 @@ module Selenium
       #
 
       def add_event_handler(script, window_handle: nil, user_context: nil, sandbox: nil, persistent: true, &block)
-        @handlers.add_channel_handler(:event, script, block, scope: Scope.of(window_handle, user_context),
-                                                             sandbox: sandbox, persistent: persistent)
+        @handlers.add_channel_handler(:event, @values.emitting(script), block,
+                                      scope: Scope.of(window_handle, user_context), sandbox: sandbox,
+                                      persistent: persistent)
       end
 
       # @param handle [Object] what #add_event_handler returned; one no longer held is ignored
@@ -268,11 +269,16 @@ module Selenium
         run(install(pinned), args, context, pinned.sandbox, timeout)
       end
 
+      # A source is evaluated as an argument, outside the wrapper's own names, so it still reads the page's globals
       def preload(source, key)
         <<~JS
           function () {
-          #{keep(source, key)}
-            if (pinned.length === 0) pinned();
+            ((pinned) => {
+              #{keep(key)}
+              if (pinned.length === 0) pinned();
+            })(
+          #{source}
+          );
           }
         JS
       end
@@ -298,21 +304,18 @@ module Selenium
 
       def install(pinned)
         <<~JS
-          function (...args) {
-          #{keep(pinned.source, pinned.key)}
-            return pinned(...args);
+          function () {
+            return ((pinned, args) => {
+              #{keep(pinned.key)}
+              return pinned(...args);
+            })(
+          #{pinned.source}
+          , arguments);
           }
         JS
       end
 
-      def keep(source, key)
-        <<~JS.chomp
-          const pinned = (
-          #{source}
-          );
-          (#{PINNED} ??= new Map()).set(#{key.to_json}, pinned);
-        JS
-      end
+      def keep(key) = "(#{PINNED} ??= new Map()).set(#{key.to_json}, pinned);"
 
       def mutation_observer(types)
         "(emit) => (#{Atoms.read(:domMutationObserver).strip})(emit, #{JSON.generate(types)})"

@@ -46,9 +46,11 @@ module Selenium
                                 :window_handle) do
         # @api private
         def self.from(value, window_handle)
-          new(kind: value['kind'].to_sym, element: value['element'], attribute_name: value['attributeName'],
-              old_value: value['oldValue'], new_value: value['newValue'], added_nodes: elements(value['addedNodes']),
-              removed_nodes: elements(value['removedNodes']), window_handle: window_handle)
+          element = value['element']
+          new(kind: value['kind'].to_sym, element: (element if element.is_a?(Element)),
+              attribute_name: value['attributeName'], old_value: value['oldValue'], new_value: value['newValue'],
+              added_nodes: elements(value['addedNodes']), removed_nodes: elements(value['removedNodes']),
+              window_handle: window_handle)
         end
 
         # @api private

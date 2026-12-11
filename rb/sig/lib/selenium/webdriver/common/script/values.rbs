@@ -43,6 +43,8 @@ module Selenium
 
         def cloning: (String declaration) -> String
 
+        def emitting: (String source) -> String
+
         def result: (untyped remote) -> untyped
 
         def from_remote: (untyped remote) -> untyped
