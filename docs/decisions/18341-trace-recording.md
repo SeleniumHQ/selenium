@@ -1,105 +1,119 @@
-# 18341. Selenium Manager records sessions into Playwright-format traces
+# 18341. Bindings record sessions into Playwright-format traces
 
 - Status: Proposed
 - Discussion: https://github.com/SeleniumHQ/selenium/pull/18341
 
 ## Context
 
-When a test fails, users need to see what the browser did: the commands sent, what the page
-looked like after each action, and what the page logged or requested. Selenium has no built-in way
-to capture this, so users write ad-hoc screenshot and logging hooks in each binding.
+When a test fails, users need to see what the browser did: the commands their test ran, what the
+page looked like after each one, and what the page logged or requested. Selenium has no built-in
+way to capture this, so users write their own screenshot and logging hooks.
 
-Other tools ship a recorded "trace" for this. Playwright's trace archive (`trace.zip` with NDJSON
+Other tools ship a recorded "trace" for this. Playwright's trace archive (`trace.zip`, with NDJSON
 streams and image resources) is the de facto format, and there are viewers for it outside
 Playwright, such as the Vibium record player and the WebdriverIO trace viewer. Producing that
-format gives Selenium users
-existing viewers for free.
+format gives Selenium users existing viewers for free.
 
 A previous proposal (#15311) recorded the desktop with FFmpeg from Selenium Manager. The TLC
-declined it in Valencia in favour of browser recording built on WebDriver BiDi. This proposal is
-built on BiDi: it records the protocol, not the screen. What remains to decide is where the BiDi
-client that records lives: in each binding, or once in Selenium Manager.
+declined it in favour of recording built on WebDriver BiDi. Earlier versions of this record then
+placed a BiDi recorder in Selenium Manager, as a local proxy between the binding and the driver.
+Review showed that a proxy only sees wire messages, which do not say what the test called: the
+same step looks different depending on whether a binding implements it over classic or BiDi, and
+bindings move commands to BiDi on their own schedules. Only the binding knows which API call is
+running, its arguments and the test code that made it.
 
-Recording in Selenium Manager has to meet three conditions, or it gets in the way:
+Every binding has some form of command listener, but none is enough to build a trace on:
 
-1. The binding keeps its own BiDi connection: recording must not take it away.
-2. The trace is complete (console, network) whether or not the binding uses BiDi itself.
-3. Remote sessions (Selenium Grid, cloud providers) can be recorded too.
-
-| Binding    | Current behavior   |
-|------------|--------------------|
-| Java       | No trace recording |
-| Python     | No trace recording |
-| Ruby       | No trace recording |
-| .NET       | No trace recording |
-| JavaScript | No trace recording |
+| Binding    | Current behavior |
+|------------|------------------|
+| Java       | `WebDriverListener` sees every call with its arguments and result, but only on a driver the user wraps with `EventFiringDecorator` (in `selenium-support`) |
+| Python     | `AbstractEventListener` with a fixed set of events (navigation, find, click, change value, script, close, quit), on a wrapped driver |
+| Ruby       | `listener:` driver option with the same fixed set of events |
+| .NET       | `EventFiringWebDriver` (support package) with a similar fixed set of events |
+| JavaScript | No command listener |
 
 ## Decision
 
-1. **Selenium Manager is a local recording proxy in front of any WebDriver endpoint.** In pipe
-   mode (`--pipe`, implied by `--record <path>`) it listens on `127.0.0.1` and prints one JSON
-   line with its `proxy_url`. In front of a local driver it starts that driver (`--driver-path`,
-   resolved by the binding as usual). In front of a remote end it forwards to it (`--upstream
-   <url>`) and manages no driver or browser. Bindings send their regular WebDriver traffic to
-   `proxy_url`; the wire protocol is unchanged.
-2. **BiDi is shared with the binding.** On new session the proxy always requests
-   `webSocketUrl: true` and owns the session's single BiDi connection. If the binding asked for
-   BiDi, the `webSocketUrl` it gets back points to the proxy, which multiplexes the binding over
-   its own connection: command ids are rewritten, and events reach the binding only when it
-   subscribed to them. If the binding did not ask, `webSocketUrl` is removed. Classic WebDriver is
-   the fallback only when the remote end offers no BiDi (or the connection is lost), with a
-   warning.
-3. **What is recorded.** Every non-`GET` classic command and every non-query BiDi command sent by
-   the binding, with request, result or error; a screenshot after commands that can change what
-   is rendered; console messages and network responses.
-4. **Redaction.** Traces are meant to be shared, so the proxy hides typed passwords (classic and
-   BiDi key actions while a password field is focused), authorization and cookie headers, cookie
-   values, capability values named like secrets, and URL user info. A check that cannot be made
-   counts as sensitive.
-5. **Trace format.** A Playwright trace archive (`trace.trace`, `trace.network`, `resources/`)
-   using **schema version 8**. Playwright upgrades older schemas when it loads them, and v8 is
-   the newest version the Vibium record player accepts (v6 to v8), so one file works in all the
-   viewers (Playwright trace viewer, Vibium record player, WebdriverIO trace viewer).
-6. **Lifecycle.** On `DELETE /session/{id}` the proxy writes the trace *before* replying, so
-   bindings can end the process right after quitting (on Windows it is killed rather than
-   signalled). On SIGINT/SIGTERM it saves what was recorded. A failure to write the trace is
-   reported on stdout and logged by the binding; quitting still succeeds.
-7. **Binding API.** One opt-in option on the browser options takes the trace path (Java:
-   `options.setRecord("trace.zip")`, `@Beta`). It is local-only: never sent to the driver or the
-   remote end. It applies to locally started drivers (Chrome, Edge, Firefox) and to
-   `RemoteWebDriver`. Credentials of a remote end reach Selenium Manager through its environment,
-   never its command line. Each binding follows its own naming idiom.
+1. **Recording lives in each binding.** One opt-in option on the browser options takes the trace
+   path. It is local-only: it is never sent to the driver or the remote end. It works the same for
+   locally started drivers and remote sessions (Selenium Grid, cloud providers), because the
+   binding records its own session. The option name follows each binding's idiom and does not
+   mention BiDi (see 17670).
+2. **Steps come from the public API.** Each call to the Selenium API is one step, named after
+   the binding's API, with its arguments, its result or error, its start and end times, and the
+   location of the test code that made it. Calls that only read state (title, URL, attributes and
+   similar) are left out to keep the trace focused; element lookups are kept. When a public call
+   uses other public calls internally (for example a `Select` helper that clicks), only the
+   outermost call is a step. How the protocol implements a call does not change its step.
+3. **Page data comes from the binding's own BiDi connection.** After steps that can change what is
+   rendered, the binding takes a screenshot of the browsing context the step acted on
+   (`browsingContext.captureScreenshot`). Console messages and network responses come from
+   `log.entryAdded` and `network.responseCompleted`, through a subscription that belongs to the
+   recorder, so the test's own subscriptions and unsubscriptions do not affect it. Recording adds
+   only these commands to the session: no extra command is sent before or after each step. When
+   the session has no BiDi, the binding uses the classic screenshot endpoint, records no console
+   or network data, and logs a warning.
+4. **Redaction uses fixed rules only.** Authorization and cookie headers, cookie values, URL user
+   info and capability values named like secrets are hidden. The binding does not guess which
+   typed text is secret: detecting password fields misses secrets typed into other fields and
+   fields a "show password" control has switched to text. Typed text, page content and
+   screenshots are recorded as they are, and the option's documentation must say so.
+5. **One trace format.** Each binding writes a Playwright trace archive (`trace.trace`,
+   `trace.network`, `resources/`) using **schema version 8**: Playwright upgrades older schemas when
+   it loads them, and v8 is the newest version the Vibium record player accepts. The appendix lists
+   the events and fields bindings write. A conformance test shared by all bindings runs the same
+   scenario and checks the archive against that list, so the bindings cannot drift apart.
+6. **Lifecycle.** The trace is written when the session quits, before `quit` returns. A trace that
+   cannot be written is logged as a warning; quitting still succeeds.
 
 ## Considered options
 
-- **Record in each binding, over its own BiDi connection.** A valid alternative: native, and
-  remote sessions come for free. Rejected for now because it means five implementations of
-  command interception, screenshots, subscriptions, redaction and archive writing, which would
-  drift apart. The trace format and redaction rules would be the same either way.
-- **Let Selenium Manager take the BiDi connection** (first version of this proposal). Rejected:
-  the binding loses BiDi, or the trace loses console and network when the binding uses BiDi.
-- **Open a second, independent BiDi connection from Selenium Manager.** Simpler than
-  multiplexing, but depends on every driver and Grid accepting several connections per session.
-- **Talk to Selenium Manager over stdin/stdout or WebSocket instead of HTTP.** Rejected: classic
-  WebDriver is HTTP and bindings already have HTTP executors; pointing them at another URL is a
-  small change in each binding.
-- **Emit the newest Playwright schema (v9/v10).** Rejected: the Vibium player rejects schemas
-  newer than v8, while Playwright still reads v8.
+- **A recording proxy in Selenium Manager** (earlier versions of this record). Written once in
+  Rust, but rejected: steps worked out from wire messages change with each binding's protocol
+  choices; the proxy owns the session's BiDi connection, so it must reproduce the remote end's
+  subscription behavior and keep up with the spec; and it sends its own commands into the session,
+  which can target a different browsing context than the test's command.
+- **Bindings collect the data and Selenium Manager writes the archive.** Rejected: the data the
+  bindings would hand over is almost the trace itself, so the shared contract would be just as
+  large, and recording would depend on the Selenium Manager binary being available. Writing the
+  archive is a small part of the work.
+- **Build on the existing listener APIs.** Rejected: they need the user to wrap the driver, and
+  outside Java they cover only a few commands. Bindings need an internal hook that the recording
+  option enables.
+- **Detect password fields and hide what is typed into them.** Rejected for the reasons in
+  decision 4. Playwright declined it for the same reasons (microsoft/playwright#19992). An
+  explicit way to mark sent keys as sensitive, which would also cover debug logs, is a separate
+  decision.
+- **Emit the newest Playwright schema (v9/v10).** Rejected: the Vibium player rejects schemas newer
+  than v8, while Playwright still reads v8.
 - **A Selenium-specific trace format.** Rejected: it would need its own viewer.
 
 ## Consequences
 
-- Users get traces with one option and no extra dependencies, for local and remote sessions, and
-  can keep using BiDi in their tests while recording. The archive opens in the Playwright trace
-  viewer, the Vibium record player and the WebdriverIO trace viewer.
-- Selenium Manager stays alive for the whole session. Driver service settings (port, arguments,
-  log output) other than the executable are not used in pipe mode.
-- All traffic of a remote session goes through a local process, and screenshots after actions
-  add latency. The trace is kept in memory until the session ends.
-- The proxy must keep multiplexing transparent; the BiDi subscription model (ids, legacy
-  unsubscribe by event names) is the part that needs care.
-- Limitation: `wss://` BiDi endpoints (common with cloud providers) need TLS support for
-  Selenium Manager's WebSocket client, which is a dependency change; until then those sessions
-  are recorded with classic WebDriver.
-- Follow-ups: implement the option in Python, Ruby, .NET and JavaScript; consider DOM snapshots and
-  video (screencast) when browsers support them over BiDi.
+- Users get traces with one option and no extra process or dependency, for local and remote
+  sessions, and can keep using BiDi in their tests while recording. The archive opens in the
+  Playwright trace viewer, the Vibium record player and the WebdriverIO trace viewer.
+- Each binding needs an internal hook around its public API, which is most of the work. Java is
+  implemented first; the other bindings follow, one change each.
+- The format is written five times. The shared conformance test keeps the bindings consistent,
+  and moving to a newer schema means changing every binding.
+- Screenshots after steps add latency, and the trace is kept in memory until the session ends.
+- Users must treat traces as sensitive unless they avoid typing secrets in recorded sessions.
+- Selenium Manager does not change.
+- Follow-ups: a decision on marking sent keys as sensitive; DOM snapshots and video (screencast)
+  when browsers support them over BiDi.
+
+## Appendix: trace contents
+
+Events in `trace.trace` (one JSON object per line):
+
+| Event               | When                     | Content |
+|---------------------|--------------------------|---------|
+| `context-options`   | Once, first line         | Schema version 8, browser name, platform, binding language, start time |
+| `before`            | A step starts            | Call id, start time, API name, arguments, caller location |
+| `after`             | A step ends              | Call id, end time, result or error |
+| `screencast-frame`  | After a visual step      | Resource name of the PNG, width, height, time, call id |
+| `console`           | A console message        | Level, text, source location, time |
+
+`trace.network` holds one `resource-snapshot` per network response, in HAR form (request and
+response headers after redaction, status, timings). Screenshots are stored in `resources/`.
