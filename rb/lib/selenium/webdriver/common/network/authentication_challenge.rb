@@ -26,6 +26,12 @@ module Selenium
       #
 
       class AuthenticationChallenge
+        # The event as the browser sent it, with the request that was challenged in original.request. Its fields follow
+        # the WebDriver BiDi spec, not the deprecation policy.
+        # @return [BiDi::Protocol::Network::AuthRequiredParameters]
+        # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+        attr_reader :original
+
         # @api private
         # @return [Hash, nil] the continueWithAuth arguments a handler answered with, or nil while none has
         attr_reader :answer
@@ -46,9 +52,11 @@ module Selenium
           original.request.url
         end
 
-        # TODO: deprecate in favor of #original once it is public
+        # @deprecated Use #url, or #original for the rest of the request.
         # @return [Hash] the request that was challenged, keyed by its wire names
         def request
+          WebDriver.logger.deprecate("#{self.class.name}#request", '#url, or #original for the rest of the request',
+                                     id: :network_request_hash, reference: REFERENCE)
           original.request.as_json
         end
 
@@ -81,10 +89,25 @@ module Selenium
           answer_with(action: :cancel)
         end
 
-        private
+        # @api private
+        def settled?
+          !@answer.nil?
+        end
 
-        # TODO: make public once the request and response handlers settle what the unmodified event looks like
-        attr_reader :original
+        # @api private
+        # @return [Array(Symbol, Hash)] the command to send once the handlers return, leaving one no handler answered
+        #   to the browser
+        def settlement
+          [:continue_with_auth, {request: id, **(@answer || {action: :default})}]
+        end
+
+        # @api private
+        # The remote end refuses to fail a request waiting for credentials, so a challenge is cancelled instead
+        def failure
+          [:continue_with_auth, {request: id, action: :cancel}]
+        end
+
+        private
 
         def answer_with(**answer)
           raise Error::WebDriverError, 'the challenge was already answered; a handler answers it once' if @answer

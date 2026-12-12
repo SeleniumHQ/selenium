@@ -21,30 +21,42 @@ module Selenium
   module WebDriver
     class Network
       #
-      # Holds the authentication handlers and answers the challenges their intercepts block. Each handler has an
-      # intercept of its own, and network.authRequired is subscribed to while there is a handler. A challenge's
-      # handlers run last added first until one answers it, and that answer is sent once the handler returns; a
-      # challenge no handler answers is left to the browser. One that raises cancels the challenge, even if it
-      # answered. Errors, and the browser refusing an answer, are raised at the next command.
+      # Holds the handlers of one family (request, response or authentication) and settles the events their
+      # intercepts block. Each handler has an intercept of its own, and the family's event is subscribed to while it
+      # has a handler. An event's handlers run last added first until one settles it, and how it settled is sent once
+      # that handler returns; an event no handler settles gets its family's default. One that raises fails the
+      # request, or cancels the challenge, even if it settled it. Errors, and what the browser refuses, are raised at
+      # the next command; a request whose handler settled it in a way the browser refuses is then failed. A request
+      # handler added with collect_body: has a data collector of its own, added before its intercept and removed with it.
       #
       # @api private
       #
 
       class HandlerRegistry
-        Handler = Data.define(:intercept, :block, :user_context)
+        Handler = Data.define(:intercept, :block, :user_context, :collector)
         private_constant :Handler
 
-        def initialize(bridge)
+        # The largest request body collected for a handler
+        BODY_SIZE_LIMIT = 20_000_000
+
+        # Their network.getData waits for a held navigation request to be settled, so it cannot answer the handler
+        WITHOUT_HELD_NAVIGATION_BODIES = %i[chrome chrome_headless_shell msedge microsoftedge].freeze
+
+        def initialize(bridge, phase, type)
+          @event = BiDi::Protocol::Network::EVENTS.fetch(phase)
+          @phase = phase
+          @type = type
           @network = bridge.bidi_network
           @session = bridge.bidi_session
           @errors = bridge.listener_errors
+          @held_navigation_bodies = !WITHOUT_HELD_NAVIGATION_BODIES.include?(bridge.browser)
           @handlers = {}
           @subscription = nil
           @mutex = Mutex.new
-          @network.add_auth_required_listener { |params| dispatch(params) }
+          @network.public_send(:"add_#{phase}_listener") { |params| dispatch(params) }
         end
 
-        def add(block, url_patterns: nil, window_handle: nil, user_context: nil)
+        def add(block, url_patterns: nil, window_handle: nil, user_context: nil, collect_body: false)
           raise ArgumentError, 'a block is required to add a handler' unless block
           if window_handle && user_context
             raise ArgumentError, 'a handler is scoped by a window_handle or a user_context, not both'
@@ -53,15 +65,9 @@ module Selenium
           patterns = UrlPatterns.build(url_patterns) || BiDi::Serialization::UNSET
           contexts = window_handle ? [window_handle] : BiDi::Serialization::UNSET
           @mutex.synchronize do
-            @subscription ||= @session.subscribe(events: ['network.authRequired']).subscription
-            begin
-              intercept = @network.add_intercept(phases: [:auth_required], contexts: contexts,
-                                                 url_patterns: patterns).intercept
-            rescue StandardError
-              unsubscribe
-              raise
-            end
-            Object.new.tap { |handle| @handlers[handle] = Handler.new(intercept, block, user_context) }
+            @subscription ||= @session.subscribe(events: [@event]).subscription
+            intercept, collector = add_intercept(contexts, patterns, user_context, collect_body)
+            Object.new.tap { |handle| @handlers[handle] = Handler.new(intercept, block, user_context, collector) }
           end
         end
 
@@ -72,6 +78,7 @@ module Selenium
             next unless handler
 
             @network.remove_intercept(intercept: handler.intercept)
+            @network.remove_data_collector(collector: handler.collector) if handler.collector
             unsubscribe
           end
           nil
@@ -118,18 +125,63 @@ module Selenium
                 (handler.user_context.nil? || handler.user_context == params.user_context)
             end
           end
-          challenge = AuthenticationChallenge.new(params)
-          return answer(challenge, :cancel) unless consult(challenge, handlers.reverse)
+          handlers.reverse!
+          collectors = handlers.filter_map(&:collector)
+          event = if collectors.empty?
+                    @type.new(params)
+                  else
+                    InterceptedRequest.new(params, body: collected_body(params, collectors))
+                  end
+          consult(event, handlers) ? settle(event) : abandon(event)
+        end
 
-          given = challenge.answer
-          given ? settle(challenge, given) : answer(challenge, :default)
+        # The collector is added first, so it holds the body of the first request the intercept blocks
+        def add_intercept(contexts, patterns, user_context, collect_body)
+          collector = add_collector(contexts, user_context) if collect_body
+          intercept = @network.add_intercept(phases: [@phase], contexts: contexts, url_patterns: patterns).intercept
+          [intercept, collector]
+        rescue StandardError
+          @network.remove_data_collector(collector: collector) if collector
+          unsubscribe
+          raise
+        end
+
+        def add_collector(contexts, user_context)
+          @network.add_data_collector(data_types: [:request], max_encoded_data_size: BODY_SIZE_LIMIT,
+                                      contexts: contexts,
+                                      user_contexts: user_context ? [user_context] : BiDi::Serialization::UNSET)
+                  .collector
+        end
+
+        # Read from one collector and disowned by the others, so the browser does not keep holding it
+        def collected_body(params, collectors)
+          request = params.request
+          if params.navigation && !@held_navigation_bodies
+            WebDriver.logger.debug("No body is collected for #{request.url}: this browser does not give the body " \
+                                   'of a navigation request while it is held', id: :network)
+            return
+          end
+
+          first, *others = collectors
+          others.each { |collector| disown(collector, request.request) }
+          @network.get_data(data_type: :request, request: request.request, collector: first, disown: true).bytes
+        rescue Error::WebDriverError => e
+          WebDriver.logger.debug("No body was collected for #{request.url}: #{e.class}: #{e.message}", id: :network)
+          nil
+        end
+
+        def disown(collector, request)
+          @network.disown_data(data_type: :request, collector: collector, request: request)
+        rescue Error::WebDriverError => e
+          WebDriver.logger.debug("Could not disown the body of #{request}: #{e.class}: #{e.message}", id: :network)
         end
 
         # @return [Boolean] false when a handler raised
-        def consult(challenge, handlers)
+        def consult(event, handlers)
           handlers.each do |handler|
-            handler.block.call(challenge)
-            break if challenge.answer
+            event.collects_body = !handler.collector.nil? if event.is_a?(InterceptedRequest)
+            handler.block.call(event)
+            break if event.settled?
           end
           true
         # Nothing above a listener thread can handle what escapes it, and test assertions are not StandardErrors
@@ -138,26 +190,46 @@ module Selenium
           false
         end
 
-        def settle(challenge, given)
-          @network.continue_with_auth(request: challenge.id, **given)
+        def settle(event)
+          command, args = event.settlement
+          @network.public_send(command, **args)
         rescue Error::NoSuchRequestError => e
-          log_gone(challenge, e)
+          log_gone(event, e)
         rescue Error::WebDriverError => e
-          @errors.add(e)
-          answer(challenge, :cancel)
+          store(event, e, 'settle')
+          # A browser that stopped answering would not answer a failure
+          return if left_to_browser?(event) || e.is_a?(Error::TimeoutError) || [command, args] == event.failure
+
+          abandon(event)
+        rescue StandardError => e
+          # Nothing reached the browser, which still holds the request
+          store(event, e, 'settle')
+          abandon(event)
         end
 
-        def answer(challenge, action)
-          @network.continue_with_auth(request: challenge.id, action: action)
+        # A challenge no handler answered is the browser's to decide, so a refusal is not followed by a cancel
+        def left_to_browser?(event)
+          event.is_a?(AuthenticationChallenge) && !event.settled?
+        end
+
+        # A request the browser still holds must not be left waiting
+        def abandon(event)
+          command, args = event.failure
+          @network.public_send(command, **args)
         rescue Error::NoSuchRequestError => e
-          log_gone(challenge, e)
+          log_gone(event, e)
         rescue Error::WebDriverError => e
-          @errors.add(e)
+          store(event, e, 'fail')
+        end
+
+        def store(event, error, action)
+          @errors.add(error.exception("could not #{action} the #{@event} event for #{event.url}: " \
+                                      "#{error.message.strip}"))
         end
 
         # Expected when a page navigates or closes while one of its requests is held
-        def log_gone(challenge, error)
-          WebDriver.logger.warn("The request for #{challenge.url} is gone, so it was not answered " \
+        def log_gone(event, error)
+          WebDriver.logger.warn("The request for #{event.url} is gone, so it was not answered " \
                                 "(#{error.message.strip})", id: :network)
         end
       end # HandlerRegistry
