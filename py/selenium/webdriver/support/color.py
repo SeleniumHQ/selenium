@@ -37,8 +37,10 @@ RGBA_PCT_PATTERN = (
     r"^\s*rgba\(\s*(\d{1,3}|\d{1,2}\.\d+)%\s*,\s*(\d{1,3}|\d{1,2}\.\d+)%\s*,"
     + r"\s*(\d{1,3}|\d{1,2}\.\d+)%\s*,\s*(0|1|0\.\d+)\s*\)\s*$"
 )
-HEX_PATTERN = r"#([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})"
-HEX3_PATTERN = r"#([A-Fa-f0-9])([A-Fa-f0-9])([A-Fa-f0-9])"
+HEX_PATTERN = r"^\s*#([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})\s*$"
+HEX3_PATTERN = r"^\s*#([A-Fa-f0-9])([A-Fa-f0-9])([A-Fa-f0-9])\s*$"
+HEX8_PATTERN = r"^\s*#([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})\s*$"
+HEX4_PATTERN = r"^\s*#([A-Fa-f0-9])([A-Fa-f0-9])([A-Fa-f0-9])([A-Fa-f0-9])\s*$"
 HSL_PATTERN = r"^\s*hsl\(\s*(\d{1,3})\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%\s*\)\s*$"
 HSLA_PATTERN = r"^\s*hsla\(\s*(\d{1,3})\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%\s*,\s*(0|1|0\.\d+)\s*\)\s*$"
 
@@ -92,6 +94,12 @@ class Color:
         if m.match(HEX3_PATTERN, str_):
             rgb = tuple(int(each * 2, 16) for each in m.groups)
             return cls(*rgb)
+        if m.match(HEX8_PATTERN, str_):
+            r, g, b, a = (int(each, 16) for each in m.groups)
+            return cls(r, g, b, _alpha_from_byte(a))
+        if m.match(HEX4_PATTERN, str_):
+            r, g, b, a = (int(each * 2, 16) for each in m.groups)
+            return cls(r, g, b, _alpha_from_byte(a))
         if m.match(HSL_PATTERN, str_) or m.match(HSLA_PATTERN, str_):
             return cls._from_hsl(*m.groups)
         if str_.upper() in Colors:
@@ -169,6 +177,12 @@ class Color:
 
     def __str__(self) -> str:
         return f"Color: {self.rgba}"
+
+
+def _alpha_from_byte(value: int) -> float:
+    """Convert an 8-bit alpha to the shortest decimal that maps back to it, as browsers do."""
+    two_digits = round(value / 255, 2)
+    return two_digits if round(two_digits * 255) == value else round(value / 255, 3)
 
 
 # Basic, extended and transparent colour keywords as defined by the W3C HTML4 spec
