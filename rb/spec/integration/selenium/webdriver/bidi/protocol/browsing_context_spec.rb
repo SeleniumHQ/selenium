@@ -207,8 +207,8 @@ module Selenium
             end
 
             it 'accepts reference, background, and user context parameters',
-               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                            reason: 'Safari create_user_context result fails strict deserialization'} do
+               pending_if: {browser_family: :safari, exception: {class: Error::UnknownError},
+                            reason: 'Safari does not implement user context creation on this platform'} do
               user_context = Browser.new(driver).create_user_context.user_context
 
               result = browsing_context.create(
@@ -422,15 +422,15 @@ module Selenium
             end
           end
 
-          describe '#set_viewport' do
+          describe '#set_viewport',
+                   pending_if: {browser_family: :safari,
+                                reason: 'Safari accepts browsingContext.setViewport but does not apply the requested ' \
+                                        'size, and rejects a null viewport to clear the override'} do
             after do
               browsing_context.set_viewport(context: driver.window_handle, viewport: nil, device_pixel_ratio: nil)
             end
 
-            it 'sets the viewport size and device pixel ratio',
-               pending_if: {browser_family: :safari,
-                            reason: 'Safari accepts browsingContext.setViewport but returns undefined for the ' \
-                                    'window size, so the resize cannot be verified'} do
+            it 'sets the viewport size and device pixel ratio' do
               browsing_context.set_viewport(
                 context: driver.window_handle,
                 viewport: BrowsingContext::Viewport.new(width: 800, height: 600),
