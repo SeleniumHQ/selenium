@@ -141,3 +141,8 @@ def test_8_digit_hex_to_rgba():
 
 def test_4_digit_hex_to_rgba():
     assert Color.from_string("#f008").rgba == "rgba(255, 0, 0, 0.533)"
+
+
+def test_hex_alpha_rounds_ties_like_browsers():
+    assert Color.from_string("#ff00004c").rgba == "rgba(255, 0, 0, 0.298)"
+    assert Color.from_string("#ff00004d").rgba == "rgba(255, 0, 0, 0.3)"
