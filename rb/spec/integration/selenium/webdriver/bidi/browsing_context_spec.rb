@@ -80,7 +80,10 @@ module Selenium
           expect(handles).not_to include(window2)
         end
 
-        it 'sets the viewport' do
+        it 'sets the viewport',
+           pending_if: {browser_family: :safari,
+                        reason: 'Safari accepts browsingContext.setViewport but does not apply the requested ' \
+                                'size, and rejects a null viewport to clear the override'} do
           browsing_context.set_viewport(width: 800, height: 600, device_pixel_ratio: 2.0)
           expect(driver.execute_script('return [window.innerWidth, window.innerHeight]')).to eq([800, 600])
         ensure
