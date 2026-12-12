@@ -59,7 +59,8 @@ import org.openqa.selenium.remote.AbstractDriverOptions;
  *
  * @since Since chromedriver v17.0.963.0
  */
-public class ChromiumOptions<T extends ChromiumOptions<T>> extends AbstractDriverOptions<T> {
+public class ChromiumOptions<T extends ChromiumOptions<?>>
+    extends AbstractDriverOptions<ChromiumOptions<?>> {
 
   private @Nullable String binary;
   private final List<String> args = new ArrayList<>();
