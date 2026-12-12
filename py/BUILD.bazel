@@ -935,6 +935,17 @@ py_library(
     deps = [":remote"],
 )
 
+# The CDDL generator as an importable library, for the same reason as the target above.
+py_library(
+    name = "bidi_cddl_generator",
+    testonly = True,
+    srcs = ["generate_bidi.py"],
+    data = [":license_header_local"],
+    imports = ["."],
+    visibility = ["//visibility:private"],
+    deps = ["//scripts:generated_note"],
+)
+
 py_test_suite(
     name = "unit",
     size = "small",
@@ -946,6 +957,7 @@ py_test_suite(
     ],
     tags = ["unit"],
     deps = [
+        ":bidi_cddl_generator",
         ":bidi_protocol_generator",
         ":init-tree",
         ":selenium",
