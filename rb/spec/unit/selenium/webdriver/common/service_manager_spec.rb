@@ -110,6 +110,16 @@ module Selenium
             expect(manager).to have_received(:stop_process)
           end
 
+          it 'stops every service when one fails to stop, then raises the failure' do
+            failing = build_manager.tap(&:start)
+            manager.start
+            allow(failing).to receive(:stop).and_raise(Net::HTTPBadResponse, 'wrong status line')
+
+            expect { described_class.stop_running }.to raise_error(Net::HTTPBadResponse, 'wrong status line')
+            expect(manager).to have_received(:stop_process)
+            described_class.untrack(failing)
+          end
+
           it 'leaves a service inherited through a fork to the parent' do
             manager.start
             described_class.instance_variable_set(:@exit_hook_pid, Process.pid - 1)

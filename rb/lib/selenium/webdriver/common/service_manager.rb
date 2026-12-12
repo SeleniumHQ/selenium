@@ -42,10 +42,18 @@ module Selenium
         #
 
         def stop_running
-          @running_mutex.synchronize {
+          managers = @running_mutex.synchronize do
             claim_for_this_process
             @running.dup
-          }.each(&:stop)
+          end
+          errors = managers.filter_map do |manager|
+            manager.stop
+            nil
+          rescue StandardError => e
+            e
+          end
+          error = errors.first
+          raise error if error
         end
 
         #
