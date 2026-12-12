@@ -15,7 +15,9 @@
 # specific language governing permissions and limitations
 # under the License.
 
+import subprocess
 import sys
+from typing import Any
 
 import pytest
 
@@ -69,3 +71,24 @@ def test_empty_env_mapping_is_preserved() -> None:
     service = _CleanlyExitingService(executable_path="driver", env={})
 
     assert service.env == {}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-specific STARTUPINFO behavior")
+def test_start_process_windows_startupinfo_flags(monkeypatch) -> None:
+    captured: dict[str, Any] = {}
+
+    class _FakePopen:
+        pid = 12345
+
+        def __init__(self, *args, **kwargs) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", _FakePopen)
+
+    service = _CleanlyExitingService(executable_path="driver")
+    service._start_process("driver")
+
+    start_info = captured["startupinfo"]
+    assert isinstance(start_info, subprocess.STARTUPINFO)
+    assert start_info.dwFlags == subprocess.STARTF_USESHOWWINDOW
+    assert start_info.wShowWindow == subprocess.SW_HIDE
