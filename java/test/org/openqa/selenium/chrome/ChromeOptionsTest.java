@@ -132,8 +132,7 @@ class ChromeOptionsTest {
         .isInstanceOf(ChromeOptions.class);
     assertThat(new ChromeOptions().setStrictFileInteractability(true))
         .isInstanceOf(ChromeOptions.class);
-    assertThat(new ChromeOptions().setProxy(new Proxy()))
-        .isInstanceOf(ChromeOptions.class);
+    assertThat(new ChromeOptions().setProxy(new Proxy())).isInstanceOf(ChromeOptions.class);
     assertThat(new ChromeOptions().setEnableDownloads(true)).isInstanceOf(ChromeOptions.class);
   }
 
