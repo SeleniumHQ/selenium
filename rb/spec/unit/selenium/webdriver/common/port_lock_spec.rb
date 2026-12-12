@@ -24,7 +24,7 @@ module Selenium
     describe PortLock do
       subject(:port_lock) { described_class.new(port, 2) }
 
-      let(:port) { 4444 }
+      let(:port) { rand(20_000..60_000) }
       let(:tmpdir) { Dir.mktmpdir }
 
       before { allow(Dir).to receive(:tmpdir).and_return(tmpdir) }
@@ -65,44 +65,67 @@ module Selenium
         }.to raise_error(Error::WebDriverError, /unable to acquire/)
       end
 
-      it 'lets a lock on a different port through' do
-        expect(port_lock.locked { described_class.new(port + 1, 0).locked { :other } }).to be(:other)
+      it 'keeps a second lock on the same port out from another temp directory', if: Platform.linux? do
+        other_tmpdir = Dir.mktmpdir
+
+        expect {
+          port_lock.locked do
+            allow(Dir).to receive(:tmpdir).and_return(other_tmpdir)
+            described_class.new(port, 0).locked { :never }
+          end
+        }.to raise_error(Error::WebDriverError, /unable to acquire/)
+      ensure
+        FileUtils.remove_entry(other_tmpdir)
       end
 
-      it 'gives each user a lock file of their own' do
-        allow(Process).to receive(:uid).and_return(1000)
-
-        result = port_lock.locked do
-          allow(Process).to receive(:uid).and_return(1001)
-          described_class.new(port, 0).locked { :other_user }
-        end
-
-        expect(result).to be(:other_user)
-      end
-
-      it 'fails without waiting out the timeout when the lock file cannot be opened' do
-        allow(Platform).to receive(:windows?).and_return(false)
-        allow(File).to receive(:open).and_raise(Errno::EACCES)
-
-        expect { port_lock.locked { :never } }
-          .to raise_error(Error::WebDriverError, /unable to open the lock file/)
-      end
-
-      it 'retries a lock file Windows will not open while another process holds it' do
-        allow(Platform).to receive(:windows?).and_return(true)
-        opened = 0
-        allow(File).to receive(:open).and_wrap_original do |original, *args|
-          (opened += 1) == 1 ? raise(Errno::EACCES) : original.call(*args)
-        end
+      it 'needs no temp directory on Linux', if: Platform.linux? do
+        allow(Dir).to receive(:tmpdir).and_raise(ArgumentError, 'could not find a temporary directory')
 
         expect(port_lock.locked { :started }).to be(:started)
       end
 
-      it 'fails without waiting out the timeout when the temp directory is read-only' do
-        allow(File).to receive(:open).and_raise(Errno::EROFS)
+      it 'lets a lock on a different port through' do
+        expect(port_lock.locked { described_class.new(port + 1, 0).locked { :other } }).to be(:other)
+      end
 
-        expect { port_lock.locked { :never } }
-          .to raise_error(Error::WebDriverError, /unable to open the lock file/)
+      context 'with a lock file' do
+        before { allow(Platform).to receive(:linux?).and_return(false) }
+
+        it 'gives each user a lock file of their own' do
+          allow(Process).to receive(:uid).and_return(1000)
+
+          result = port_lock.locked do
+            allow(Process).to receive(:uid).and_return(1001)
+            described_class.new(port, 0).locked { :other_user }
+          end
+
+          expect(result).to be(:other_user)
+        end
+
+        it 'fails without waiting out the timeout when the lock file cannot be opened' do
+          allow(Platform).to receive(:windows?).and_return(false)
+          allow(File).to receive(:open).and_raise(Errno::EACCES)
+
+          expect { port_lock.locked { :never } }
+            .to raise_error(Error::WebDriverError, /unable to open the lock file/)
+        end
+
+        it 'retries a lock file Windows will not open while another process holds it' do
+          allow(Platform).to receive(:windows?).and_return(true)
+          opened = 0
+          allow(File).to receive(:open).and_wrap_original do |original, *args|
+            (opened += 1) == 1 ? raise(Errno::EACCES) : original.call(*args)
+          end
+
+          expect(port_lock.locked { :started }).to be(:started)
+        end
+
+        it 'fails without waiting out the timeout when the temp directory is read-only' do
+          allow(File).to receive(:open).and_raise(Errno::EROFS)
+
+          expect { port_lock.locked { :never } }
+            .to raise_error(Error::WebDriverError, /unable to open the lock file/)
+        end
       end
     end
   end
