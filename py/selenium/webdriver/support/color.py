@@ -180,9 +180,14 @@ class Color:
 
 
 def _alpha_from_byte(value: int) -> float:
-    """Convert an 8-bit alpha to the shortest decimal that maps back to it, as browsers do."""
-    two_digits = round(value / 255, 2)
-    return two_digits if round(two_digits * 255) == value else round(value / 255, 3)
+    """Convert an 8-bit alpha to the shortest decimal that maps back to it, as browsers do.
+
+    Integer arithmetic keeps the CSS round-half-up exact (0x4c gives 0.298, not 0.3).
+    """
+    two_digits = (value * 200 + 255) // 510
+    if (two_digits * 510 + 100) // 200 == value:
+        return two_digits / 100
+    return ((value * 2000 + 255) // 510) / 1000
 
 
 # Basic, extended and transparent colour keywords as defined by the W3C HTML4 spec
