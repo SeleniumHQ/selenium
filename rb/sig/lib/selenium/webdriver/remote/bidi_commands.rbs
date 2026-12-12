@@ -19,18 +19,44 @@
 module Selenium
   module WebDriver
     module Remote
-      module BiDiCommands : Bridge
+      module BiDiCommands : Bridge, BiDiConnection
         DEFAULT_PAGE_LOAD_TIMEOUT: Integer
 
-        @current_window: String?
+        DEFAULT_SCRIPT_TIMEOUT: Integer
+
+        FRAME_LOOKUP_SANDBOX: String
+
+        @current_context: String?
+
+        @frame_parents: Array[String]
 
         @navigation_tracker: Navigation::Tracker?
 
         @page_load_timeout: Float | Integer
 
+        @script_timeout: Float | Integer | nil
+
+        def current_context: () -> String
+
+        def current_window: () -> String
+
         def switch_to_window: (String name) -> void
 
-        def timeouts=: (Hash[String | Symbol, Integer] timeouts) -> void
+        def switch_to_frame: (Integer | String | Element | nil id) -> void
+
+        def switch_to_parent_frame: () -> void
+
+        def get: (String url) -> untyped
+
+        def go_back: () -> untyped
+
+        def go_forward: () -> untyped
+
+        def refresh: () -> untyped
+
+        def timeouts=: (Hash[String | Symbol, untyped] timeouts) -> void
+
+        def script_timeout: () -> (Float | Integer | nil)
 
         def install_web_extension: (String path) -> WebExtension
 
@@ -38,9 +64,19 @@ module Selenium
 
         private
 
-        def web_extension_data: (String path) -> untyped
+        def seconds: (Integer? milliseconds) -> Float?
 
-        def current_window: () -> String
+        def frame_context: (Integer | Element frame) -> String
+
+        def frame_argument: (Integer | Element frame) -> untyped
+
+        def frame_parents: () -> Array[String]
+
+        def enter_window: (String window) -> void
+
+        def leave_frames: () { () -> untyped } -> untyped
+
+        def web_extension_data: (String path) -> untyped
 
         def navigation_tracker: () -> Navigation::Tracker
 

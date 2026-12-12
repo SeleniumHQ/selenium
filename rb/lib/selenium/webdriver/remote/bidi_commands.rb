@@ -28,15 +28,72 @@ module Selenium
       module BiDiCommands
         DEFAULT_PAGE_LOAD_TIMEOUT = 300
 
+        DEFAULT_SCRIPT_TIMEOUT = 30
+
+        FRAME_LOOKUP_SANDBOX = 'selenium'
+
+        # @return [String] the browsing context commands act in: the window, or the frame switched to
+        def current_context
+          @current_context ||= window_handle
+        end
+
+        def current_window
+          context_tree.top_level(current_context)
+        rescue Error::WebDriverError
+          window_handle
+        end
+
         def switch_to_window(name)
-          super.tap { @current_window = name }
+          super.tap { enter_window(name) }
+        end
+
+        def switch_to_frame(id)
+          frame = id.is_a?(String) ? find_element_by('id', id) : id
+          return super.tap { enter_window(current_window) } if frame.nil?
+
+          super(frame).tap do
+            context = frame_context(frame)
+            frame_parents << current_context
+            @current_context = context
+          end
+        end
+
+        def switch_to_parent_frame
+          super.tap { @current_context = frame_parents.pop || current_context }
+        end
+
+        def get(url)
+          leave_frames { super }
+        end
+
+        def go_back
+          leave_frames { super }
+        end
+
+        def go_forward
+          leave_frames { super }
+        end
+
+        def refresh
+          leave_frames { super }
         end
 
         def timeouts=(timeouts)
           super.tap do
             page_load = timeouts['pageLoad'] || timeouts[:pageLoad]
             @page_load_timeout = page_load / 1000.0 if page_load
+            script = [:script, 'script'].find { |name| timeouts.key?(name) }
+            @script_timeout = seconds(timeouts[script]) if script
           end
+        end
+
+        # Kept locally, since BiDi has no script timeout to ask the remote end for
+        # @return [Numeric, nil] seconds; nil when scripts may run indefinitely
+        def script_timeout
+          return @script_timeout if defined?(@script_timeout)
+
+          timeouts = capabilities.timeouts
+          @script_timeout = timeouts.key?(:script) ? seconds(timeouts[:script]) : DEFAULT_SCRIPT_TIMEOUT
         end
 
         def install_web_extension(path)
@@ -51,6 +108,45 @@ module Selenium
 
         private
 
+        # Negative, like nil, lets a script run indefinitely
+        def seconds(milliseconds)
+          milliseconds / 1000.0 if milliseconds && milliseconds >= 0
+        end
+
+        # The frame's window proxy, returned by a script in its parent, names its browsing context. A sandbox keeps
+        # page scripts that replace window.frames or contentWindow from changing the answer.
+        def frame_context(frame)
+          declaration = frame.is_a?(Integer) ? '(index) => window.frames[index]' : '(frame) => frame.contentWindow'
+          target = bidi_script.context_target(context: current_context, sandbox: FRAME_LOOKUP_SANDBOX)
+          result = bidi_script.call_function(function_declaration: declaration, await_promise: false, target: target,
+                                             arguments: [frame_argument(frame)])
+          Script.check(result).result.value.context
+        end
+
+        def frame_argument(frame)
+          protocol = BiDi::Protocol::Script
+          return protocol::NumberValue.new(value: frame) if frame.is_a?(Integer)
+
+          protocol::SharedReference.new(shared_id: frame.ref.last)
+        end
+
+        # The contexts switched from, the window first, so returning to a parent needs no lookup even once a frame
+        # is removed
+        def frame_parents
+          @frame_parents ||= []
+        end
+
+        def enter_window(window)
+          frame_parents.clear
+          @current_context = window
+        end
+
+        # Classic navigation returns commands to the window from any frame switched to
+        def leave_frames
+          window = frame_parents.first
+          yield.tap { enter_window(window) if window }
+        end
+
         # A directory only resolves on the machine running the browser, so upload it to the remote
         # end and reference the returned path; archives and base64 bytes travel inline.
         def web_extension_data(path)
@@ -58,10 +154,6 @@ module Selenium
 
           path = upload(path) if respond_to?(:upload)
           bidi_web_extension.extension_path(path: path)
-        end
-
-        def current_window
-          @current_window ||= window_handle
         end
 
         def navigation_tracker

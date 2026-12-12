@@ -20,6 +20,13 @@
 module Selenium
   module WebDriver
     module Atoms
+      def self.read(function)
+        file = "selenium/webdriver/atoms/#{function}.js"
+        lib = File.expand_path('../..', __dir__.to_s)
+        dir = [lib, *$LOAD_PATH].find { |path| File.exist?(File.expand_path(file, path)) }
+        File.read(File.expand_path(file, dir || lib))
+      end
+
       def atom_script(function_name)
         format("/* #{function_name} */return (%<atom>s).apply(null, arguments)",
                atom: read_atom(function_name))
@@ -27,12 +34,7 @@ module Selenium
 
       private
 
-      def read_atom(function)
-        file = "selenium/webdriver/atoms/#{function}.js"
-        lib = File.expand_path('../..', __dir__.to_s)
-        dir = [lib, *$LOAD_PATH].find { |path| File.exist?(File.expand_path(file, path)) }
-        File.read(File.expand_path(file, dir || lib))
-      end
+      def read_atom(function) = Atoms.read(function)
 
       def execute_atom(function_name, *)
         execute_script(atom_script(function_name), *)

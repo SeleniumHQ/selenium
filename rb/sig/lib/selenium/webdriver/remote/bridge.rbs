@@ -53,6 +53,8 @@ module Selenium
 
         attr_reader capabilities: untyped
 
+        def self.element_class: () -> untyped
+
         def initialize: (http_client: untyped) -> void
 
         def bidi: -> BiDi
@@ -173,6 +175,8 @@ module Selenium
 
         def execute_async_script: (untyped script, *untyped args) -> untyped
 
+        def unwrap_script_result: (untyped arg) -> untyped
+
         def manage: () -> untyped
 
         def add_cookie: (untyped cookie) -> untyped
@@ -270,8 +274,6 @@ module Selenium
         def escaper: () -> untyped
 
         def commands: (untyped command) -> untyped
-
-        def unwrap_script_result: (untyped arg) -> untyped
 
         def element_id_from: (untyped id) -> untyped
 

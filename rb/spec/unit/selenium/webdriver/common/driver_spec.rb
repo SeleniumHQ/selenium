@@ -27,7 +27,10 @@ module Selenium
       let(:bridge) do
         instance_double(Remote::Bridge, browser: nil, bidi: bidi,
                                         bidi_network: instance_double(BiDi::Protocol::Network).as_null_object,
-                                        bidi_session: instance_double(BiDi::Protocol::Session).as_null_object)
+                                        bidi_session: instance_double(BiDi::Protocol::Session).as_null_object,
+                                        bidi_script: instance_double(BiDi::Protocol::Script).as_null_object,
+                                        bidi_log: instance_double(BiDi::Protocol::Log).as_null_object,
+                                        connection: nil)
           .extend(Remote::BiDiConnection)
       end
       let(:driver) { described_class.new(bridge: bridge) }

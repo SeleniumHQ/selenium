@@ -79,8 +79,22 @@ copy_file(
 )
 
 copy_file(
+    name = "bidi-json-clone",
+    src = "//javascript/bidi-support:bidi-json-clone.js",
+    out = "bidi-json-clone.js",
+    visibility = ["//javascript/selenium-webdriver:__pkg__"],
+)
+
+copy_file(
     name = "bidi-mutation-listener",
     src = "//javascript/bidi-support:bidi-mutation-listener.js",
     out = "bidi-mutation-listener.js",
+    visibility = ["//javascript/selenium-webdriver:__pkg__"],
+)
+
+copy_file(
+    name = "dom-mutation-observer",
+    src = "//javascript/bidi-support:dom-mutation-observer.js",
+    out = "dom-mutation-observer.js",
     visibility = ["//javascript/selenium-webdriver:__pkg__"],
 )
