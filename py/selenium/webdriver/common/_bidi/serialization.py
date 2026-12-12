@@ -36,10 +36,11 @@ import dataclasses
 import logging
 import math
 import re
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterator, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from importlib import import_module
+from types import MappingProxyType
 from typing import Any
 
 from selenium.common.exceptions import WebDriverException
@@ -215,11 +216,39 @@ def _as_json(value: Any) -> Any:
         return value.as_json()
     if isinstance(value, Enum):
         return value.value
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_as_json(item) for item in value]
-    if isinstance(value, dict):
+    if isinstance(value, Mapping):
         return {key: _as_json(item) for key, item in value.items()}
     return value
+
+
+def _entries(container: list | dict) -> Iterator[tuple[Any, Any]]:
+    return iter(container.items() if isinstance(container, dict) else enumerate(container))
+
+
+def _freeze(value: Any) -> Any:
+    """Parsed JSON made read-only all the way down: arrays become tuples, objects read-only mappings.
+
+    Walks with an explicit stack rather than recursion, so it handles any depth ``json`` can parse.
+    """
+    if not isinstance(value, (list, dict)):
+        return value
+    # Each entry: a container, its unvisited (key, item) pairs, its frozen items so far, and its key in its parent.
+    stack: list[tuple[list | dict, Iterator[tuple[Any, Any]], dict, Any]] = [(value, _entries(value), {}, None)]
+    while True:
+        container, entries, frozen, key_in_parent = stack[-1]
+        for key, item in entries:
+            if isinstance(item, (list, dict)):
+                stack.append((item, _entries(item), {}, key))
+                break
+            frozen[key] = item
+        else:
+            stack.pop()
+            done = MappingProxyType(frozen) if isinstance(container, dict) else tuple(frozen.values())
+            if not stack:
+                return done
+            stack[-1][2][key_in_parent] = done
 
 
 class Record:
@@ -227,6 +256,8 @@ class Record:
 
     Subclasses are ``@dataclass(frozen=True)`` whose fields are declared with
     :func:`meta`. The object itself is permissive; validation lives at the boundaries.
+    A record built by :meth:`from_json` holds no mutable collection: a list arrives as a
+    tuple and an object as a read-only mapping, since one payload is shared across listeners.
     Outbound (:meth:`as_json`) omits ``UNSET``, emits ``null`` only for nullable fields,
     and errors if a required field is unset. Inbound (:meth:`from_json`) errors on a
     corrupt value or a missing required field, and tolerates only an undeclared property,
@@ -341,7 +372,7 @@ class Record:
             kwargs["extensions"] = {k: payload[k] for k in undeclared}
         elif undeclared:
             logger.warning(_summarize(cls.__name__, "undeclared", undeclared, "dropped"))
-        return cls(**kwargs)
+        return cls(**{name: _freeze(value) for name, value in kwargs.items()})
 
 
 def _read_field(cls: type, name: str, w: _Wire, payload: dict) -> Any:
@@ -479,7 +510,7 @@ def _validate_outbound(owner: str, name: str, w: _Wire, value: Any) -> None:
     if value is None:
         return  # nullability is handled by as_json
     if w.is_list:
-        if not isinstance(value, list):
+        if not isinstance(value, (list, tuple)):
             raise BiDiSerializationError(f"{owner}.{name}: expected a list, got {type(value).__name__} {value!r}")
         validate_item = _validate_outbound_map_entry if w.scalar is not None else _validate_outbound_scalar
         for item in value:
@@ -510,7 +541,7 @@ def _validate_outbound_map_entry(owner: str, name: str, w: _Wire, element: Any) 
     and a bare-scalar key must match the arm's ``scalar`` primitive, while the value is always a
     variant object of the ref.
     """
-    if not (isinstance(element, list) and len(element) == 2):
+    if not (isinstance(element, (list, tuple)) and len(element) == 2):
         raise BiDiSerializationError(f"{owner}.{name}: expected a [key, value] pair, got {element!r}")
     key, value = element
     klass = resolve(w.ref)  # type: ignore[arg-type]

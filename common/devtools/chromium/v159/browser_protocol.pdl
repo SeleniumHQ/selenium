@@ -992,6 +992,7 @@ experimental domain Audits
       FormModelContextMissingToolDescription
       FormModelContextRequiredParameterMissingName
       FormModelContextParameterMissingName
+      GeolocationPromptWithoutUserGesture
 
   # Depending on the concrete errorType, different properties are set.
   type GenericIssueDetails extends object
@@ -1578,6 +1579,7 @@ experimental domain Autofill
 
   # Trigger autofill on a form identified by the fieldId.
   # If the field and related form cannot be autofilled, returns an error.
+  # Returns once the values have been applied to the form fields.
   command trigger
     parameters
       # Identifies a field that serves as an anchor for autofill.
@@ -1973,7 +1975,6 @@ domain Browser
       smartCard
       speakerSelection
       storageAccess
-      topLevelStorageAccess
       videoCapture
       vr
       wakeLockScreen
@@ -2139,9 +2140,10 @@ domain Browser
   # frame and is removed when the DevTools session that created it disconnects.
   experimental command addMockCamera
     parameters
-      # Required non-empty identifier for the mock camera. This is mapped to an
-      # internal virtual-device identifier and is not the MediaDeviceInfo.deviceId
-      # exposed to the page.
+      # Required non-empty identifier for the mock camera within the current
+      # DevTools session. Different sessions can use the same identifier
+      # without replacing each other's cameras. This is not the
+      # MediaDeviceInfo.deviceId exposed to the page.
       string deviceId
 
   # Chrome histogram bucket.
@@ -2979,6 +2981,15 @@ experimental domain CSS
       DOM.NodeId nodeId
       # Boolean indicating if this is on or off.
       boolean forced
+
+  # Forces a position-try option for the given node.
+  command forcePositionTryOption
+    parameters
+      # The element id for which to force the position-try option.
+      DOM.NodeId nodeId
+      # The 1-based index of the position-try fallback option, 0 for base position (no fallback),
+      # or omitted to clear the forced state.
+      optional integer index
 
   command getBackgroundColors
     parameters
@@ -6543,7 +6554,7 @@ domain IO
       boolean eof
 
   # Return UUID of Blob object specified by a remote object id.
-  command resolveBlob
+  deprecated command resolveBlob
     parameters
       # Object id of a Blob object wrapper.
       Runtime.RemoteObjectId objectId
@@ -8944,6 +8955,9 @@ domain Network
       MonotonicTime timestamp
       # Total number of bytes received for this request.
       number encodedDataLength
+      # Size of the response body before removing content encodings.
+      # Includes cached bodies, but excludes headers and transfer framing.
+      experimental optional number encodedBodyLength
 
   # Fired if request ended up loading from cache.
   event requestServedFromCache
@@ -9210,12 +9224,20 @@ domain Network
   experimental event directUDPSocketJoinedMulticastGroup
     parameters
       RequestId identifier
+      # Multicast group address.
       string IPAddress
+      # Source address of a source-specific multicast (SSM) membership. Absent
+      # for any-source multicast (ASM) memberships.
+      optional string sourceAddress
 
   experimental event directUDPSocketLeftMulticastGroup
     parameters
       RequestId identifier
+      # Multicast group address.
       string IPAddress
+      # Source address of a source-specific multicast (SSM) membership. Absent
+      # for any-source multicast (ASM) memberships.
+      optional string sourceAddress
 
 
   # Fired upon direct_socket.UDPSocket creation.
@@ -9737,6 +9759,7 @@ domain Network
       PreProvisionedKeyNotFound
       AttestationCertificationError
       AttestationSigningError
+      FederatedRegistrationRedirected
   # LINT.ThenChange(//content/browser/devtools/protocol/network_handler.cc:DeviceBoundSessionFetchResult)
 
   # Details about a failed device bound session network request.
@@ -9780,6 +9803,7 @@ domain Network
         RefreshedAsWaiter
         TransientSigningError
         InScopeRefreshNotYetNeeded
+        Canceled
       # LINT.ThenChange(//net/device_bound_sessions/refresh_result.h:DeviceBoundSessionRefreshResult,//content/browser/devtools/protocol/network_handler.cc:DeviceBoundSessionRefreshResult)
       # If there was a fetch attempt, the result of that.
       optional DeviceBoundSessionFetchResult fetchResult
@@ -10711,7 +10735,6 @@ domain Page
       autofill
       autoplay
       bluetooth
-      browsing-topics
       camera
       captured-surface-control
       ch-dpr
@@ -10765,7 +10788,6 @@ domain Page
       hid
       identity-credentials-get
       idle-detection
-      interest-cohort
       keyboard-map
       language-detector
       language-model
@@ -10789,11 +10811,8 @@ domain Page
       publickey-credentials-remote-client-data-json
       rewriter
       screen-wake-lock
+      semantic-embedder
       serial
-      # Deprecated.
-      shared-storage
-      # Deprecated.
-      shared-storage-select-url
       smart-card
       speaker-selection
       storage-access
@@ -10802,6 +10821,7 @@ domain Page
       sync-xhr
       tools
       translator
+      unbounded-element
       unload
       usb
       usb-unrestricted
@@ -11486,6 +11506,16 @@ domain Page
       # script). Only sent if frame is labelled as an ad and ids are available.
       optional Network.AdAncestry adScriptAncestry
 
+  # Returns the words that the frame's document added to its spell check custom
+  # dictionary with `document.spellCheckCustomDictionary.addWords()`, sorted.
+  # Page script cannot read the dictionary back; this lets developers inspect
+  # it.
+  experimental command getSpellCheckCustomDictionary
+    parameters
+      FrameId frameId
+    returns
+      array of string words
+
   # Returns present frame tree structure.
   command getFrameTree
     returns
@@ -11854,6 +11884,15 @@ domain Page
       optional integer maxHeight
       # Maximum frame rate in frames per second.
       optional integer frameRate
+      # The area to record. Defaults to `target`.
+      experimental optional enum captureArea
+        # Records only the target page.
+        target
+        # Records the browser window that shows the target, like window
+        # capture with getDisplayMedia(). If the target is a docked DevTools
+        # window, the window shows DevTools and the inspected page. Only
+        # available to trusted clients and to embedders that support it.
+        browserWindow
     returns
       # A handle of the stream that holds resulting screencast data.
       experimental IO.StreamHandle stream
@@ -12456,6 +12495,13 @@ domain Page
       # components/optimization_guide/proto/features/common_quality_data.proto
       binary content
 
+  # Configures input visualization on the page.
+  experimental command setInputVisualization
+    parameters
+      # Whether to enable click visualization.
+      optional boolean clicks
+
+
 # Copyright 2017 The Chromium Authors
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
@@ -12777,6 +12823,7 @@ experimental domain Preload
       PrerenderHostReused
       FormSubmitWhenPrerendering
       CrossDocumentRestart
+      PrefetchFailedCrossOriginSubframe
 
   # Fired when a preload enabled state is updated.
   event preloadEnabledStateUpdated
@@ -15194,15 +15241,24 @@ experimental domain WebMCP
       Canceled
       Error
 
+  # Unique identifier of a registered tool. A new identifier is created every time a tool is registered, so a tool that
+  # is unregistered and then registered again under the same name gets a different identifier. Clients should treat it
+  # as an opaque string.
+  type ToolId extends string
+
   # Definition of a tool that can be invoked.
   type Tool extends object
     properties
+      # Tool identifier.
+      ToolId toolId
       # Tool name.
       string name
       # Tool description.
       string description
       # Schema for the tool's input parameters.
       optional object inputSchema
+      # Schema for the tool's output structure.
+      optional object outputSchema
       # Optional annotations for the tool.
       optional Annotation annotations
       # Frame identifier associated with the tool registration.
@@ -15220,13 +15276,19 @@ experimental domain WebMCP
   # Disables the WebMCP domain.
   command disable
 
-   # Invokes a registered tool.
+  # Invokes a registered tool. Exactly one of `toolId` and `toolName` must be specified; the command fails if both or
+  # neither are.
   command invokeTool
     parameters
       # Frame in which to invoke the tool.
       Page.FrameId frameId
-      # Name of the tool to invoke.
-      string toolName
+      # Identifier of the tool to invoke, as reported in `Tool.toolId`. Invokes exactly that tool, and fails if it is no
+      # longer registered, even if a different tool has since been registered under the same name.
+      optional ToolId toolId
+      # Name of the tool to invoke. Deprecated: invokes whichever tool is registered under this name when the command
+      # is handled, which may not be the tool the client observed if the page has since replaced it. Use `toolId`
+      # instead.
+      deprecated optional string toolName
       # Input parameters for the tool, matching the tool's inputSchema.
       object input
     returns
@@ -15248,6 +15310,8 @@ experimental domain WebMCP
   # Definition of a tool that was removed.
   type RemovedTool extends object
     properties
+      # Identifier of the removed tool.
+      ToolId toolId
       # Tool name.
       string name
       # Frame identifier associated with the tool registration.
@@ -15262,14 +15326,18 @@ experimental domain WebMCP
   # Event fired when a tool invocation starts.
   event toolInvoked
     parameters
-      # Name of the tool to invoke.
-      string toolName
       # Frame id
       Page.FrameId frameId
       # Invocation identifier.
       string invocationId
       # The input parameters used for the invocation.
       string input
+      # Name of the tool to invoke. Missing if the tool was invoked by its identifier, but could not be found (e.g.,
+      # it was already unregistered), so its name could not be recovered.
+      optional string toolName
+      # Identifier of the tool to invoke. Missing if the tool was invoked by name, but could not be found, so its
+      # identifier could not be recovered.
+      optional ToolId toolId
 
   # Event fired when a tool invocation completes or fails.
   event toolResponded

@@ -1,0 +1,10 @@
+<html>
+<head>
+    <title>Redirect while loading</title>
+</head>
+<body>
+  <p>The image keeps this page loading when the script replaces its navigation.</p>
+  <img src="sleep?time=3">
+  <script>setTimeout(() => { location.href = 'sleep?time=1'; }, 300);</script>
+</body>
+</html>
