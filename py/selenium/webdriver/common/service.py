@@ -78,6 +78,7 @@ class Service(ABC):
         self.env = env if env is not None else os.environ
         self.DRIVER_PATH_ENV_KEY = driver_path_env_key
         self._path = self.env_path() or executable_path
+        self.process: subprocess.Popen | None = None
 
     @property
     def service_url(self) -> str:
@@ -129,6 +130,8 @@ class Service(ABC):
 
     def assert_process_still_running(self) -> None:
         """Check if the underlying process is still running."""
+        if self.process is None:
+            raise WebDriverException(f"Service {self._path} has not been started.")
         return_code = self.process.poll()
         if return_code is not None:
             raise WebDriverException(f"Service {self._path} unexpectedly exited. Status code was: {return_code}")
@@ -162,11 +165,14 @@ class Service(ABC):
 
     def stop(self) -> None:
         """Stops the service."""
-        if self.log_output not in {PIPE, subprocess.DEVNULL}:
-            if isinstance(self.log_output, int):
-                os.close(self.log_output)
-            elif self.log_output is not None and self._owns_log_output:
-                self.log_output.close()
+        if self._owns_log_output and self.log_output not in {PIPE, subprocess.DEVNULL}:
+            try:
+                if isinstance(self.log_output, int):
+                    os.close(self.log_output)
+                elif self.log_output is not None:
+                    self.log_output.close()
+            finally:
+                self._owns_log_output = False
         if self.process is not None:
             try:
                 if self.process.poll() is None:
@@ -184,6 +190,8 @@ class Service(ABC):
         on a Windows OS kill is an alias to terminate. Terminating does
         not raise itself if something has gone wrong but ignores errors here.
         """
+        if self.process is None:
+            return
         try:
             if self.process.poll() is None:
                 self.process.terminate()
