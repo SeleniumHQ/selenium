@@ -74,6 +74,7 @@ module Selenium
 
         def create_session(capabilities)
           payload = prepare_capabilities_payload(capabilities)
+          override_prompt_behavior(payload)
           response = execute(:new_session, {}, payload)
 
           @session_id = response['sessionId']
@@ -748,6 +749,19 @@ module Selenium
         def restore_bidi_overrides(capabilities)
           @bidi_overrides.each do |name, (value, reported)|
             capabilities[name] = reported if capabilities[name] == value
+          end
+        end
+
+        # With BiDi the remote end applies the behavior as a prompt opens, so the Alert API needs ignore
+        def override_prompt_behavior(payload)
+          payload[:capabilities][:firstMatch].each do |candidate|
+            next unless candidate['webSocketUrl']
+
+            behavior = candidate['unhandledPromptBehavior'] ||= 'ignore'
+            next unless behavior.to_s.end_with?('and notify')
+
+            raise ArgumentError, "unhandledPromptBehavior #{behavior.inspect} is not supported when BiDi is enabled; " \
+                                 "use 'ignore', 'accept' or 'dismiss'"
           end
         end
       end # Bridge

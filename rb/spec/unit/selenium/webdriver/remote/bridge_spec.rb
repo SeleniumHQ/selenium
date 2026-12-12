@@ -141,14 +141,16 @@ module Selenium
           end
 
           it 'tells a Chrome remote end with BiDi not to wait on navigation' do
-            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'none', webSocketUrl: true})
+            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'none', webSocketUrl: true,
+                                        unhandledPromptBehavior: 'ignore'})
 
             bridge.create_session('browserName' => 'chrome', 'pageLoadStrategy' => 'eager', 'webSocketUrl' => true)
             expect(http).to have_received(:request).with(any_args, payload)
           end
 
           it 'tells an Edge remote end with BiDi not to wait on navigation' do
-            payload = stub_first_match({browserName: 'MicrosoftEdge', webSocketUrl: true, pageLoadStrategy: 'none'})
+            payload = stub_first_match({browserName: 'MicrosoftEdge', webSocketUrl: true, pageLoadStrategy: 'none',
+                                        unhandledPromptBehavior: 'ignore'})
 
             bridge.create_session('browserName' => 'MicrosoftEdge', 'webSocketUrl' => true)
             expect(http).to have_received(:request).with(any_args, payload)
@@ -162,21 +164,24 @@ module Selenium
           end
 
           it 'keeps none for a Chrome remote end with BiDi' do
-            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'none', webSocketUrl: true})
+            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'none', webSocketUrl: true,
+                                        unhandledPromptBehavior: 'ignore'})
 
             bridge.create_session('browserName' => 'chrome', 'pageLoadStrategy' => 'none', 'webSocketUrl' => true)
             expect(http).to have_received(:request).with(any_args, payload)
           end
 
           it 'leaves an unknown page load strategy for the remote end to reject' do
-            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'eagre', webSocketUrl: true})
+            payload = stub_first_match({browserName: 'chrome', pageLoadStrategy: 'eagre', webSocketUrl: true,
+                                        unhandledPromptBehavior: 'ignore'})
 
             bridge.create_session('browserName' => 'chrome', 'pageLoadStrategy' => 'eagre', 'webSocketUrl' => true)
             expect(http).to have_received(:request).with(any_args, payload)
           end
 
           it 'keeps the page load strategy for a Firefox remote end with BiDi' do
-            payload = stub_first_match({browserName: 'firefox', pageLoadStrategy: 'eager', webSocketUrl: true})
+            payload = stub_first_match({browserName: 'firefox', pageLoadStrategy: 'eager', webSocketUrl: true,
+                                        unhandledPromptBehavior: 'ignore'})
 
             bridge.create_session('browserName' => 'firefox', 'pageLoadStrategy' => 'eager', 'webSocketUrl' => true)
             expect(http).to have_received(:request).with(any_args, payload)
@@ -225,6 +230,77 @@ module Selenium
               bridge.get('https://example.com/')
               events = connection.sent('session.subscribe').flat_map { |payload| payload[:params]['events'] }
               expect(events).not_to include('browsingContext.navigationStarted')
+            end
+          end
+
+          context 'when BiDi is requested' do
+            let(:message) { /is not supported when BiDi is enabled; use 'ignore', 'accept' or 'dismiss'/ }
+
+            it 'tells the remote end to leave prompts open' do
+              payload = stub_first_match({browserName: 'firefox', webSocketUrl: true,
+                                          unhandledPromptBehavior: 'ignore'})
+
+              bridge.create_session('browserName' => 'firefox', 'webSocketUrl' => true)
+              expect(http).to have_received(:request).with(any_args, payload)
+            end
+
+            it 'sends a behavior that does not notify as given' do
+              %w[ignore accept dismiss].each do |behavior|
+                payload = stub_first_match({browserName: 'firefox', unhandledPromptBehavior: behavior,
+                                            webSocketUrl: true})
+
+                bridge.create_session('browserName' => 'firefox', 'unhandledPromptBehavior' => behavior,
+                                      'webSocketUrl' => true)
+                expect(http).to have_received(:request).with(any_args, payload)
+              end
+            end
+
+            it 'sends a map of behaviors as given' do
+              payload = stub_first_match({browserName: 'firefox', unhandledPromptBehavior: {default: 'accept'},
+                                          webSocketUrl: true})
+
+              bridge.create_session('browserName' => 'firefox', 'unhandledPromptBehavior' => {'default' => 'accept'},
+                                    'webSocketUrl' => true)
+              expect(http).to have_received(:request).with(any_args, payload)
+            end
+
+            it 'raises ArgumentError for a behavior that notifies before the session is requested' do
+              allow(http).to receive(:request)
+
+              ['accept and notify', 'dismiss and notify'].each do |behavior|
+                capabilities = {'browserName' => 'firefox', 'unhandledPromptBehavior' => behavior,
+                                'webSocketUrl' => true}
+
+                expect { bridge.create_session(capabilities) }.to raise_error(ArgumentError, message)
+              end
+              expect(http).not_to have_received(:request)
+            end
+
+            it 'raises ArgumentError for a behavior that notifies given to Options as a Symbol' do
+              options = Options.firefox(web_socket_url: true, unhandled_prompt_behavior: :dismiss_and_notify)
+
+              expect { bridge.create_session(options.as_json) }.to raise_error(ArgumentError, message)
+            end
+
+            it 'raises ArgumentError for a behavior that notifies set in alwaysMatch' do
+              capabilities = {'alwaysMatch' => {'unhandledPromptBehavior' => 'dismiss and notify'},
+                              'firstMatch' => [{'browserName' => 'chrome'},
+                                               {'browserName' => 'firefox', 'webSocketUrl' => true}]}
+
+              expect { bridge.create_session(capabilities) }.to raise_error(ArgumentError, message)
+            end
+
+            it 'changes only the firstMatch entries that request BiDi' do
+              payload = stub_first_match({browserName: 'chrome', unhandledPromptBehavior: 'dismiss and notify'},
+                                         {browserName: 'safari'},
+                                         {browserName: 'firefox', webSocketUrl: true,
+                                          unhandledPromptBehavior: 'ignore'})
+
+              bridge.create_session('firstMatch' => [{'browserName' => 'chrome',
+                                                      'unhandledPromptBehavior' => 'dismiss and notify'},
+                                                     {'browserName' => 'safari'},
+                                                     {'browserName' => 'firefox', 'webSocketUrl' => true}])
+              expect(http).to have_received(:request).with(any_args, payload)
             end
           end
 
