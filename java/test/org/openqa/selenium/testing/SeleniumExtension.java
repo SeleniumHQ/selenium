@@ -78,6 +78,7 @@ public class SeleniumExtension
   private final CaptureLoggingRule captureLoggingRule = new CaptureLoggingRule();
   private boolean failedWithNotYetImplemented = false;
   private boolean failedWithRemoteBuild = false;
+  private boolean failedWithExpectedFailure = false;
 
   public SeleniumExtension() {
     this(Duration.ofSeconds(10), Duration.ofSeconds(5));
@@ -130,6 +131,9 @@ public class SeleniumExtension
 
     // Remote builds
     failedWithRemoteBuild = false;
+
+    // Expected failures
+    failedWithExpectedFailure = false;
   }
 
   @NonNull
@@ -156,6 +160,23 @@ public class SeleniumExtension
     captureLoggingRule.endLogCapture(logLevel);
 
     LOG.info(() -> "<<< Finished  " + displayName(context));
+
+    // ExpectedFailureRule
+    Optional<ExpectedFailure> matchingExpectedFailure = ExpectedFailureMatcher.findMatch(context);
+    if (matchingExpectedFailure.isPresent() && !failedWithExpectedFailure) {
+      Optional<Class<?>> testClass = context.getTestClass();
+      Optional<Method> testMethod = context.getTestMethod();
+      Browser current = Objects.requireNonNull(Browser.detect());
+      ExpectedFailure annotation = matchingExpectedFailure.get();
+      throw new Exception(
+          String.format(
+              "%s.%s matched @ExpectedFailure for %s but already works! Reason: %s%s",
+              testClass.map(Class::getName).orElse(""),
+              testMethod.map(Method::getName).orElse(""),
+              current,
+              annotation.reason(),
+              annotation.issue().isEmpty() ? "" : " Issue: " + annotation.issue()));
+    }
 
     // NotYetImplementedRule
     NotYetImplementedRule notYetImplementedRule = new NotYetImplementedRule(context);
@@ -237,9 +258,28 @@ public class SeleniumExtension
     return ConditionEvaluationResult.enabled("Test enabled");
   }
 
+  private static boolean isAbortedExecution(Throwable throwable) {
+    Throwable cause = throwable;
+    while (cause != null) {
+      String className = cause.getClass().getName();
+      if (className.equals("org.opentest4j.TestAbortedException")
+          || className.equals("org.junit.AssumptionViolatedException")
+          || className.equals("org.junit.jupiter.api.extension.TestAbortedException")) {
+        return true;
+      }
+      cause = cause.getCause();
+    }
+    return false;
+  }
+
   @Override
   public void handleTestExecutionException(ExtensionContext context, Throwable throwable)
       throws Throwable {
+    // ExpectedFailureRule
+    if (!isAbortedExecution(throwable) && ExpectedFailureMatcher.matches(context)) {
+      failedWithExpectedFailure = true;
+    }
+
     // NotYetImplementedRule
     NotYetImplementedRule notYetImplementedRule = new NotYetImplementedRule(context);
     if (notYetImplementedRule.check()) {
@@ -252,7 +292,7 @@ public class SeleniumExtension
       failedWithRemoteBuild = true;
     }
 
-    if (failedWithNotYetImplemented || failedWithRemoteBuild) {
+    if (failedWithExpectedFailure || failedWithNotYetImplemented || failedWithRemoteBuild) {
       // Expected failures.
       return;
     }
