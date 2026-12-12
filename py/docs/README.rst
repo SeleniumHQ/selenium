@@ -12,7 +12,8 @@ How to build docs
 
 .. code-block:: console
 
-    ./go py:docs_generate
+    bazel build //py:docs
 
 
+The build discovers modules from the built Selenium package, not from the source checkout.
 After building, docs are available in ``bazel-bin/py/docs/_build/html/``
