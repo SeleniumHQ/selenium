@@ -234,6 +234,7 @@ SMALL_TESTS = [
     "test/lib/input_test.js",
     "test/lib/logging_test.js",
     "test/lib/promise_test.js",
+    "test/lib/resolved_browser_options_test.js",
     "test/lib/test_browsers_test.js",
     "test/lib/until_test.js",
     "test/lib/virtualauthenticatoroptions_test.js",

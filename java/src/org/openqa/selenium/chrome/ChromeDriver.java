@@ -89,8 +89,13 @@ public class ChromeDriver extends ChromiumDriver {
 
   public ChromeDriver(
       ChromeDriverService service, ChromeOptions options, ClientConfig clientConfig) {
+    this(service, getSessionCapabilities(service, options, clientConfig), clientConfig);
+  }
+
+  private ChromeDriver(
+      ChromeDriverService service, Capabilities options, ClientConfig clientConfig) {
     super(
-        generateExecutor(service, options, clientConfig),
+        new ChromeDriverCommandExecutor(service, clientConfig),
         options,
         ChromeOptions.CAPABILITY,
         clientConfig);
@@ -98,18 +103,14 @@ public class ChromeDriver extends ChromiumDriver {
     cdp = new AddHasCdp().getImplementation(getCapabilities(), getExecuteMethod());
   }
 
-  private static ChromeDriverCommandExecutor generateExecutor(
+  private static Capabilities getSessionCapabilities(
       ChromeDriverService service, ChromeOptions options, ClientConfig clientConfig) {
     Require.nonNull("Driver service", service);
     Require.nonNull("Driver options", options);
     Require.nonNull("Driver clientConfig", clientConfig);
     DriverFinder finder = new DriverFinder(service, options);
     service.setExecutable(finder.getDriverPath());
-    if (finder.hasBrowserPath()) {
-      options.setBinary(finder.getBrowserPath());
-      options.setCapability("browserVersion", (Object) null);
-    }
-    return new ChromeDriverCommandExecutor(service, clientConfig);
+    return finder.getSessionCapabilities(ChromeOptions.CAPABILITY);
   }
 
   @Beta

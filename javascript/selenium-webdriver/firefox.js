@@ -115,10 +115,10 @@ const http = require('./http')
 const io = require('./io')
 const remote = require('./remote')
 const webdriver = require('./lib/webdriver')
-const { Browser, Capabilities, Capability } = require('./lib/capabilities')
+const { Browser, Capabilities } = require('./lib/capabilities')
 const { Zip } = require('./io/zip')
 const webExtension = require('./lib/web_extension')
-const { getBinaryPaths } = require('./common/driverFinder')
+const { getBinaryPaths, withResolvedBrowserPath } = require('./common/driverFinder')
 const { findFreePort } = require('./net/portprober')
 const FIREFOX_CAPABILITY_KEY = 'moz:firefoxOptions'
 
@@ -495,14 +495,7 @@ class Driver extends webdriver.WebDriver {
     }
 
     if (firefoxBrowserPath) {
-      const vendorOptions = caps.get(FIREFOX_CAPABILITY_KEY)
-      if (vendorOptions) {
-        vendorOptions['binary'] = firefoxBrowserPath
-        caps.set(FIREFOX_CAPABILITY_KEY, vendorOptions)
-      } else {
-        caps.set(FIREFOX_CAPABILITY_KEY, { binary: firefoxBrowserPath })
-      }
-      caps.delete(Capability.BROWSER_VERSION)
+      caps = withResolvedBrowserPath(caps, FIREFOX_CAPABILITY_KEY, firefoxBrowserPath)
     }
 
     return /** @type {!Driver} */ (super.createSession(executor, caps, onQuit))
