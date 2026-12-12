@@ -120,6 +120,18 @@ module Selenium
             described_class.untrack(failing)
           end
 
+          it 'logs each later failure to stop and raises the first' do
+            first, second = Array.new(2) { build_manager.tap(&:start) }
+            allow(first).to receive(:stop).and_raise(Net::HTTPBadResponse, 'wrong status line')
+            allow(second).to receive(:stop).and_raise(IOError, 'closed stream')
+            allow(WebDriver.logger).to receive(:error)
+
+            expect { described_class.stop_running }.to raise_error(Net::HTTPBadResponse, 'wrong status line')
+            logged = /#{second.uri}: .*closed stream \(IOError\)\n.+service_manager_spec\.rb/m
+            expect(WebDriver.logger).to have_received(:error).once.with(logged, id: :driver_service)
+            [first, second].each { |service_manager| described_class.untrack(service_manager) }
+          end
+
           it 'leaves a service inherited through a fork to the parent' do
             manager.start
             described_class.instance_variable_set(:@exit_hook_pid, Process.pid - 1)

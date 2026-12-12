@@ -46,14 +46,16 @@ module Selenium
             claim_for_this_process
             @running.dup
           end
-          errors = managers.filter_map do |manager|
+          to_raise = []
+          managers.each do |manager|
             manager.stop
-            nil
           rescue StandardError => e
-            e
+            next to_raise << e if to_raise.empty?
+
+            WebDriver.logger.error("Failed to stop #{manager.uri}: #{e.full_message(highlight: false)}",
+                                   id: :driver_service)
           end
-          error = errors.first
-          raise error if error
+          raise to_raise.first unless to_raise.empty?
         end
 
         #
