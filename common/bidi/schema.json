@@ -3367,6 +3367,14 @@
             "ref": "browsingContext.BrowsingContext",
             "nullable": true
           }
+        },
+        {
+          "name": "title",
+          "wire": "title",
+          "required": false,
+          "type": {
+            "primitive": "string"
+          }
         }
       ],
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-browsingcontextbaseinfo",
@@ -3433,6 +3441,14 @@
           "type": {
             "ref": "browsingContext.BrowsingContext",
             "nullable": true
+          }
+        },
+        {
+          "name": "title",
+          "wire": "title",
+          "required": false,
+          "type": {
+            "primitive": "string"
           }
         }
       ],
@@ -16713,6 +16729,14 @@
           "type": {
             "ref": "browsingContext.BrowsingContext",
             "nullable": true
+          }
+        },
+        {
+          "name": "title",
+          "wire": "title",
+          "required": false,
+          "type": {
+            "primitive": "string"
           }
         },
         {

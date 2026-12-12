@@ -15,6 +15,8 @@
 # specific language governing permissions and limitations
 # under the License.
 
+import pytest
+
 from selenium.webdriver.support.color import Color
 
 
@@ -127,3 +129,21 @@ def test_string_representations():
     hex_ = "#01Ff03"
     assert str(Color.from_string(hex_)) == "Color: rgba(1, 255, 3, 1)"
     assert repr(Color.from_string(hex_)) == "Color(red=1, green=255, blue=3, alpha=1)"
+
+
+def test_hex_rejects_trailing_characters():
+    with pytest.raises(ValueError):
+        Color.from_string("#12345")
+
+
+def test_8_digit_hex_to_rgba():
+    assert Color.from_string("#ff000080").rgba == "rgba(255, 0, 0, 0.5)"
+
+
+def test_4_digit_hex_to_rgba():
+    assert Color.from_string("#f008").rgba == "rgba(255, 0, 0, 0.533)"
+
+
+def test_hex_alpha_rounds_ties_like_browsers():
+    assert Color.from_string("#ff00004c").rgba == "rgba(255, 0, 0, 0.298)"
+    assert Color.from_string("#ff00004d").rgba == "rgba(255, 0, 0, 0.3)"
