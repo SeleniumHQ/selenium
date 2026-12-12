@@ -207,7 +207,9 @@ module Selenium
             end
 
             it 'accepts reference, background, and user context parameters',
-               pending_if: {browser_family: :safari, exception: {class: Error::UnknownError},
+               pending_if: {browser_family: :safari,
+                            exception: {class: Error::UnknownError,
+                                        message: /User context creation is not implemented/},
                             reason: 'Safari does not implement user context creation on this platform'} do
               user_context = Browser.new(driver).create_user_context.user_context
 
