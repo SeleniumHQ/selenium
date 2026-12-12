@@ -71,6 +71,10 @@ public class DefaultSlotMatcher implements SlotMatcher, Serializable {
       return false;
     }
 
+    if (!bidiAvailable(stereotype, capabilities)) {
+      return false;
+    }
+
     if (!extensionCapabilitiesMatch(stereotype, capabilities)) {
       return false;
     }
@@ -136,6 +140,17 @@ public class DefaultSlotMatcher implements SlotMatcher, Serializable {
     raw = stereotype.getCapability(ENABLE_DOWNLOADS);
     // Try to match what the user requested
     return raw != null && Boolean.parseBoolean(raw.toString());
+  }
+
+  private Boolean bidiAvailable(Capabilities stereotype, Capabilities capabilities) {
+    Object requested = capabilities.getCapability("webSocketUrl");
+    if (requested == null || !Boolean.parseBoolean(requested.toString())) {
+      return true;
+    }
+    // Only an explicit opt-out excludes a slot, so Nodes from older versions or other Node
+    // implementations, which never advertise BiDi, keep matching.
+    Object advertised = stereotype.getCapability("se:bidiEnabled");
+    return advertised == null || Boolean.parseBoolean(advertised.toString());
   }
 
   private Boolean platformVersionMatch(Capabilities stereotype, Capabilities capabilities) {

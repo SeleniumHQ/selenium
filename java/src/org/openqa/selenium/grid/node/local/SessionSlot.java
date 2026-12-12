@@ -17,6 +17,8 @@
 
 package org.openqa.selenium.grid.node.local;
 
+import static org.openqa.selenium.remote.http.HttpMethod.DELETE;
+
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Instant;
@@ -203,6 +205,14 @@ public class SessionSlot
       Either<WebDriverException, ActiveSession> possibleSession = factory.apply(sessionRequest);
       if (possibleSession.isRight()) {
         ActiveSession session = possibleSession.right();
+        if (isBiDiRequested(sessionRequest.getDesiredCapabilities())
+            && !(session.getCapabilities().getCapability("webSocketUrl") instanceof String)) {
+          stopUnusableSession(session);
+          return Either.left(
+              new SessionNotCreatedException(
+                  "WebDriver BiDi was requested (webSocketUrl: true) but the driver did not"
+                      + " return a webSocketUrl"));
+        }
         currentSession = session;
         connectionCounter.set(0);
         return Either.right(session);
@@ -212,6 +222,31 @@ public class SessionSlot
     } catch (Exception e) {
       LOG.log(Level.WARNING, "Unable to create session", e);
       return Either.left(new SessionNotCreatedException(e.getMessage()));
+    }
+  }
+
+  static boolean isBiDiRequested(Capabilities capabilities) {
+    Object webSocketUrl = capabilities.getCapability("webSocketUrl");
+    return webSocketUrl != null && Boolean.parseBoolean(webSocketUrl.toString());
+  }
+
+  private static void stopUnusableSession(ActiveSession session) {
+    try {
+      // stop() alone only closes the client for Relay sessions, leaving the remote session open
+      HttpResponse response =
+          session.execute(new HttpRequest(DELETE, "/session/" + session.getId()));
+      if (!response.isSuccessful()) {
+        LOG.warning(
+            String.format(
+                "Unable to delete session %s: HTTP %d", session.getId(), response.getStatus()));
+      }
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Unable to delete session " + session.getId(), e);
+    }
+    try {
+      session.stop();
+    } catch (Exception e) {
+      LOG.log(Level.WARNING, "Unable to cleanly close session " + session.getId(), e);
     }
   }
 
