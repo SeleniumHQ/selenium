@@ -54,7 +54,43 @@ def test_can_add_manual_proxy_to_options():
 
     proxy_capabilities = MANUAL_PROXY.copy()
     proxy_capabilities["proxyType"] = "manual"
+    proxy_capabilities["noProxy"] = ["localhost", "foo.localhost"]
     assert proxy_capabilities == options.to_capabilities().get("proxy")
+
+
+def test_no_proxy_list_is_sent_as_list():
+    proxy = Proxy()
+    proxy.http_proxy = MANUAL_PROXY["httpProxy"]
+    proxy.no_proxy = ["localhost", "foo.localhost"]
+
+    options = ArgOptions()
+    options.proxy = proxy
+
+    assert ["localhost", "foo.localhost"] == options.to_capabilities()["proxy"]["noProxy"]
+
+
+def test_no_proxy_list_edits_after_assignment_are_sent():
+    proxy = Proxy()
+    proxy.http_proxy = MANUAL_PROXY["httpProxy"]
+    proxy.no_proxy = ["localhost"]
+
+    options = ArgOptions()
+    options.proxy = proxy
+    proxy.no_proxy.append("foo.localhost")
+
+    assert ["localhost", "foo.localhost"] == options.to_capabilities()["proxy"]["noProxy"]
+
+
+def test_no_proxy_tuple_is_sent_as_list():
+    proxy = Proxy()
+    proxy.http_proxy = MANUAL_PROXY["httpProxy"]
+    proxy.no_proxy = ("localhost", "foo.localhost")
+
+    options = ArgOptions()
+    options.proxy = proxy
+
+    assert ["localhost", "foo.localhost"] == options.to_capabilities()["proxy"]["noProxy"]
+    assert ["localhost", "foo.localhost"] == proxy.to_bidi_dict()["noProxy"]
 
 
 def test_can_add_autodetect_proxy_to_options():

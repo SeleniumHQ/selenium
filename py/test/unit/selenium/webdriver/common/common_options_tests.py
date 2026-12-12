@@ -77,6 +77,22 @@ def test_add_proxy():
     assert caps.get("proxy") == proxy.to_capabilities()
 
 
+def test_rejected_proxy_keeps_previous_proxy():
+    options = ArgOptions()
+    proxy = Proxy({"proxyType": ProxyType.MANUAL})
+    proxy.http_proxy = "http://http_proxy.com:8080"
+    options.proxy = proxy
+
+    rejected = Proxy({"proxyType": ProxyType.MANUAL})
+    rejected.http_proxy = "http://other_proxy.com:8080"
+    rejected.no_proxy = ["localhost", 1]
+    with pytest.raises(TypeError):
+        options.proxy = rejected
+
+    assert options.proxy == proxy
+    assert options.to_capabilities().get("proxy") == proxy.to_capabilities()
+
+
 def test_default_bidi():
     options = ArgOptions()
     assert options.enable_bidi is False
