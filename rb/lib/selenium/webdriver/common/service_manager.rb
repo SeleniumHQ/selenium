@@ -84,9 +84,9 @@ module Selenium
         def claim_for_this_process
           return if @exit_hook_pid == Process.pid
 
-          @exit_hook_pid = Process.pid
           @running.clear
           Platform.exit_hook { stop_running }
+          @exit_hook_pid = Process.pid
         end
       end
 

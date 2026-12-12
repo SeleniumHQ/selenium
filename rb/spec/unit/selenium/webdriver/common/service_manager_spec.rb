@@ -83,6 +83,16 @@ module Selenium
 
             expect(Platform).to have_received(:exit_hook).exactly(:once)
           end
+
+          it 'installs the exit hook on a later call when installing it was interrupted' do
+            allow(Platform).to receive(:exit_hook).and_raise(Timeout::Error)
+            expect { described_class.track(manager) }.to raise_error(Timeout::Error)
+            allow(Platform).to receive(:exit_hook)
+
+            described_class.track(manager)
+
+            expect(Platform).to have_received(:exit_hook).twice
+          end
         end
 
         describe '.untrack' do
