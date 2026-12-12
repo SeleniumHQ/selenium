@@ -56,7 +56,8 @@ module Selenium
                                             log: nil, args: [], env: nil, shutdown_supported: true)
           described_class.new(config).tap do |service_manager|
             process = instance_double(ChildProcess, start: nil, alive?: false, exited?: true)
-            allow(service_manager).to receive_messages(find_free_port: nil, build_process: process,
+            lock = instance_double(SocketLock).tap { |double| allow(double).to receive(:locked).and_yield }
+            allow(service_manager).to receive_messages(socket_lock: lock, find_free_port: nil, build_process: process,
                                                        connect_until_stable: nil, stop_process: nil)
           end
         end
