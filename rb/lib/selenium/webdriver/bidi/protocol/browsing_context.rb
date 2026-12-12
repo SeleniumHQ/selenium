@@ -96,7 +96,8 @@ module Selenium
             original_opener: {wire_key: 'originalOpener', nullable: true, primitive: 'string'},
             url: {wire_key: 'url', primitive: 'string'},
             user_context: {wire_key: 'userContext', primitive: 'string'},
-            parent: {wire_key: 'parent', required: false, nullable: true, primitive: 'string'}
+            parent: {wire_key: 'parent', required: false, nullable: true, primitive: 'string'},
+            title: {wire_key: 'title', required: false, primitive: 'string'}
           )
 
           # @api private
@@ -110,6 +111,7 @@ module Selenium
             url: {wire_key: 'url', primitive: 'string'},
             user_context: {wire_key: 'userContext', primitive: 'string'},
             parent: {wire_key: 'parent', required: false, nullable: true, primitive: 'string'},
+            title: {wire_key: 'title', required: false, primitive: 'string'},
             moz_name: {wire_key: 'moz:name', required: false, primitive: 'string'},
             moz_scope: {wire_key: 'moz:scope', required: false, enum: 'BrowsingContext::MOZ_SCOPE'}
           )
@@ -654,6 +656,7 @@ module Selenium
             url: {wire_key: 'url', primitive: 'string'},
             user_context: {wire_key: 'userContext', primitive: 'string'},
             parent: {wire_key: 'parent', required: false, nullable: true, primitive: 'string'},
+            title: {wire_key: 'title', required: false, primitive: 'string'},
             has_planned_navigation: {wire_key: 'hasPlannedNavigation', required: false, primitive: 'boolean'}
           )
 
