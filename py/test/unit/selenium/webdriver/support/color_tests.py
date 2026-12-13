@@ -162,3 +162,48 @@ def test_hex_alpha_rounds_ties_like_browsers():
 )
 def test_oklab_and_oklch_to_rgba(css, expected):
     assert Color.from_string(css).rgba == expected
+
+
+def test_oklch_clamps_negative_chroma():
+    assert Color.from_string("oklch(0.5 -0.1 30)") == Color.from_string("oklch(0.5 0 30)")
+
+
+@pytest.mark.parametrize(
+    ("css", "clamped"),
+    [
+        ("oklab(1.2 0.1 0.1)", "oklab(1 0.1 0.1)"),
+        ("oklab(-0.2 0.1 0.1)", "oklab(0 0.1 0.1)"),
+        ("oklch(120% 0.1 30)", "oklch(100% 0.1 30)"),
+    ],
+)
+def test_oklab_and_oklch_clamp_lightness(css, clamped):
+    assert Color.from_string(css) == Color.from_string(clamped)
+
+
+@pytest.mark.parametrize(
+    "css",
+    [
+        "OKLCH(+0.623 0.214 259.815DEG)",
+        "oklch(0.623 0.214 0.72171turn)",
+        "oklch(0.623 0.214 288.68333grad)",
+        "oklch(0.623 0.214 4.53466rad)",
+        "oklch(0.623 0.214 259.815 / NONE)",
+    ],
+)
+def test_oklch_accepts_css_spellings(css):
+    assert Color.from_string(css).rgb == "rgb(43, 127, 255)"
+
+
+@pytest.mark.parametrize(
+    "css",
+    [
+        "oklch(0.5 0.1 50%)",
+        "oklab(0.5deg 0.1 0.1)",
+        "oklch(0.5 0.1deg 30)",
+        "oklab(0.5 1e200 0)",
+        "oklab(0.5 1e400 0)",
+    ],
+)
+def test_oklab_and_oklch_reject_invalid_values(css):
+    with pytest.raises(ValueError):
+        Color.from_string(css)
