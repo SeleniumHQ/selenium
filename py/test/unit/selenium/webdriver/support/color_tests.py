@@ -202,8 +202,16 @@ def test_oklch_accepts_css_spellings(css):
         "oklch(0.5 0.1deg 30)",
         "oklab(0.5 1e200 0)",
         "oklab(0.5 1e400 0)",
+        "oklab(0.5 0. 0)",
+        "oklab(0.5 \u0661 0)",
+        "oklab(0.5\x0b0.1 0)",
     ],
 )
 def test_oklab_and_oklch_reject_invalid_values(css):
     with pytest.raises(ValueError):
         Color.from_string(css)
+
+
+@pytest.mark.parametrize("hue", ["360", "720deg", "1e16turn", "1e308turn", "400grad", "-360deg"])
+def test_oklch_reduces_hue_to_one_revolution(hue):
+    assert Color.from_string(f"oklch(0.7 0.1 {hue})") == Color.from_string("oklch(0.7 0.1 0)")
