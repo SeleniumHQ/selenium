@@ -47,17 +47,21 @@ HSLA_PATTERN = r"^\s*hsla\(\s*(\d{1,3})\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%\s*,\s*
 
 # CSS Color 4 Oklab and Oklch, in the space-separated syntax browsers return from computed style,
 # for example "oklch(0.623 0.214 259.815)" or "oklab(0.628 0.225 0.126 / 0.5)". Hue may be an angle;
-# the other components may be percentages. Function names, units and "none" are case-insensitive.
-_CSS_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?"
+# the other components may be percentages. Function names, units and "none" are ASCII case-insensitive.
+_CSS_WS = r"[ \t\n\r\f]"
+_CSS_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:e[+-]?[0-9]+)?"
 _CSS_NUMBER_OR_PERCENT = rf"({_CSS_NUMBER}%?|none)"
 _CSS_HUE = rf"({_CSS_NUMBER}(?:deg|grad|rad|turn)?|none)"
-_CSS_ALPHA_AND_CLOSE = rf"(?:\s*/\s*{_CSS_NUMBER_OR_PERCENT})?\s*\)\s*$"
+_CSS_ALPHA_AND_CLOSE = rf"(?:{_CSS_WS}*/{_CSS_WS}*{_CSS_NUMBER_OR_PERCENT})?{_CSS_WS}*\){_CSS_WS}*$"
 OKLAB_PATTERN = (
-    rf"(?i)^\s*oklab\(\s*{_CSS_NUMBER_OR_PERCENT}\s+{_CSS_NUMBER_OR_PERCENT}\s+{_CSS_NUMBER_OR_PERCENT}"
+    rf"(?ai)^{_CSS_WS}*oklab\({_CSS_WS}*{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+"
+    + _CSS_NUMBER_OR_PERCENT
     + _CSS_ALPHA_AND_CLOSE
 )
 OKLCH_PATTERN = (
-    rf"(?i)^\s*oklch\(\s*{_CSS_NUMBER_OR_PERCENT}\s+{_CSS_NUMBER_OR_PERCENT}\s+{_CSS_HUE}" + _CSS_ALPHA_AND_CLOSE
+    rf"(?ai)^{_CSS_WS}*oklch\({_CSS_WS}*{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+"
+    + _CSS_HUE
+    + _CSS_ALPHA_AND_CLOSE
 )
 
 
@@ -245,17 +249,21 @@ def _css_number(value: str, percent_reference: float = 1.0) -> float:
     return number
 
 
+# Each unit's size of one revolution and its size in degrees.
 # "grad" is listed before "rad" so that "100grad" is not read as "100g" radians.
-_ANGLE_UNITS_IN_DEGREES = {"deg": 1.0, "grad": 0.9, "rad": 180 / math.pi, "turn": 360.0}
+_ANGLE_UNITS = {"deg": (360.0, 1.0), "grad": (400.0, 0.9), "rad": (2 * math.pi, 180 / math.pi), "turn": (1.0, 360.0)}
 
 
 def _css_hue(value: str) -> float:
-    """Parse a CSS hue (a number of degrees, an angle or "none") and return degrees."""
+    """Parse a CSS hue (a number of degrees, an angle or "none") and return degrees in [0, 360).
+
+    The hue is reduced to one revolution in its own unit first, so very large angles keep their direction.
+    """
     value = value.lower()
-    for unit, degrees in _ANGLE_UNITS_IN_DEGREES.items():
+    for unit, (revolution, degrees) in _ANGLE_UNITS.items():
         if value.endswith(unit):
-            return _css_number(value[: -len(unit)]) * degrees
-    return _css_number(value)
+            return _css_number(value[: -len(unit)]) % revolution * degrees
+    return _css_number(value) % 360.0
 
 
 def _oklab_to_linear_srgb(lightness: float, a: float, b: float) -> tuple[float, float, float]:
