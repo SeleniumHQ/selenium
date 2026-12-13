@@ -147,3 +147,18 @@ def test_4_digit_hex_to_rgba():
 def test_hex_alpha_rounds_ties_like_browsers():
     assert Color.from_string("#ff00004c").rgba == "rgba(255, 0, 0, 0.298)"
     assert Color.from_string("#ff00004d").rgba == "rgba(255, 0, 0, 0.3)"
+
+
+@pytest.mark.parametrize(
+    ("css", "expected"),
+    [
+        ("oklch(0.623 0.214 259.815)", "rgba(43, 127, 255, 1)"),
+        ("oklch(62.3% 0.214 259.815deg)", "rgba(43, 127, 255, 1)"),
+        ("oklab(0.627955 0.224863 0.125846)", "rgba(255, 0, 0, 1)"),
+        ("oklch(0.623 0.214 259.815 / 0.5)", "rgba(43, 127, 255, 0.5)"),
+        ("oklab(0.627955 0.224863 0.125846 / 25%)", "rgba(255, 0, 0, 0.25)"),
+        ("oklch(1 0 none)", "rgba(255, 255, 255, 1)"),
+    ],
+)
+def test_oklab_and_oklch_to_rgba(css, expected):
+    assert Color.from_string(css).rgba == expected
