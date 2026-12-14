@@ -52,6 +52,12 @@ class ElectronOptionsTest {
   }
 
   @Test
+  void fluentSettersReturnElectronOptions() {
+    ElectronOptions options = new ElectronOptions(ELECTRON_BINARY).setAcceptInsecureCerts(true);
+    assertThat(options.getCapability("acceptInsecureCerts")).isEqualTo(true);
+  }
+
+  @Test
   void mergeReturnsElectronOptions() {
     ElectronOptions options = new ElectronOptions(ELECTRON_BINARY);
     ElectronOptions merged = options.merge(new ElectronOptions(ELECTRON_BINARY));
