@@ -44,6 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.Capabilities;
@@ -167,6 +168,37 @@ class LocalNodeTest {
             () -> failingNode.executeWebDriverCommand(new HttpRequest(DELETE, "/session/" + id)));
 
     assertThat(failingNode.isSessionOwner(id)).isFalse();
+  }
+
+  @Test
+  void keepsDeleteSessionErrorWhenSessionWasAlreadyStopped() throws URISyntaxException {
+    Tracer tracer = DefaultTestTracer.createTracer();
+    EventBus bus = new GuavaEventBus();
+    URI uri = new URI("http://localhost:1234");
+    Capabilities caps = new ImmutableCapabilities("browserName", "cheese");
+    AtomicReference<LocalNode> nodeRef = new AtomicReference<>();
+
+    class StoppingHandler extends Session implements HttpHandler {
+      private StoppingHandler(SessionId id, Capabilities capabilities) {
+        super(id, uri, new ImmutableCapabilities(), capabilities, Instant.now());
+      }
+
+      @Override
+      public HttpResponse execute(HttpRequest req) {
+        nodeRef.get().stop(getId());
+        throw new UncheckedIOException(new IOException("Connection to the driver failed"));
+      }
+    }
+
+    nodeRef.set(
+        LocalNode.builder(tracer, bus, uri, uri, registrationSecret)
+            .add(caps, new TestSessionFactory(StoppingHandler::new))
+            .build());
+    SessionId id = createSession(nodeRef.get(), caps);
+
+    assertThatExceptionOfType(UncheckedIOException.class)
+        .isThrownBy(
+            () -> nodeRef.get().executeWebDriverCommand(new HttpRequest(DELETE, "/session/" + id)));
   }
 
   @Test

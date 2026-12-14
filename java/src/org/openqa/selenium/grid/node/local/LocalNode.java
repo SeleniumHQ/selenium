@@ -854,7 +854,11 @@ public class LocalNode extends Node implements Closeable {
     } finally {
       // Free the slot even if the driver call failed or the client disconnected mid-delete.
       if (req.getMethod() == DELETE && req.getUri().equals("/session/" + id)) {
-        stop(id);
+        try {
+          stop(id);
+        } catch (NoSuchSessionException ignored) {
+          // Already stopped by another path; keep the original outcome of the command.
+        }
       }
     }
   }
