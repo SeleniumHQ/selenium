@@ -311,6 +311,7 @@ public class RemoteWebDriver
   protected void startSession(Capabilities capabilities) {
     checkNonW3CCapabilities(capabilities);
     checkChromeW3CFalse(capabilities);
+    boolean biDiRequested = isBiDiRequested(capabilities);
     capabilities = addRemoteUrl(capabilities);
 
     try {
@@ -341,7 +342,7 @@ public class RemoteWebDriver
 
       this.capabilities = returnedCapabilities;
       sessionId = new SessionId(response.getSessionId());
-      this.biDi = createBiDi();
+      this.biDi = createBiDi(biDiRequested);
     } catch (Exception e) {
       // Without a session id quit() is a no-op, so this is the only chance to release the
       // executor's HTTP client and threads; with one, the constructor's quit() must still be able
@@ -522,25 +523,25 @@ public class RemoteWebDriver
     return (String) execute(DriverCommand.GET_PAGE_SOURCE).getValue();
   }
 
-  private Optional<BiDi> createBiDi() {
+  // A single set of capabilities is the only candidate in the new session request, so BiDi is
+  // required exactly when it asks for webSocketUrl: true
+  static boolean isBiDiRequested(Capabilities capabilities) {
+    return Boolean.TRUE.equals(capabilities.getCapability("webSocketUrl"));
+  }
+
+  private Optional<BiDi> createBiDi(boolean required) {
     Object rawUrl = this.capabilities.getCapability("webSocketUrl");
-    if (!(rawUrl instanceof String)) {
-      return Optional.empty();
-    }
-    String webSocketUrl = ((String) rawUrl).trim();
-    URI wsUri;
-    try {
-      wsUri = new URI(webSocketUrl);
-    } catch (URISyntaxException e) {
-      LOG.log(
-          Level.WARNING,
-          "BiDi was requested but the remote end returned an invalid webSocketUrl.",
-          e);
-      return Optional.empty();
-    }
-    String scheme = wsUri.getScheme();
-    if (scheme == null || (!scheme.equalsIgnoreCase("ws") && !scheme.equalsIgnoreCase("wss"))) {
-      LOG.warning("BiDi was requested but the remote end did not return a valid webSocketUrl.");
+    URI wsUri = toWebSocketUri(rawUrl);
+    if (wsUri == null) {
+      if (required) {
+        throw new SessionNotCreatedException(
+            "BiDi was enabled, but the remote end did not return a valid webSocketUrl: " + rawUrl);
+      }
+      if (rawUrl != null && !Boolean.FALSE.equals(rawUrl)) {
+        LOG.warning(
+            "BiDi is not available because the remote end did not return a valid webSocketUrl: "
+                + rawUrl);
+      }
       return Optional.empty();
     }
     ClientConfig wsConfig = this.clientConfig.baseUri(wsUri);
@@ -550,12 +551,34 @@ public class RemoteWebDriver
       return Optional.of(new BiDi(biDiConnection, wsConfig.wsTimeout()));
     } catch (RuntimeException e) {
       wsClient.close();
+      if (required) {
+        throw new SessionNotCreatedException(
+            "BiDi was enabled, but the WebSocket connection to " + wsUri + " failed", e);
+      }
       LOG.log(
           Level.WARNING,
-          "BiDi was requested but the WebSocket connection could not be established.",
+          "BiDi is not available because the WebSocket connection to " + wsUri + " failed",
           e);
       return Optional.empty();
     }
+  }
+
+  @Nullable
+  private static URI toWebSocketUri(@Nullable Object rawUrl) {
+    if (!(rawUrl instanceof String)) {
+      return null;
+    }
+    URI wsUri;
+    try {
+      wsUri = new URI(((String) rawUrl).trim());
+    } catch (URISyntaxException e) {
+      return null;
+    }
+    String scheme = wsUri.getScheme();
+    if (scheme == null || (!scheme.equalsIgnoreCase("ws") && !scheme.equalsIgnoreCase("wss"))) {
+      return null;
+    }
+    return wsUri;
   }
 
   @Deprecated(since = "4.46", forRemoval = true)

@@ -54,6 +54,7 @@ import org.openqa.selenium.ImmutableCapabilities;
 import org.openqa.selenium.Platform;
 import org.openqa.selenium.SessionNotCreatedException;
 import org.openqa.selenium.WebDriverException;
+import org.openqa.selenium.bidi.BiDiException;
 import org.openqa.selenium.remote.http.ClientConfig;
 import org.openqa.selenium.remote.http.Contents;
 import org.openqa.selenium.remote.http.HttpClient;
@@ -204,6 +205,124 @@ class RemoteWebDriverInitializationTest {
         .withMessage("Stub WebSocket client failure");
 
     assertThat(events).startsWith("POST", "DELETE", "close");
+  }
+
+  @Test
+  void endsRemoteSessionAndThrowsWhenBiDiIsRequestedButNoWebSocketUrlIsReturned()
+      throws MalformedURLException {
+    List<String> events = new ArrayList<>();
+    HttpClient client = recordingClient(events, Map.of());
+
+    assertThatExceptionOfType(SessionNotCreatedException.class)
+        .isThrownBy(() ->
+            new RemoteWebDriver(
+                new HttpCommandExecutor(client, new URL("http://localhost:4444/")),
+                new ImmutableCapabilities("webSocketUrl", true)))
+        .withMessageContaining(
+            "BiDi was enabled, but the remote end did not return a valid webSocketUrl: null");
+
+    assertThat(events).startsWith("POST", "DELETE", "close");
+  }
+
+  @Test
+  void throwsWhenBiDiIsRequestedAndWebSocketUrlIsNotAWebSocketUrl() throws MalformedURLException {
+    List<String> events = new ArrayList<>();
+    HttpClient client =
+        recordingClient(events, Map.of("webSocketUrl", "http://localhost:4444/session/bidi"));
+
+    assertThatExceptionOfType(SessionNotCreatedException.class)
+        .isThrownBy(() ->
+            new RemoteWebDriver(
+                new HttpCommandExecutor(client, new URL("http://localhost:4444/")),
+                new ImmutableCapabilities("webSocketUrl", true)))
+        .withMessageContaining(
+            "did not return a valid webSocketUrl: http://localhost:4444/session/bidi");
+
+    assertThat(events).startsWith("POST", "DELETE", "close");
+  }
+
+  @Test
+  void endsRemoteSessionAndThrowsWhenBiDiIsRequestedAndTheWebSocketConnectionFails()
+      throws MalformedURLException {
+    List<String> events = new ArrayList<>();
+    HttpClient client =
+        recordingClient(events, Map.of("webSocketUrl", "ws://localhost:4444/session/bidi"));
+    UncheckedIOException failure =
+        new UncheckedIOException(new ConnectException("Connection refused"));
+    HttpClient webSocketClient = mock(HttpClient.class);
+    when(webSocketClient.openSocket(any(), any())).thenThrow(failure);
+    HttpClient.Factory webSocketClientFactory = mock(HttpClient.Factory.class);
+    when(webSocketClientFactory.createClient(any(ClientConfig.class))).thenReturn(webSocketClient);
+
+    assertThatExceptionOfType(SessionNotCreatedException.class)
+        .isThrownBy(() ->
+            new RemoteWebDriver(
+                new HttpCommandExecutor(client, new URL("http://localhost:4444/")),
+                new ImmutableCapabilities("webSocketUrl", true),
+                webSocketClientFactory,
+                ClientConfig.defaultConfig()))
+        .withMessageContaining(
+            "BiDi was enabled, but the WebSocket connection to ws://localhost:4444/session/bidi"
+                + " failed")
+        .withCause(failure);
+
+    verify(webSocketClient).close();
+    assertThat(events).startsWith("POST", "DELETE", "close");
+  }
+
+  @Test
+  void startsClassicSessionWhenBiDiIsNotRequestedAndTheWebSocketConnectionFails()
+      throws MalformedURLException {
+    HttpClient client =
+        recordingClient(
+            new ArrayList<>(), Map.of("webSocketUrl", "ws://localhost:4444/session/bidi"));
+    HttpClient webSocketClient = mock(HttpClient.class);
+    when(webSocketClient.openSocket(any(), any()))
+        .thenThrow(new UncheckedIOException(new ConnectException("Connection refused")));
+    HttpClient.Factory webSocketClientFactory = mock(HttpClient.Factory.class);
+    when(webSocketClientFactory.createClient(any(ClientConfig.class))).thenReturn(webSocketClient);
+
+    RemoteWebDriver driver =
+        new RemoteWebDriver(
+            new HttpCommandExecutor(client, new URL("http://localhost:4444/")),
+            new ImmutableCapabilities(),
+            webSocketClientFactory,
+            ClientConfig.defaultConfig());
+
+    verify(webSocketClient).close();
+    assertThatExceptionOfType(BiDiException.class).isThrownBy(driver::getHandle);
+  }
+
+  @Test
+  void startsClassicSessionWhenBiDiIsNotRequestedAndWebSocketUrlIsInvalid()
+      throws MalformedURLException {
+    HttpClient client =
+        recordingClient(
+            new ArrayList<>(), Map.of("webSocketUrl", "http://localhost:4444/session/bidi"));
+
+    RemoteWebDriver driver =
+        new RemoteWebDriver(
+            new HttpCommandExecutor(client, new URL("http://localhost:4444/")),
+            new ImmutableCapabilities("webSocketUrl", false));
+
+    assertThatExceptionOfType(BiDiException.class).isThrownBy(driver::getHandle);
+  }
+
+  private static HttpClient recordingClient(
+      List<String> events, Map<String, Object> returnedCapabilities) {
+    HttpClient client = mock(HttpClient.class);
+    when(client.execute(any()))
+        .thenAnswer(invocation -> {
+          HttpRequest request = invocation.getArgument(0);
+          events.add(request.getMethod().name());
+          return request.getMethod() == HttpMethod.POST
+              ? newSessionResponse(returnedCapabilities)
+              : new HttpResponse()
+                  .setStatus(200)
+                  .setContent(Contents.asJson(singletonMap("value", null)));
+        });
+    doAnswer(invocation -> events.add("close")).when(client).close();
+    return client;
   }
 
   private static HttpClient unreachableRemoteEnd() {
