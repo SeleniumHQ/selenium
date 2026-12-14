@@ -35,14 +35,28 @@ module Selenium
         end
         let(:finder) { instance_double(DriverFinder, browser_path?: false, driver_path: '/path/to/driver') }
 
-        def expect_request(body: nil, endpoint: nil)
-          body = (body || {capabilities: {alwaysMatch: {browserName: 'chrome', 'goog:chromeOptions': {}}}}).to_json
+        def expect_request(capabilities: nil, endpoint: nil)
+          capabilities ||= {browserName: 'chrome', 'goog:chromeOptions': {}}
+          body = {capabilities: {firstMatch: [capabilities]}}.to_json
           endpoint ||= "#{service_manager.uri}/session"
           stub_request(:post, endpoint).with(body: body).to_return(valid_response)
         end
 
         before do
           allow(Service).to receive_messages(new: service, executable_path: nil)
+        end
+
+        it 'sends the Selenium user agent when discovering the DevTools WebSocket URL' do
+          allow(DriverFinder).to receive(:new).and_return(finder)
+          expect_request
+          driver = described_class.new
+          allow(driver).to receive(:devtools_address).and_return('http://127.0.0.1:9222')
+          websocket_url = 'ws://127.0.0.1:9222/devtools/browser/abc'
+          stub_request(:get, 'http://127.0.0.1:9222/json/version')
+            .with(headers: {'User-Agent' => ClientConfig.default_user_agent})
+            .to_return(body: {webSocketDebuggerUrl: websocket_url}.to_json)
+
+          expect(driver.send(:devtools_url)).to eq(websocket_url)
         end
 
         it 'uses DriverFinder when provided Service without path' do
@@ -75,7 +89,7 @@ module Selenium
           allow(DriverFinder).to receive(:new).and_return(finder)
 
           opts = {args: ['-f']}
-          expect_request(body: {capabilities: {alwaysMatch: {browserName: 'chrome', 'goog:chromeOptions': opts}}})
+          expect_request(capabilities: {browserName: 'chrome', 'goog:chromeOptions': opts})
 
           expect { described_class.new(options: Options.new(**opts)) }.not_to raise_exception
         end

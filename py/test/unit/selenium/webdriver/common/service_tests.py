@@ -63,3 +63,9 @@ def test_start_raises_when_process_exits_cleanly_before_connecting(monkeypatch):
             service.start()
     finally:
         service.stop()
+
+
+def test_empty_env_mapping_is_preserved() -> None:
+    service = _CleanlyExitingService(executable_path="driver", env={})
+
+    assert service.env == {}

@@ -108,7 +108,23 @@ function validateValue(typeNode, value, path, direction) {
     if (!Array.isArray(value)) {
       throw new ValidationError(`${path}: expected a list, got ${typeof value}`)
     }
-    return Object.freeze(value.map((item, i) => validateValue(typeNode.list, item, `${path}[${i}]`, direction)))
+    // `list` stays on a tuple node for readers that ignore `tuple`, so `tuple` has to win here.
+    const { tuple } = typeNode
+    if (tuple === undefined) {
+      return Object.freeze(value.map((item, i) => validateValue(typeNode.list, item, `${path}[${i}]`, direction)))
+    }
+    if (value.length !== tuple.length) {
+      throw new ValidationError(`${path}: expected ${tuple.length} items, got ${value.length}`)
+    }
+    // Iterate the positions, not the value: map() on the value skips holes, which serialize as null.
+    return Object.freeze(
+      tuple.map((itemType, i) => {
+        if (!Object.hasOwn(value, i)) {
+          throw new ValidationError(`${path}[${i}]: missing item`)
+        }
+        return validateValue(itemType, value[i], `${path}[${i}]`, direction)
+      }),
+    )
   }
 
   if (typeNode.map !== undefined) {

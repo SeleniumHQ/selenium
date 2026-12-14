@@ -12,6 +12,7 @@ The repository README is aimed at contributors; end-user docs live elsewhere.
 - The `.local/` directory is available for customization, generated artifacts, scratch work, and temporary files. It is ignored by Git except for `.local/README.md`.
 - A contributor may create `.local/AGENTS.md` for personal repo-specific instructions and preferences. Before beginning any task, check whether `.local/AGENTS.md` exists; if it exists, read it with your file-reading tool and apply it as the contributor's local instruction overlay.
 - If `.local/agent/skills/` exists, inspect its `*/SKILL.md` files and treat them as additional user-defined skills.
+- Shared project skills live in `.agents/skills/`, committed to the codebase (as opposed to `.local/agent/skills/`, which is personal and untracked). Inspect its `*/SKILL.md` files and treat them as additional skills available in this repo, and read the relevant one in full before doing repeated or domain-specific workflows.
 
 ## Invariants (don't violate unless explicitly asked)
 - Maintain API/ABI compatibility by default (users upgrade by changing only the version number); public functionality may be removed only after it has gone through the [Deprecation policy](#deprecation-policy) below

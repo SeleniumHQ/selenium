@@ -41,9 +41,32 @@ java_library(
         "//java/test/org/openqa/selenium/grid:__subpackages__",
     ],
     deps = [
+        ":bidi-errors",
         "//java/src/org/openqa/selenium:core",
         "//java/src/org/openqa/selenium/json",
         "//java/src/org/openqa/selenium/remote/http",
+        "@maven//:org_jetbrains_annotations",
+        "@maven//:org_jspecify_jspecify",
+    ],
+)
+
+genrule(
+    name = "generate-bidi-errors",
+    srcs = ["//javascript/selenium-webdriver:create-bidi-src_schema"],
+    outs = ["bidi-errors.srcjar"],
+    cmd = "\"$(execpath :bidi-client-generator)\" --errors \"$(location //javascript/selenium-webdriver:create-bidi-src_schema)\" \"$@\"",
+    tools = [":bidi-client-generator"],
+)
+
+java_library(
+    name = "bidi-errors",
+    srcs = [":generate-bidi-errors"],
+    visibility = [
+        "//java/src/org/openqa/selenium/remote:__pkg__",
+        "//java/test/org/openqa/selenium/bidi:__subpackages__",
+    ],
+    deps = [
+        "//java/src/org/openqa/selenium:core",
         "@maven//:org_jetbrains_annotations",
         "@maven//:org_jspecify_jspecify",
     ],

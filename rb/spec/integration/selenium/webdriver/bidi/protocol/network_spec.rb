@@ -312,7 +312,7 @@ module Selenium
             end
 
             it 'receives the challenge response with the auth required payload',
-               pending_if: {browser_family: :chromium,
+               pending_if: {browser_family: :chromium, version: 'stable',
                             reason: 'https://issues.chromium.org/issues/582770639; ' \
                                     'when this passes, delete common/bidi/network-response-data.cddl'} do
               response = authenticate_in_new_user_context[:payload].response

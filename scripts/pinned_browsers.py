@@ -15,8 +15,13 @@ from scripts.generated_note import generated_note
 # support and the sha256 of these. That's useful for
 # updating `//common:repositories.bzl`
 
+TRANSIENT_STATUSES = [429, 500, 502, 503, 504]
 http = urllib3.PoolManager(
-    retries=urllib3.Retry(total=5, backoff_factor=2, status_forcelist=[429, 500, 502, 503, 504], raise_on_status=False)
+    retries=urllib3.Retry(total=5, backoff_factor=2, status_forcelist=TRANSIENT_STATUSES, raise_on_status=False)
+)
+# GitHub intermittently answers release asset downloads from CI runners with 403
+DOWNLOAD_RETRIES = urllib3.Retry(
+    total=5, backoff_factor=2, status_forcelist=[403, *TRANSIENT_STATUSES], raise_on_status=False
 )
 API_HEADERS = {}
 if os.environ.get("GITHUB_TOKEN"):
@@ -26,7 +31,7 @@ if os.environ.get("GITHUB_TOKEN"):
 def calculate_hash(url):
     print(f"Calculate hash for {url}", file=sys.stderr)
     h = hashlib.sha256()
-    r = http.request("GET", url, preload_content=False)
+    r = http.request("GET", url, preload_content=False, retries=DOWNLOAD_RETRIES)
     if r.status != 200:
         raise ValueError(f"Download unavailable (HTTP {r.status}): {url}")
     for b in iter(lambda: r.read(4096), b""):
@@ -35,11 +40,17 @@ def calculate_hash(url):
 
 
 def get_chrome_info_for_channel(channel):
+    # Each platform's newest major, then the lowest: early stable reaches Windows and Mac first,
+    # and a late respin of the previous major can be any platform's latest release
     r = http.request(
         "GET",
-        "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json",
+        f"https://chromiumdash.appspot.com/fetch_releases?channel={channel}&num=10&platform=Win32,Windows,Mac,Linux",
     )
-    milestone = json.loads(r.data)["channels"][channel]["version"].split(".")[0]
+    newest = {}
+    for release in json.loads(r.data):
+        major = int(release["version"].split(".")[0])
+        newest[release["platform"]] = max(newest.get(release["platform"], 0), major)
+    milestone = min(newest.values())
     r = http.request(
         "GET",
         "https://googlechromelabs.github.io/chrome-for-testing/known-good-versions-with-downloads.json",

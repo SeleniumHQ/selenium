@@ -275,6 +275,12 @@ fn main() {
     selenium_manager.set_logger(log);
     selenium_manager.set_browser_version(cli.browser_version.unwrap_or_default());
     selenium_manager.set_driver_version(cli.driver_version.unwrap_or_default());
+    if selenium_manager.is_grid() {
+        // --driver-version is applied after the manager is built, so recompute
+        // the fallback gate from the effective request.
+        let no_version_requested = selenium_manager.get_driver_version().is_empty();
+        selenium_manager.set_fallback_driver_from_cache(no_version_requested);
+    }
     selenium_manager.set_browser_path(cli.browser_path.unwrap_or_default());
     selenium_manager.set_driver_mirror_url(cli.driver_mirror_url.unwrap_or_default());
     selenium_manager.set_browser_mirror_url(cli.browser_mirror_url.unwrap_or_default());

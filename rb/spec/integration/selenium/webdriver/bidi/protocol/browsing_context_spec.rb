@@ -157,8 +157,8 @@ module Selenium
             end
 
             it 'emits a context created event',
-               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                            reason: 'Safari session.subscribe result fails strict deserialization'} do
+               pending_if: {browser_family: :safari, exception: {class: Error::TimeoutError},
+                            reason: 'Safari sends no BiDi events'} do
               event_name = 'browsingContext.contextCreated'
               session = Session.new(driver)
               events = Queue.new
@@ -175,7 +175,7 @@ module Selenium
               expect(created.user_context).to eq('default')
               expect(created.parent).to be_nil
             ensure
-              session.unsubscribe(subscriptions: [subscription]) if subscription
+              session.unsubscribe(subscriptions: [subscription]) if subscription.is_a?(String)
               browsing_context.remove_listener(listener) if listener
             end
 
@@ -186,8 +186,8 @@ module Selenium
                             {browser: :firefox,
                              reason: 'https://bugzilla.mozilla.org/show_bug.cgi?id=2070248; when this passes on ' \
                                      'Chrome too, delete common/bidi/browsing-context-created-params.cddl'},
-                            {browser_family: :safari, exception: {class: Error::SerializationError},
-                             reason: 'Safari session.subscribe result fails strict deserialization'}] do
+                            {browser_family: :safari, exception: {class: Error::TimeoutError},
+                             reason: 'Safari sends no BiDi events'}] do
               event_name = 'browsingContext.contextCreated'
               session = Session.new(driver)
               events = Queue.new
@@ -207,8 +207,10 @@ module Selenium
             end
 
             it 'accepts reference, background, and user context parameters',
-               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                            reason: 'Safari create_user_context result fails strict deserialization'} do
+               pending_if: {browser_family: :safari,
+                            exception: {class: Error::UnknownError,
+                                        message: /User context creation is not implemented/},
+                            reason: 'Safari does not implement user context creation on this platform'} do
               user_context = Browser.new(driver).create_user_context.user_context
 
               result = browsing_context.create(
@@ -422,15 +424,15 @@ module Selenium
             end
           end
 
-          describe '#set_viewport' do
+          describe '#set_viewport',
+                   pending_if: {browser_family: :safari,
+                                reason: 'Safari accepts browsingContext.setViewport but does not apply the requested ' \
+                                        'size, and rejects a null viewport to clear the override'} do
             after do
               browsing_context.set_viewport(context: driver.window_handle, viewport: nil, device_pixel_ratio: nil)
             end
 
-            it 'sets the viewport size and device pixel ratio',
-               pending_if: {browser_family: :safari,
-                            reason: 'Safari accepts browsingContext.setViewport but returns undefined for the ' \
-                                    'window size, so the resize cannot be verified'} do
+            it 'sets the viewport size and device pixel ratio' do
               browsing_context.set_viewport(
                 context: driver.window_handle,
                 viewport: BrowsingContext::Viewport.new(width: 800, height: 600),

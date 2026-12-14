@@ -20,6 +20,8 @@ package org.openqa.selenium.bidi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -29,7 +31,9 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.NoSuchFrameException;
 import org.openqa.selenium.WebDriverException;
+import org.openqa.selenium.bidi.protocol.errors.NoSuchInterceptException;
 import org.openqa.selenium.json.Json;
 import org.openqa.selenium.remote.http.HttpClient;
 import org.openqa.selenium.remote.http.HttpRequest;
@@ -42,6 +46,7 @@ import org.openqa.selenium.remote.http.WebSocket;
 class ConnectionTest {
 
   private static final Json JSON = new Json();
+  private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
   private FakeWebSocket socket;
   private WebSocket.Listener listener;
@@ -116,6 +121,102 @@ class ConnectionTest {
   }
 
   @Test
+  void throwsTheClassicExceptionForACodeBiDiSharesWithClassic() throws Exception {
+    Throwable thrown = sendAndWaitFailure("no such frame", "Context ctx-1 not found");
+
+    assertThat(thrown).isExactlyInstanceOf(NoSuchFrameException.class);
+    assertThat(((WebDriverException) thrown).getRawMessage())
+        .isEqualTo("no such frame: Context ctx-1 not found");
+  }
+
+  @Test
+  void throwsTheGeneratedExceptionForABiDiOnlyCode() throws Exception {
+    Throwable thrown = sendAndWaitFailure("no such intercept", "Intercept i-1 not found");
+
+    assertThat(thrown).isExactlyInstanceOf(NoSuchInterceptException.class);
+    assertThat(((WebDriverException) thrown).getRawMessage())
+        .isEqualTo("no such intercept: Intercept i-1 not found");
+  }
+
+  @Test
+  void throwsBiDiExceptionForUnknownError() throws Exception {
+    Throwable thrown = sendAndWaitFailure("unknown error", "boom");
+
+    assertThat(thrown).isExactlyInstanceOf(BiDiException.class);
+    assertThat(((WebDriverException) thrown).getRawMessage()).isEqualTo("unknown error: boom");
+  }
+
+  @Test
+  void throwsBiDiExceptionForACodeOutsideTheSpec() throws Exception {
+    Throwable thrown = sendAndWaitFailure("moz:something new", "details");
+
+    assertThat(thrown).isExactlyInstanceOf(BiDiException.class);
+    assertThat(((WebDriverException) thrown).getRawMessage())
+        .isEqualTo("moz:something new: details");
+  }
+
+  @Test
+  void keepsTheRemoteStacktraceAndExtensionFieldsOnTheTypedException() throws Exception {
+    Throwable thrown =
+        sendAndWaitFailure(
+            Map.of(
+                "error", "no such frame",
+                "message", "Context ctx-1 not found",
+                "stacktrace", "frame@chrome://remote/content/x.sys.mjs:1:2",
+                "moz:detail", Map.of("reason", "discarded")));
+
+    assertThat(thrown).isExactlyInstanceOf(NoSuchFrameException.class);
+    assertThat(((WebDriverException) thrown).getAdditionalInformation())
+        .contains("stacktrace: frame@chrome://remote/content/x.sys.mjs:1:2")
+        .contains("moz:detail: {")
+        .contains("\"reason\": \"discarded\"");
+  }
+
+  @Test
+  void keepsTheRemoteStacktraceAndExtensionFieldsOnTheExceptionFromSend() {
+    CompletableFuture<Object> future =
+        connection.send(new Command<>("browsingContext.close", Map.of()));
+
+    respond(
+        JSON.toJson(
+            Map.of(
+                "type", "error",
+                "id", lastSentId(),
+                "error", "no such frame",
+                "message", "Context ctx-1 not found",
+                "stacktrace", "frame@chrome://remote/content/x.sys.mjs:1:2",
+                "moz:detail", Map.of("reason", "discarded"))));
+
+    assertThatThrownBy(() -> get(future))
+        .isInstanceOf(ExecutionException.class)
+        .cause()
+        .isInstanceOf(BiDiException.class)
+        .satisfies(cause ->
+            assertThat(((WebDriverException) cause).getAdditionalInformation())
+                .contains("stacktrace: frame@chrome://remote/content/x.sys.mjs:1:2")
+                .contains("moz:detail: {")
+                .contains("\"reason\": \"discarded\""));
+  }
+
+  @Test
+  void stillWrapsAMapperFailureInBiDiException() throws Exception {
+    Function<Object, String> mapper =
+        result -> {
+          throw new IllegalStateException("boom");
+        };
+    CompletableFuture<Throwable> thrown =
+        failureOf(() ->
+            connection.sendAndWait(new Command<>("script.evaluate", Map.of(), mapper), TIMEOUT));
+
+    respondWithResult(awaitSentId(), "{}");
+
+    assertThat(get(thrown))
+        .isExactlyInstanceOf(BiDiException.class)
+        .cause()
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
   void dropsTheCallbackOnceHandledSoALateDuplicateResponseChangesNothing() throws Exception {
     CompletableFuture<Map<String, Object>> future =
         connection.send(
@@ -141,6 +242,43 @@ class ConnectionTest {
     respondWithResult(id, "{\"ready\": true}"); // the registered callback still fires
 
     assertThat(get(future)).containsEntry("ready", true);
+  }
+
+  private Throwable sendAndWaitFailure(String error, String message) throws Exception {
+    return sendAndWaitFailure(Map.of("error", error, "message", message));
+  }
+
+  private Throwable sendAndWaitFailure(Map<String, Object> errorFields) throws Exception {
+    CompletableFuture<Throwable> thrown =
+        failureOf(() ->
+            connection.sendAndWait(new Command<>("browsingContext.close", Map.of()), TIMEOUT));
+
+    Map<String, Object> response = new HashMap<>(errorFields);
+    response.put("type", "error");
+    response.put("id", awaitSentId());
+    respond(JSON.toJson(response));
+
+    return get(thrown);
+  }
+
+  private static CompletableFuture<Throwable> failureOf(Runnable call) {
+    return CompletableFuture.supplyAsync(() -> {
+      try {
+        call.run();
+      } catch (Throwable t) {
+        return t;
+      }
+      throw new AssertionError("expected the call to throw");
+    });
+  }
+
+  // sendAndWait blocks the calling thread, so the response is sent once its frame is written.
+  private long awaitSentId() throws InterruptedException {
+    long deadline = System.nanoTime() + TIMEOUT.toNanos();
+    while (socket.lastText.get() == null && System.nanoTime() < deadline) {
+      Thread.sleep(10);
+    }
+    return lastSentId();
   }
 
   private long lastSentId() {

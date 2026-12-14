@@ -1,3 +1,16 @@
+v4.55.0
+======
+* Support CDP versions: v157, v158, v159
+* Keep every trailing double quote in Quotes.escape (#18367)
+* [grid] Stop setting Job activeDeadlineSeconds (#18369)
+* Add BiDi web extension support (#18327)
+* treat a websocket the peer already closed as closed instead of failing the close (#18401)
+* Reject BiDi map entries that are not a [key, value] pair (#18420)
+* [bidi] Throw typed exceptions for BiDi error responses (#18424)
+* Open remote_driver packages to the api module (fixes #18324) (#18370)
+* [build] Automated Browser Version Update (major) with CDP (#18439)
+* restore Selenium-Version in the selenium-api manifest without stamping it (#18465)
+
 v4.54.0
 ======
 * Support CDP versions: v156, v157, v158

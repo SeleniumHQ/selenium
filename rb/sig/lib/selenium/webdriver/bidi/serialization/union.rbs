@@ -1,0 +1,61 @@
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+
+module Selenium
+  module WebDriver
+    class BiDi
+      module Serialization
+        class Union
+          def self.discriminator: (String wire_key, ?Hash[Symbol, String] values) -> void
+
+          def self.variants: (Hash[untyped, String] table) -> Hash[untyped, String]
+
+          def self.presence: (Hash[String, Array[String]] rules) -> Hash[String, Array[String]]
+
+          def self.fallback: (String path) -> String
+
+          def self.object_only: () -> bool
+
+          def self.scalar_values: (*untyped values) -> Array[untyped]
+
+          def self.from_json: (untyped json_payload) -> untyped
+
+          def self.build: (**untyped kwargs) -> untyped
+
+          def self.valid_outbound?: (untyped value) -> bool
+
+          private
+
+          def self.scalar_arm?: (untyped value) -> bool
+
+          def self.variant_refs: () -> Array[String]
+
+          def self.variant_accepts?: (String ref, untyped value) -> bool
+
+          def self.select: (Hash[untyped, untyped] json_payload) -> untyped
+
+          def self.outbound_variant: (Hash[untyped, untyped] kwargs) -> untyped
+
+          def self.variant_for: (untyped tag) { (untyped) -> untyped } -> untyped
+
+          def self.payload_tag: (Hash[untyped, untyped] json_payload) -> untyped
+        end
+      end
+    end
+  end
+end
