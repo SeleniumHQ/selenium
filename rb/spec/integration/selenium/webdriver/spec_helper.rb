@@ -86,7 +86,8 @@ end
 
 RSpec.configure do |c|
   c.define_derived_metadata do |meta|
-    meta[:aggregate_failures] = true
+    # Examples can opt out with `aggregate_failures: false` when a precondition must stop them early
+    meta[:aggregate_failures] = true unless meta.key?(:aggregate_failures)
   end
 
   c.reporter.register_listener(SeleniumTestListener.new, :example_finished)
