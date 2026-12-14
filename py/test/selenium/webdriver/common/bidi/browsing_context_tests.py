@@ -912,9 +912,9 @@ def test_add_event_handler_download_end(driver, pages):
     driver.find_element(By.ID, "file-1").click()
 
     driver.find_element(By.ID, "file-2").click()
-    WebDriverWait(driver, 5).until(lambda d: len(events_received) == 2)
-
-    assert len(events_received) == 2
+    WebDriverWait(driver, 5).until(
+        lambda d: {"file_1.txt", "file_2.jpg"} <= {ev.download_params.url.rsplit("/", 1)[-1] for ev in events_received}
+    )
 
     for ev in events_received:
         assert ev.download_params is not None

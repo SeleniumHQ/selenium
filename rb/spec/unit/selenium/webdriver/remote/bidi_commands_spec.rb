@@ -43,23 +43,22 @@ module Selenium
             bridge.connection = socket
           end
         end
-        let(:window_url) { URI('http://localhost/session/foo/window') }
+        let(:url_endpoint) { URI('http://localhost/session/foo/url') }
 
         before do
           allow(http).to receive(:request).and_return('value' => nil)
-          allow(http).to receive(:request).with(:get, window_url, any_args).and_return('value' => 'window-1')
-          allow(socket).to receive(:send_cmd).and_return('result' => {'navigation' => nil, 'url' => 'about:blank'})
+          allow(socket).to receive(:send_cmd)
         end
 
-        describe '#current_window' do
-          it 'reads the window on first use when the bridge did not assign it' do
-            expect(http).not_to have_received(:request).with(:get, window_url, any_args)
-
+        describe 'navigation' do
+          it 'uses the classic commands' do
             bridge.get('about:blank')
+            bridge.go_back
+            bridge.go_forward
             bridge.refresh
 
-            expect(bridge.current_window).to eq('window-1')
-            expect(http).to have_received(:request).with(:get, window_url, any_args).once
+            expect(http).to have_received(:request).with(:post, url_endpoint, any_args)
+            expect(socket).not_to have_received(:send_cmd)
           end
         end
       end

@@ -21,6 +21,7 @@ import static org.openqa.selenium.UnexpectedAlertBehaviour.IGNORE;
 import static org.openqa.selenium.remote.CapabilityType.BROWSER_NAME;
 import static org.openqa.selenium.remote.CapabilityType.UNHANDLED_PROMPT_BEHAVIOUR;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -36,6 +37,7 @@ import org.openqa.selenium.firefox.FirefoxOptions;
 import org.openqa.selenium.firefox.GeckoDriverInfo;
 import org.openqa.selenium.ie.InternetExplorerDriverInfo;
 import org.openqa.selenium.ie.InternetExplorerOptions;
+import org.openqa.selenium.io.TemporaryFilesystem;
 import org.openqa.selenium.safari.SafariDriverInfo;
 import org.openqa.selenium.safari.SafariOptions;
 
@@ -69,6 +71,7 @@ public enum Browser {
       Map<String, Object> prefs = new HashMap<>();
       prefs.put("exit_type", "None");
       prefs.put("exited_cleanly", true);
+      prefs.put("download.default_directory", downloadDirectory());
       options.setExperimentalOption("prefs", prefs);
 
       options.enableBiDi();
@@ -103,6 +106,7 @@ public enum Browser {
       Map<String, Object> prefs = new HashMap<>();
       prefs.put("exit_type", "None");
       prefs.put("exited_cleanly", true);
+      prefs.put("download.default_directory", downloadDirectory());
       options.setExperimentalOption("prefs", prefs);
 
       options.enableBiDi();
@@ -144,6 +148,9 @@ public enum Browser {
         options.addArguments("-headless");
       }
 
+      options.addPreference("browser.download.folderList", 2);
+      options.addPreference("browser.download.dir", downloadDirectory());
+
       options.enableBiDi();
 
       return options;
@@ -152,6 +159,7 @@ public enum Browser {
   SAFARI(new SafariOptions(), new SafariDriverInfo().getDisplayName(), false);
 
   private static final Logger LOG = Logger.getLogger(Browser.class.getName());
+  private static File downloadDirectory;
   private final Capabilities canonicalCapabilities;
   private final String displayName;
   private final boolean supportsCdp;
@@ -208,6 +216,15 @@ public enum Browser {
       }
     }
     return false;
+  }
+
+  // Keeps tests that download files out of the user's real Downloads folder; deleted at JVM exit
+  private static synchronized String downloadDirectory() {
+    if (downloadDirectory == null) {
+      downloadDirectory =
+          TemporaryFilesystem.getDefaultTmpFS().createTempDir("selenium-", "-downloads");
+    }
+    return downloadDirectory.getAbsolutePath();
   }
 
   private static void resolveDriverPath(String propertyName) {

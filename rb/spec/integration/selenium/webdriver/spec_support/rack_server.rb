@@ -92,11 +92,22 @@ module Selenium
             when '/basicAuthRedirect'
               redirect_to_other_host(env)
             else
-              @static.call env
+              navigation_page(env) || @static.call(env)
             end
           end
 
           private
+
+          def navigation_page(env)
+            case env['PATH_INFO']
+            when '/slowImage'
+              time = Integer(Rack::Request.new(env).params['time'])
+              [200, {'Content-Type' => 'text/html'}, ["<html><body><img src=\"sleep?time=#{time}\"></body></html>"]]
+            when '/attachment'
+              [200, {'Content-Type' => 'text/plain', 'Content-Disposition' => 'attachment; filename="file.txt"'},
+               ['file']]
+            end
+          end
 
           def authorize(env)
             if authorized?(env)

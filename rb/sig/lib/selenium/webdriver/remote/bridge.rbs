@@ -281,6 +281,14 @@ module Selenium
 
         def override_for_bidi: (Array[Hash[String, untyped]] first_match, Symbol name, untyped value) { (Hash[String, untyped]) -> untyped } -> Array[Hash[String, untyped]]
 
+        def add_bidi: ({ capabilities: untyped } payload) -> void
+
+        def bidi_required?:({ capabilities: untyped } payload) -> bool
+
+        def bidi_available?: () -> bool
+
+        def valid_socket_url?: (untyped url) -> bool
+
         def restore_bidi_overrides: (Capabilities capabilities) -> void
 
         def convert_locator: (untyped how, untyped what) -> ::Array[untyped]

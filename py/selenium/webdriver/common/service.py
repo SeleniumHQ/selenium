@@ -26,7 +26,7 @@ from subprocess import PIPE
 from time import monotonic, sleep
 from typing import IO, Any
 from urllib import request
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common import utils
@@ -146,9 +146,14 @@ class Service(ABC):
     def send_remote_shutdown_command(self) -> None:
         """Dispatch an HTTP request to the shutdown endpoint to stop the service."""
         try:
-            request.urlopen(f"{self.service_url}/shutdown", timeout=10)
+            response = request.urlopen(f"{self.service_url}/shutdown", timeout=10)
+        except HTTPError as e:
+            e.close()
+            return
         except (URLError, TimeoutError):
             return
+        else:
+            response.close()
 
         for _ in range(30):
             if not self.is_connectable():
