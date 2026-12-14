@@ -116,7 +116,8 @@ module Selenium
                                 exception: {class: RSpec::Expectations::ExpectationNotMetError,
                                             message: /expected UNSET to be a kind of String/},
                                 reason: 'Safari returns no handle for root-owned remote values'} do
-            it 'disowns a remote handle' do
+            # Without a handle there is nothing to disown, so stop at the first failure
+            it 'disowns a remote handle', aggregate_failures: false do
               result = evaluate('({answer: 42})', result_ownership: :root)
               handle = result.result.handle
 
