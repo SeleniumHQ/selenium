@@ -51,7 +51,9 @@ module Selenium
 
         it 'logs console messages',
            pending_if: {browser_family: :safari,
-                        reason: 'Safari log entries are missing fields the spec requires'} do
+                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
+                                    message: /expected "" to include \{"context"/},
+                        reason: 'Safari log entries have an empty source and a float timestamp'} do
           driver.navigate.to url_for('bidi/logEntryAdded.html')
 
           log_entries = []
@@ -121,7 +123,9 @@ module Selenium
 
         it 'logs javascript errors',
            pending_if: {browser_family: :safari,
-                        reason: 'Safari log entries are missing fields the spec requires'} do
+                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
+                                    message: /expected "" to include \{"context"/},
+                        reason: 'Safari log entries have an empty source and a float timestamp'} do
           driver.navigate.to url_for('bidi/logEntryAdded.html')
 
           log_entries = []

@@ -53,6 +53,7 @@ module Selenium
 
         it 'removes an user context',
            pending_if: {browser_family: :safari,
+                        exception: {class: Error::WebDriverError, message: /User context creation is not implemented/},
                         reason: 'Safari does not support BiDi user contexts or getClientWindows'} do
           context_id_to_remove = browser.create_user_context['userContext']
           browser.remove_user_context(context_id_to_remove)

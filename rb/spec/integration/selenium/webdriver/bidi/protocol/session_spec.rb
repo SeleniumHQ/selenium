@@ -37,6 +37,8 @@ module Selenium
             end
           end
 
+          # Keep common/bidi/session-subscribe-result.cddl until stable Safari also returns a
+          # subscription id; Safari Technology Preview 258 does, stable Safari still sends {}.
           describe '#subscribe' do
             it 'subscribes to an event globally' do
               result = session.subscribe(events: ['browsingContext.load'])
