@@ -40,7 +40,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          while gh api "repos/$GITHUB_REPOSITORY/rulesets" --jq 'any(.[]; .name == "Release: Restrict Trunk")' | grep -q true; do
+          while [ "$(gh api "repos/$GITHUB_REPOSITORY/rulesets" --jq 'any(.[]; .name == "Release: Restrict Trunk")')" = true ]; do
             echo "Trunk is locked for a release; waiting"
             sleep 60
           done

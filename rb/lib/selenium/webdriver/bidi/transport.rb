@@ -44,7 +44,7 @@ module Selenium
 
           begin
             result.from_json(value)
-          rescue SystemStackError
+          rescue *STACK_OVERFLOW_ERRORS
             raise Error::SerializationError, "The #{cmd} reply is nested too deeply to read"
           end
         end

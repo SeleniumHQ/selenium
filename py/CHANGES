@@ -1,3 +1,11 @@
+Selenium 4.55.0
+* Support CDP versions: v157, v158, v159
+* add local BiDi event listeners to the low-level modules (#18300)
+* map W3C "unknown method" error to UnknownMethodException (#18414)
+* Preserve an explicitly empty env mapping in Service (#18419)
+* Cleanup service resources after shutdown command (#18454)
+* Make collections in inbound BiDi payloads immutable (#18437)
+
 Selenium 4.54.0
 * Support CDP versions: v156, v157, v158
 * Let Firefox choose the BiDi websocket port (#18351)

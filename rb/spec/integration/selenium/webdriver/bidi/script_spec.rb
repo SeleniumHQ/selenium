@@ -49,9 +49,7 @@ module Selenium
           end
         end
 
-        it 'logs console messages',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
+        def console_log_entries
           driver.navigate.to url_for('bidi/logEntryAdded.html')
 
           log_entries = []
@@ -61,6 +59,24 @@ module Selenium
           driver.find_element(id: 'consoleLog').click
 
           wait.until { log_entries.any? }
+          log_entries
+        end
+
+        def javascript_error_entries
+          driver.navigate.to url_for('bidi/logEntryAdded.html')
+
+          log_entries = []
+          driver.script.add_javascript_error_handler { |log| log_entries << log }
+
+          driver.find_element(id: 'consoleLog').click
+          driver.find_element(id: 'jsException').click
+
+          wait.until { log_entries.any? }
+          log_entries
+        end
+
+        it 'logs console messages' do
+          log_entries = console_log_entries
           expect(log_entries.size).to eq(1)
           log_entry = log_entries.first
           expect(log_entry).to be_a BiDi::LogHandler::ConsoleLogEntry
@@ -68,14 +84,6 @@ module Selenium
           expect(log_entry.level).to eq 'info'
           expect(log_entry.method).to eq 'log'
           expect(log_entry.text).to eq 'Hello, world!'
-          expect(log_entry.args).to eq [
-            {'type' => 'string', 'value' => 'Hello, world!'}
-          ]
-          expect(log_entry.timestamp).to be_an_integer
-          expect(log_entry.source).to include(
-            'context' => an_instance_of(String),
-            'realm' => an_instance_of(String)
-          )
           # Stack traces on console messages are optional.
           expect(log_entry.stack_trace).to be_nil.or match(
             # Some browsers include stack traces from parts of the runtime, and
@@ -86,9 +94,35 @@ module Selenium
           )
         end
 
-        it 'logs multiple console messages',
+        it 'includes console message arguments',
            pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
+                        exception: {class: RSpec::Expectations::ExpectationNotMetError, message: /got: nil/},
+                        reason: 'Safari console log entries have no args'} do
+          expect(console_log_entries.first.args).to eq [
+            {'type' => 'string', 'value' => 'Hello, world!'}
+          ]
+        end
+
+        it 'reports console message timestamps as integers',
+           pending_if: {browser_family: :safari,
+                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
+                                    message: /\.integer\?` to be truthy/},
+                        reason: 'Safari log entry timestamps are floats'} do
+          expect(console_log_entries.first.timestamp).to be_an_integer
+        end
+
+        it 'reports console message sources',
+           pending_if: {browser_family: :safari,
+                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
+                                    message: /expected "" to include \{"context"/},
+                        reason: 'Safari log entries have an empty source'} do
+          expect(console_log_entries.first.source).to include(
+            'context' => an_instance_of(String),
+            'realm' => an_instance_of(String)
+          )
+        end
+
+        it 'logs multiple console messages' do
           driver.navigate.to url_for('bidi/logEntryAdded.html')
 
           log_entries = []
@@ -102,9 +136,7 @@ module Selenium
           expect(log_entries.size).to eq(2)
         end
 
-        it 'removes console message handler',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
+        it 'removes console message handler' do
           driver.navigate.to url_for('bidi/logEntryAdded.html')
 
           log_entries = []
@@ -123,30 +155,41 @@ module Selenium
           expect(log_entries.size).to eq(3)
         end
 
-        it 'logs javascript errors',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
-          driver.navigate.to url_for('bidi/logEntryAdded.html')
-
-          log_entries = []
-          driver.script.add_javascript_error_handler { |log| log_entries << log }
-
-          driver.find_element(id: 'consoleLog').click
-          driver.find_element(id: 'jsException').click
-
-          wait.until { log_entries.any? }
+        it 'logs javascript errors' do
+          log_entries = javascript_error_entries
           expect(log_entries.size).to eq(1)
           log_entry = log_entries.first
           expect(log_entry).to be_a BiDi::LogHandler::JavaScriptLogEntry
           expect(log_entry.type).to eq 'javascript'
           expect(log_entry.level).to eq 'error'
           expect(log_entry.text).to eq 'Error: Not working'
-          expect(log_entry.timestamp).to be_an_integer
-          expect(log_entry.source).to include(
+        end
+
+        it 'reports javascript error timestamps as integers',
+           pending_if: {browser_family: :safari,
+                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
+                                    message: /\.integer\?` to be truthy/},
+                        reason: 'Safari log entry timestamps are floats'} do
+          expect(javascript_error_entries.first.timestamp).to be_an_integer
+        end
+
+        it 'reports javascript error sources',
+           pending_if: {browser_family: :safari,
+                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
+                                    message: /expected "" to include \{"context"/},
+                        reason: 'Safari log entries have an empty source'} do
+          expect(javascript_error_entries.first.source).to include(
             'context' => an_instance_of(String),
             'realm' => an_instance_of(String)
           )
-          expect(log_entry.stack_trace).to match(
+        end
+
+        it 'includes javascript error stack traces',
+           pending_if: {browser_family: :safari,
+                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
+                                    message: /expected nil to match \{"callFrames"/},
+                        reason: 'Safari javascript error log entries have no stack trace'} do
+          expect(javascript_error_entries.first.stack_trace).to match(
             # Some browsers include stack traces from parts of the runtime, so we
             # just check the first frames that come from user code.
             'callFrames' => start_with(

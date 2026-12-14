@@ -45,6 +45,115 @@ module Selenium
         end
       end
 
+      describe 'tracking started services' do
+        subject(:manager) { build_manager }
+
+        let(:running) { described_class.instance_variable_get(:@running) }
+
+        # The service itself is never launched; only the bookkeeping around it is under test.
+        def build_manager
+          config = instance_double(Service, executable_path: '/path/to/service', port: 4444,
+                                            log: nil, args: [], env: nil, shutdown_supported: true)
+          described_class.new(config).tap do |service_manager|
+            process = instance_double(ChildProcess, start: nil, alive?: false, exited?: true)
+            lock = instance_double(SocketLock).tap { |double| allow(double).to receive(:locked).and_yield }
+            allow(service_manager).to receive_messages(socket_lock: lock, find_free_port: nil, build_process: process,
+                                                       connect_until_stable: nil, stop_process: nil)
+          end
+        end
+
+        # The tracking list and the pid that armed the exit hook outlive an example, so a
+        # later one would otherwise see the hook as already armed.
+        before do
+          described_class.instance_variable_set(:@running, [])
+          described_class.instance_variable_set(:@exit_hook_pid, nil)
+          allow(Platform).to receive(:exit_hook)
+        end
+
+        after { described_class.stop_running }
+
+        describe '.track' do
+          it 'holds a started service so it can be stopped at exit' do
+            manager.start
+
+            expect(running).to include(manager)
+          end
+
+          it 'registers a single exit hook however many services start' do
+            2.times { build_manager.start }
+
+            expect(Platform).to have_received(:exit_hook).exactly(:once)
+          end
+
+          it 'installs the exit hook on a later call when installing it was interrupted' do
+            allow(Platform).to receive(:exit_hook).and_raise(Timeout::Error)
+            expect { described_class.track(manager) }.to raise_error(Timeout::Error)
+            allow(Platform).to receive(:exit_hook)
+
+            described_class.track(manager)
+
+            expect(Platform).to have_received(:exit_hook).twice
+          end
+        end
+
+        describe '.untrack' do
+          it 'releases a service once it is stopped' do
+            manager.start
+            manager.stop
+
+            expect(running).not_to include(manager)
+          end
+
+          it 'releases a service whose start failed' do
+            allow(manager).to receive(:connect_until_stable).and_raise(Error::WebDriverError, 'unable to connect')
+
+            expect { manager.start }.to raise_error(Error::WebDriverError, 'unable to connect')
+            expect(running).not_to include(manager)
+          end
+        end
+
+        describe '.stop_running' do
+          it 'stops a service that is still running' do
+            manager.start
+
+            described_class.stop_running
+
+            expect(manager).to have_received(:stop_process)
+          end
+
+          it 'stops every service when one fails to stop, then raises the failure' do
+            failing = build_manager.tap(&:start)
+            manager.start
+            allow(failing).to receive(:stop).and_raise(Net::HTTPBadResponse, 'wrong status line')
+
+            expect { described_class.stop_running }.to raise_error(Net::HTTPBadResponse, 'wrong status line')
+            expect(manager).to have_received(:stop_process)
+            described_class.untrack(failing)
+          end
+
+          it 'logs each later failure to stop and raises the first' do
+            first, second = Array.new(2) { build_manager.tap(&:start) }
+            allow(first).to receive(:stop).and_raise(Net::HTTPBadResponse, 'wrong status line')
+            allow(second).to receive(:stop).and_raise(IOError, 'closed stream')
+            allow(WebDriver.logger).to receive(:error)
+
+            expect { described_class.stop_running }.to raise_error(Net::HTTPBadResponse, 'wrong status line')
+            logged = /#{second.uri}: .*closed stream \(IOError\)\n.+service_manager_spec\.rb/m
+            expect(WebDriver.logger).to have_received(:error).once.with(logged, id: :driver_service)
+            [first, second].each { |service_manager| described_class.untrack(service_manager) }
+          end
+
+          it 'leaves a service inherited through a fork to the parent' do
+            manager.start
+            described_class.instance_variable_set(:@exit_hook_pid, Process.pid - 1)
+
+            described_class.stop_running
+
+            expect(manager).not_to have_received(:stop_process)
+          end
+        end
+      end
+
       context 'with a fake driver executable', unless: Platform.windows? do
         let(:driver_dir) { Dir.mktmpdir }
 
