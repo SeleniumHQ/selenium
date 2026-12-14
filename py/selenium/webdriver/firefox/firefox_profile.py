@@ -101,11 +101,11 @@ class FirefoxProfile:
 
         Preferences set with `set_preference` take precedence over the ones already in user.js.
         """
-        pref_pattern = re.compile(r'user_pref\("(.*)",\s*(.*)\)')
+        pref_pattern = re.compile(r'user_pref\("([^"]+)",\s*(.+)\);')
         existing = {}
         with open(userjs, encoding="utf-8") as f:
             for usr in f:
-                matches = pref_pattern.search(usr)
+                matches = pref_pattern.fullmatch(usr.strip())
                 if not matches:
                     continue
                 key, raw_value = matches.group(1), matches.group(2)

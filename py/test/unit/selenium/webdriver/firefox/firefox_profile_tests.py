@@ -76,6 +76,17 @@ def test_skips_comments_and_blank_lines_in_existing_user_js(tmp_path):
     assert prefs == ['user_pref("browser.startup.homepage", "about:blank");']
 
 
+def test_ignores_commented_out_preferences_in_existing_user_js(tmp_path):
+    (tmp_path / "user.js").write_text(
+        '// user_pref("security.csp.enable", true);\nuser_pref("browser.startup.homepage", "about:blank");\n',
+        encoding="utf-8",
+    )
+
+    prefs = generated_prefs(FirefoxProfile(str(tmp_path)))
+
+    assert prefs == ['user_pref("browser.startup.homepage", "about:blank");']
+
+
 def test_reads_existing_preference_without_space_after_comma(tmp_path):
     (tmp_path / "user.js").write_text('user_pref("devtools.debugger.remote-enabled",true);\n', encoding="utf-8")
 
