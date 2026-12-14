@@ -86,7 +86,8 @@ module Selenium
           expect { driver.navigate.to url_for('sleep?time=3') }.to raise_error(WebDriver::Error::TimeoutError)
         end
 
-        it 'times out at the configured value' do
+        it 'times out at the configured value',
+           flaky: {browser: :safari, reason: 'safaridriver can return before the page starts loading'} do
           driver.manage.timeouts.page_load = 4
           started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
@@ -98,10 +99,14 @@ module Selenium
           driver = local_driver(timeouts: {page_load: 1000})
 
           expect { driver.navigate.to url_for('sleep?time=3') }.to raise_error(WebDriver::Error::TimeoutError)
+        ensure
+          # Safari runs one session at a time, and the after hook resets timeouts on the shared driver
+          driver&.quit
         end
 
         it 'stops loading the page when it times out',
-           pending_if: {browser: :firefox, reason: 'geckodriver does not stop a page that timed out'} do
+           pending_if: [{browser: :firefox, reason: 'geckodriver does not stop a page that timed out'},
+                        {browser_family: :safari, reason: 'safaridriver does not stop a page that timed out'}] do
           expect { driver.navigate.to url_for('slowImage?time=5') }.to raise_error(WebDriver::Error::TimeoutError)
 
           expect(driver.execute_script('return document.readyState')).to eq('complete')

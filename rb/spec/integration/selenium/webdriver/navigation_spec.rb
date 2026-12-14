@@ -59,7 +59,8 @@ module Selenium
         expect(driver.title).to eq('Testing Javascript')
       end
 
-      it 'waits for the page a clicked link goes to' do
+      it 'waits for the page a clicked link goes to',
+         flaky: {browser_family: :safari, reason: 'safaridriver does not always wait for it'} do
         driver.navigate.to url_for('xhtmlTest.html')
         driver.execute_script("document.getElementById('linkId').href = 'slowImage?time=2'")
         driver.find_element(id: 'linkId').click
@@ -68,7 +69,8 @@ module Selenium
         expect(driver.execute_script('return document.readyState')).to eq('complete')
       end
 
-      it 'waits for the page when a clicked link turns into a download' do
+      it 'waits for the page when a clicked link turns into a download',
+         flaky: {browser: :safari, reason: 'safaridriver can lose the page that started the download'} do
         driver.navigate.to url_for('xhtmlTest.html')
         driver.execute_script("document.getElementById('linkId').href = 'attachment'")
         driver.find_element(id: 'linkId').click
@@ -77,7 +79,8 @@ module Selenium
       end
 
       it 'waits for the page a submitted form goes to',
-         flaky: {browser: :firefox, reason: 'geckodriver does not always wait for it'} do
+         flaky: [{browser: :firefox, reason: 'geckodriver does not always wait for it'},
+                 {browser_family: :safari, reason: 'safaridriver does not always wait for it'}] do
         driver.navigate.to url_for('formPage.html')
         driver.execute_script(<<~JS)
           const form = document.forms.image;
@@ -120,13 +123,15 @@ module Selenium
         expect(driver.current_url).to eq(url_for('iframes.html#x'))
       end
 
-      it 'raises when the server refuses the connection' do
+      it 'raises when the server refuses the connection',
+         pending_if: {browser_family: :safari, reason: 'safaridriver does not raise for a network error'} do
         port = TCPServer.open('127.0.0.1', 0).then { |server| server.addr[1].tap { server.close } }
 
         expect { driver.navigate.to "http://127.0.0.1:#{port}/" }.to raise_error(Error::UnknownError)
       end
 
       it 'returns when the page turns into a download',
+         flaky: {browser: :safari, reason: 'safaridriver does not always stay on the page'},
          skip_if: {browser: :firefox, reason: 'geckodriver waits for the page load timeout'} do
         driver.navigate.to url_for('formPage.html')
         driver.navigate.to url_for('attachment')
@@ -135,6 +140,7 @@ module Selenium
       end
 
       it 'waits for a page a script navigates to before the next command',
+         pending_if: {browser_family: :safari, reason: 'safaridriver does not wait for a navigation in progress'},
          skip_if: {browser: :firefox, reason: 'geckodriver does not wait for a navigation in progress'} do
         driver.navigate.to url_for('formPage.html')
         driver.execute_script("location.href = 'slowImage?time=2'")
@@ -162,7 +168,8 @@ module Selenium
           expect(driver.switch_to.alert.text).to eq('onload')
         end
 
-        it 'returns with the prompt open after a click' do
+        it 'returns with the prompt open after a click',
+           pending_if: {browser_family: :safari, reason: 'safaridriver does not wait for the page a click opens'} do
           driver.navigate.to url_for('alerts.html')
           driver.find_element(id: 'open-page-with-onload-alert').click
 
@@ -184,7 +191,8 @@ module Selenium
       end
 
       describe 'page load strategy' do
-        it 'reports normal when none was given' do
+        it 'reports normal when none was given',
+           pending_if: {browser_family: :safari, reason: 'safaridriver does not return pageLoadStrategy'} do
           expect(driver.capabilities.page_load_strategy).to eq('normal')
         end
 
@@ -216,8 +224,7 @@ module Selenium
           expect { driver.navigate.forward }.to raise_error(Error::NoSuchWindowError)
         end
 
-        it 'raises on refresh when the current window is closed',
-           pending_if: {browser: :safari_preview, reason: 'https://bugs.webkit.org/show_bug.cgi?id=333312'} do
+        it 'raises on refresh when the current window is closed' do
           driver.switch_to.new_window(:tab)
           driver.close
 

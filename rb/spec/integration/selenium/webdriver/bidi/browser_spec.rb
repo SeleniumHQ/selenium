@@ -51,7 +51,10 @@ module Selenium
           browser.remove_user_context(created_context_id) if created_context_id
         end
 
-        it 'removes an user context' do
+        it 'removes an user context',
+           pending_if: {browser_family: :safari,
+                        exception: {class: Error::WebDriverError, message: /User context creation is not implemented/},
+                        reason: 'Safari does not support BiDi user contexts or getClientWindows'} do
           context_id_to_remove = browser.create_user_context['userContext']
           browser.remove_user_context(context_id_to_remove)
           all_ids_after_removal = browser.user_contexts['userContexts'].map { |c| c['userContext'] }
@@ -59,9 +62,7 @@ module Selenium
           expect(all_ids_after_removal).not_to include(context_id_to_remove)
         end
 
-        it 'throws an error when removing the default user context',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not support BiDi user contexts or getClientWindows'} do
+        it 'throws an error when removing the default user context' do
           expect {
             browser.remove_user_context('default')
           }.to raise_error(Error::WebDriverError, /\Ainvalid argument: /)

@@ -36,6 +36,10 @@ module Selenium
 
       MAX_LOG_MESSAGE_SIZE = 9999
 
+      # JSON's default of 100 is reached by a script value only ~48 arrays deep. Much past 500, rendering
+      # a frame for the debug log can exhaust a thread's stack, which Ruby 4.0 does not survive.
+      MAX_JSON_NESTING = 500
+
       # websocket-ruby defaults to a 20MB limit and silently drops larger
       # frames, which can stall the listener. CDP payloads (e.g. large data:
       # URLs) can exceed that, so raise the ceiling for our connections.
@@ -253,7 +257,15 @@ module Selenium
         # Firefox will periodically fail on unparsable empty frame
         return {} if message.empty?
 
-        msg = JSON.parse(message)
+        begin
+          msg = JSON.parse(message, max_nesting: MAX_JSON_NESTING)
+        rescue JSON::ParserError => e
+          WebDriver.logger.error("Dropped a WebSocket frame that could not be parsed (#{e.class})", id: :ws)
+          WebDriver.logger.debug('WebSocket <- unparsed', id: :ws) do
+            "#{e.message[...MAX_LOG_MESSAGE_SIZE].inspect} #{message[...MAX_LOG_MESSAGE_SIZE].inspect}"
+          end
+          return {}
+        end
         if msg.key?('id')
           @messages_mtx.synchronize do
             # Replies to commands that already timed out are dropped so they don't accumulate
