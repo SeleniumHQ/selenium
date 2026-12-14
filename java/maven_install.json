@@ -5,7 +5,7 @@
     "com.beust:jcommander": -1790778431,
     "com.fasterxml.jackson.core:jackson-core": 1977162006,
     "com.fasterxml.jackson.core:jackson-databind": 1925127134,
-    "com.fasterxml.jackson:jackson-bom": -289126421,
+    "com.fasterxml.jackson:jackson-bom": -289096630,
     "com.github.ben-manes.caffeine:caffeine": 1146040953,
     "com.github.javaparser:javaparser-core": -677443473,
     "com.github.spotbugs:spotbugs": 2032505566,
@@ -22,24 +22,24 @@
     "com.google.javascript:closure-compiler": 720270735,
     "com.google.jimfs:jimfs": 803072898,
     "com.google.protobuf.nano:protobuf-javanano": 1507249733,
-    "com.google.protobuf:protobuf-java": 130636446,
+    "com.google.protobuf:protobuf-java": 1948594013,
     "com.graphql-java:graphql-java": 1691974879,
     "com.uber.nullaway:nullaway": 1270940884,
     "dev.failsafe:failsafe": -1314791755,
-    "io.fabric8:kubernetes-client": -1899964461,
-    "io.fabric8:kubernetes-client-api": 276482022,
-    "io.fabric8:kubernetes-model-batch": 1464487264,
-    "io.fabric8:kubernetes-model-core": -1457255717,
+    "io.fabric8:kubernetes-client": 587548372,
+    "io.fabric8:kubernetes-client-api": -1530972441,
+    "io.fabric8:kubernetes-model-batch": -342967199,
+    "io.fabric8:kubernetes-model-core": 1030257116,
     "io.lettuce:lettuce-core": 910866245,
     "io.netty:netty-all": 41228384,
-    "io.netty:netty-bom": -711723476,
+    "io.netty:netty-bom": -908236981,
     "io.netty:netty-buffer": 74326261,
     "io.netty:netty-codec-http": -920101484,
     "io.netty:netty-common": 1498958496,
     "io.netty:netty-handler": 1278819283,
     "io.netty:netty-transport": 320927026,
     "io.opentelemetry:opentelemetry-api": 237530819,
-    "io.opentelemetry:opentelemetry-bom": 653606600,
+    "io.opentelemetry:opentelemetry-bom": 682235751,
     "io.opentelemetry:opentelemetry-context": -543978024,
     "io.opentelemetry:opentelemetry-exporter-logging": -135306546,
     "io.opentelemetry:opentelemetry-sdk": -314306333,
@@ -69,7 +69,7 @@
     "org.junit.platform:junit-platform-reporting": 1896713402,
     "org.junit:junit-bom": 934130879,
     "org.mockito:mockito-core": 2031228378,
-    "org.redisson:redisson": -362652470,
+    "org.redisson:redisson": 2135363467,
     "org.seleniumhq.selenium:selenium-api": 1359790425,
     "org.seleniumhq.selenium:selenium-remote-driver": -1144232444,
     "org.seleniumhq.selenium:selenium-support": 204710084,
@@ -89,22 +89,22 @@
     "cglib:cglib-nodep:jar:sources": 193544996,
     "com.beust:jcommander": -2120169146,
     "com.beust:jcommander:jar:sources": -171511633,
-    "com.esotericsoftware:kryo": -424657023,
-    "com.esotericsoftware:kryo:jar:sources": 1494540957,
+    "com.esotericsoftware:kryo": 531757672,
+    "com.esotericsoftware:kryo:jar:sources": -716361302,
     "com.esotericsoftware:minlog": -2001219566,
     "com.esotericsoftware:minlog:jar:sources": 272312478,
     "com.esotericsoftware:reflectasm": 2111544468,
     "com.esotericsoftware:reflectasm:jar:sources": -1791654347,
     "com.fasterxml.jackson.core:jackson-annotations": -1589838737,
     "com.fasterxml.jackson.core:jackson-annotations:jar:sources": -361747825,
-    "com.fasterxml.jackson.core:jackson-core": -1317907497,
-    "com.fasterxml.jackson.core:jackson-core:jar:sources": 1453466587,
-    "com.fasterxml.jackson.core:jackson-databind": -1517379764,
-    "com.fasterxml.jackson.core:jackson-databind:jar:sources": 869519278,
-    "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml": 1628828367,
-    "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:jar:sources": 380981259,
-    "com.fasterxml.jackson.datatype:jackson-datatype-jsr310": -1069648110,
-    "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:jar:sources": -1374881393,
+    "com.fasterxml.jackson.core:jackson-core": 825841420,
+    "com.fasterxml.jackson.core:jackson-core:jar:sources": 409463534,
+    "com.fasterxml.jackson.core:jackson-databind": -917979201,
+    "com.fasterxml.jackson.core:jackson-databind:jar:sources": -830749255,
+    "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml": 1522062398,
+    "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:jar:sources": -751259064,
+    "com.fasterxml.jackson.datatype:jackson-datatype-jsr310": -1450846991,
+    "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:jar:sources": 1027637151,
     "com.github.ben-manes.caffeine:caffeine": -1626319201,
     "com.github.ben-manes.caffeine:caffeine:jar:sources": -1862682179,
     "com.github.docker-java:docker-java-api": -215100454,
@@ -127,7 +127,7 @@
     "com.google.auto.service:auto-service:jar:sources": -1296332334,
     "com.google.auto:auto-common": 1455233952,
     "com.google.auto:auto-common:jar:sources": -542679945,
-    "com.google.closure-stylesheets:closure-stylesheets": -1407442209,
+    "com.google.closure-stylesheets:closure-stylesheets": -874910896,
     "com.google.closure-stylesheets:closure-stylesheets:jar:sources": -1461998056,
     "com.google.code.findbugs:jsr305": 870839855,
     "com.google.code.findbugs:jsr305:jar:sources": -935881202,
@@ -150,15 +150,15 @@
     "com.google.j2objc:j2objc-annotations:jar:sources": -378364028,
     "com.google.javascript:closure-compiler": -757781731,
     "com.google.javascript:closure-compiler-externs": -1499626471,
-    "com.google.javascript:closure-compiler-unshaded": -1470927691,
+    "com.google.javascript:closure-compiler-unshaded": 1415349405,
     "com.google.javascript:closure-compiler-unshaded:jar:sources": 953232666,
     "com.google.javascript:closure-compiler:jar:sources": 16484246,
     "com.google.jimfs:jimfs": 1378943478,
     "com.google.jimfs:jimfs:jar:sources": 2087504201,
     "com.google.protobuf.nano:protobuf-javanano": -942503907,
     "com.google.protobuf.nano:protobuf-javanano:jar:sources": -1736685757,
-    "com.google.protobuf:protobuf-java": -1812001120,
-    "com.google.protobuf:protobuf-java:jar:sources": -322237137,
+    "com.google.protobuf:protobuf-java": 1444515599,
+    "com.google.protobuf:protobuf-java:jar:sources": 511260785,
     "com.graphql-java:graphql-java": 970111503,
     "com.graphql-java:graphql-java:jar:sources": -452054112,
     "com.graphql-java:java-dataloader": -1517887665,
@@ -173,132 +173,132 @@
     "dev.failsafe:failsafe:jar:sources": 890605467,
     "eu.neilalexander:jnacl": 1766068575,
     "eu.neilalexander:jnacl:jar:sources": 1104083541,
-    "io.fabric8:kubernetes-client": -1416323310,
-    "io.fabric8:kubernetes-client-api": -1905601491,
-    "io.fabric8:kubernetes-client-api:jar:sources": -1952409227,
-    "io.fabric8:kubernetes-client:jar:sources": -1358891590,
-    "io.fabric8:kubernetes-httpclient-vertx": -1233180831,
-    "io.fabric8:kubernetes-httpclient-vertx:jar:sources": -976854021,
-    "io.fabric8:kubernetes-model-admissionregistration": -1759354694,
-    "io.fabric8:kubernetes-model-admissionregistration:jar:sources": 1845927261,
-    "io.fabric8:kubernetes-model-apiextensions": -422351,
-    "io.fabric8:kubernetes-model-apiextensions:jar:sources": 768564408,
-    "io.fabric8:kubernetes-model-apps": 1798356010,
-    "io.fabric8:kubernetes-model-apps:jar:sources": -1592116314,
-    "io.fabric8:kubernetes-model-autoscaling": 1748669855,
-    "io.fabric8:kubernetes-model-autoscaling:jar:sources": -472797554,
-    "io.fabric8:kubernetes-model-batch": 350129807,
-    "io.fabric8:kubernetes-model-batch:jar:sources": -199258382,
-    "io.fabric8:kubernetes-model-certificates": 561650982,
-    "io.fabric8:kubernetes-model-certificates:jar:sources": -364514188,
-    "io.fabric8:kubernetes-model-common": 482606961,
-    "io.fabric8:kubernetes-model-common:jar:sources": -834616731,
-    "io.fabric8:kubernetes-model-coordination": -961177576,
-    "io.fabric8:kubernetes-model-coordination:jar:sources": -421839506,
-    "io.fabric8:kubernetes-model-core": 550188177,
-    "io.fabric8:kubernetes-model-core:jar:sources": 430104958,
-    "io.fabric8:kubernetes-model-discovery": 1172062415,
-    "io.fabric8:kubernetes-model-discovery:jar:sources": -1231353278,
-    "io.fabric8:kubernetes-model-events": 84416381,
-    "io.fabric8:kubernetes-model-events:jar:sources": -1804736328,
-    "io.fabric8:kubernetes-model-extensions": 1909106339,
-    "io.fabric8:kubernetes-model-extensions:jar:sources": -722003870,
-    "io.fabric8:kubernetes-model-flowcontrol": 969449427,
-    "io.fabric8:kubernetes-model-flowcontrol:jar:sources": 1301734564,
-    "io.fabric8:kubernetes-model-gatewayapi": 1728164444,
-    "io.fabric8:kubernetes-model-gatewayapi:jar:sources": -1021586357,
-    "io.fabric8:kubernetes-model-metrics": -1834014677,
-    "io.fabric8:kubernetes-model-metrics:jar:sources": 214989635,
-    "io.fabric8:kubernetes-model-networking": 883380043,
-    "io.fabric8:kubernetes-model-networking:jar:sources": 1150461925,
-    "io.fabric8:kubernetes-model-node": -495191469,
-    "io.fabric8:kubernetes-model-node:jar:sources": -317453306,
-    "io.fabric8:kubernetes-model-policy": 1779741950,
-    "io.fabric8:kubernetes-model-policy:jar:sources": 888653901,
-    "io.fabric8:kubernetes-model-rbac": -1600802900,
-    "io.fabric8:kubernetes-model-rbac:jar:sources": 2112069764,
-    "io.fabric8:kubernetes-model-resource": 297245586,
-    "io.fabric8:kubernetes-model-resource:jar:sources": -17530136,
-    "io.fabric8:kubernetes-model-scheduling": -2127445902,
-    "io.fabric8:kubernetes-model-scheduling:jar:sources": -1201846855,
-    "io.fabric8:kubernetes-model-storageclass": 1943092983,
-    "io.fabric8:kubernetes-model-storageclass:jar:sources": 432103442,
-    "io.fabric8:zjsonpatch": 1590032399,
-    "io.fabric8:zjsonpatch:jar:sources": -146843037,
-    "io.lettuce:lettuce-core": 454022216,
+    "io.fabric8:kubernetes-client": -543623016,
+    "io.fabric8:kubernetes-client-api": 101766719,
+    "io.fabric8:kubernetes-client-api:jar:sources": 193488270,
+    "io.fabric8:kubernetes-client:jar:sources": 2106263995,
+    "io.fabric8:kubernetes-httpclient-vertx": 1604654643,
+    "io.fabric8:kubernetes-httpclient-vertx:jar:sources": -878449066,
+    "io.fabric8:kubernetes-model-admissionregistration": 372263718,
+    "io.fabric8:kubernetes-model-admissionregistration:jar:sources": 461583663,
+    "io.fabric8:kubernetes-model-apiextensions": 1417604362,
+    "io.fabric8:kubernetes-model-apiextensions:jar:sources": -1576789270,
+    "io.fabric8:kubernetes-model-apps": 702968319,
+    "io.fabric8:kubernetes-model-apps:jar:sources": 206992438,
+    "io.fabric8:kubernetes-model-autoscaling": 929065382,
+    "io.fabric8:kubernetes-model-autoscaling:jar:sources": 1643580150,
+    "io.fabric8:kubernetes-model-batch": 626876342,
+    "io.fabric8:kubernetes-model-batch:jar:sources": -733979151,
+    "io.fabric8:kubernetes-model-certificates": 341205487,
+    "io.fabric8:kubernetes-model-certificates:jar:sources": -144298902,
+    "io.fabric8:kubernetes-model-common": -2038092313,
+    "io.fabric8:kubernetes-model-common:jar:sources": 906566677,
+    "io.fabric8:kubernetes-model-coordination": -2113716963,
+    "io.fabric8:kubernetes-model-coordination:jar:sources": -1204179143,
+    "io.fabric8:kubernetes-model-core": 1699408125,
+    "io.fabric8:kubernetes-model-core:jar:sources": -1475307188,
+    "io.fabric8:kubernetes-model-discovery": -505124465,
+    "io.fabric8:kubernetes-model-discovery:jar:sources": 1951973455,
+    "io.fabric8:kubernetes-model-events": 570049584,
+    "io.fabric8:kubernetes-model-events:jar:sources": 874779112,
+    "io.fabric8:kubernetes-model-extensions": -890497180,
+    "io.fabric8:kubernetes-model-extensions:jar:sources": -895678757,
+    "io.fabric8:kubernetes-model-flowcontrol": -130687128,
+    "io.fabric8:kubernetes-model-flowcontrol:jar:sources": -1122021017,
+    "io.fabric8:kubernetes-model-gatewayapi": -2062816988,
+    "io.fabric8:kubernetes-model-gatewayapi:jar:sources": 1386898624,
+    "io.fabric8:kubernetes-model-metrics": -1227065261,
+    "io.fabric8:kubernetes-model-metrics:jar:sources": 193105934,
+    "io.fabric8:kubernetes-model-networking": 379762002,
+    "io.fabric8:kubernetes-model-networking:jar:sources": 1524769792,
+    "io.fabric8:kubernetes-model-node": -1592797961,
+    "io.fabric8:kubernetes-model-node:jar:sources": -1183816186,
+    "io.fabric8:kubernetes-model-policy": 1269182094,
+    "io.fabric8:kubernetes-model-policy:jar:sources": 852630514,
+    "io.fabric8:kubernetes-model-rbac": -873057802,
+    "io.fabric8:kubernetes-model-rbac:jar:sources": -1269108764,
+    "io.fabric8:kubernetes-model-resource": 1379134641,
+    "io.fabric8:kubernetes-model-resource:jar:sources": 1147679132,
+    "io.fabric8:kubernetes-model-scheduling": -1992231140,
+    "io.fabric8:kubernetes-model-scheduling:jar:sources": -1513392052,
+    "io.fabric8:kubernetes-model-storageclass": -1068093271,
+    "io.fabric8:kubernetes-model-storageclass:jar:sources": -351597050,
+    "io.fabric8:zjsonpatch": -559797331,
+    "io.fabric8:zjsonpatch:jar:sources": 395712678,
+    "io.lettuce:lettuce-core": 197119774,
     "io.lettuce:lettuce-core:jar:sources": 2132126069,
-    "io.netty:netty-buffer": 1433343781,
-    "io.netty:netty-buffer:jar:sources": -1901403653,
-    "io.netty:netty-codec": 74154313,
-    "io.netty:netty-codec-base": 433784173,
-    "io.netty:netty-codec-base:jar:sources": -1163918190,
-    "io.netty:netty-codec-compression": -840002087,
-    "io.netty:netty-codec-compression:jar:sources": 1977166292,
-    "io.netty:netty-codec-dns": -820303019,
-    "io.netty:netty-codec-dns:jar:sources": 1848475324,
-    "io.netty:netty-codec-http": 1208996069,
-    "io.netty:netty-codec-http2": 1809052104,
-    "io.netty:netty-codec-http2:jar:sources": -1147599948,
-    "io.netty:netty-codec-http:jar:sources": 677930476,
-    "io.netty:netty-codec-marshalling": 1293859882,
-    "io.netty:netty-codec-marshalling:jar:sources": 947089218,
-    "io.netty:netty-codec-protobuf": -1069107141,
-    "io.netty:netty-codec-protobuf:jar:sources": -591338769,
-    "io.netty:netty-codec-socks": -1779903308,
-    "io.netty:netty-codec-socks:jar:sources": -1145021596,
-    "io.netty:netty-codec:jar:sources": -1490236788,
-    "io.netty:netty-common": -856460753,
-    "io.netty:netty-common:jar:sources": -1840282879,
-    "io.netty:netty-handler": -261668748,
-    "io.netty:netty-handler-proxy": -1933205540,
-    "io.netty:netty-handler-proxy:jar:sources": -1409219565,
-    "io.netty:netty-handler:jar:sources": -1483004867,
-    "io.netty:netty-resolver": -1468649425,
-    "io.netty:netty-resolver-dns": -884907961,
-    "io.netty:netty-resolver-dns:jar:sources": -1204109354,
-    "io.netty:netty-resolver:jar:sources": -1016560532,
-    "io.netty:netty-tcnative-classes": 664996679,
-    "io.netty:netty-tcnative-classes:jar:sources": -195648899,
-    "io.netty:netty-transport": 2125068599,
-    "io.netty:netty-transport-native-unix-common": -172220384,
-    "io.netty:netty-transport-native-unix-common:jar:sources": 709713356,
-    "io.netty:netty-transport:jar:sources": -546888883,
+    "io.netty:netty-buffer": -1868358197,
+    "io.netty:netty-buffer:jar:sources": 1148633533,
+    "io.netty:netty-codec": -1142810141,
+    "io.netty:netty-codec-base": 804624218,
+    "io.netty:netty-codec-base:jar:sources": 1504920399,
+    "io.netty:netty-codec-compression": -78103077,
+    "io.netty:netty-codec-compression:jar:sources": 355148065,
+    "io.netty:netty-codec-dns": 409031494,
+    "io.netty:netty-codec-dns:jar:sources": 897159931,
+    "io.netty:netty-codec-http": 1521371519,
+    "io.netty:netty-codec-http2": -272763440,
+    "io.netty:netty-codec-http2:jar:sources": -1213022951,
+    "io.netty:netty-codec-http:jar:sources": -677473086,
+    "io.netty:netty-codec-marshalling": 1304072294,
+    "io.netty:netty-codec-marshalling:jar:sources": 2041586813,
+    "io.netty:netty-codec-protobuf": 99890229,
+    "io.netty:netty-codec-protobuf:jar:sources": 831611600,
+    "io.netty:netty-codec-socks": -88554546,
+    "io.netty:netty-codec-socks:jar:sources": 1648811827,
+    "io.netty:netty-codec:jar:sources": 2118418417,
+    "io.netty:netty-common": 1852929018,
+    "io.netty:netty-common:jar:sources": -1848963876,
+    "io.netty:netty-handler": 750638837,
+    "io.netty:netty-handler-proxy": 912099294,
+    "io.netty:netty-handler-proxy:jar:sources": -787981152,
+    "io.netty:netty-handler:jar:sources": -797607724,
+    "io.netty:netty-resolver": 503329336,
+    "io.netty:netty-resolver-dns": -820067840,
+    "io.netty:netty-resolver-dns:jar:sources": 2077330491,
+    "io.netty:netty-resolver:jar:sources": -733964134,
+    "io.netty:netty-tcnative-classes": 1994693896,
+    "io.netty:netty-tcnative-classes:jar:sources": 2039677108,
+    "io.netty:netty-transport": 1640345368,
+    "io.netty:netty-transport-native-unix-common": 556766221,
+    "io.netty:netty-transport-native-unix-common:jar:sources": -527259856,
+    "io.netty:netty-transport:jar:sources": 1213167597,
     "io.opentelemetry.semconv:opentelemetry-semconv": 216316849,
     "io.opentelemetry.semconv:opentelemetry-semconv:jar:sources": -1308379394,
-    "io.opentelemetry:opentelemetry-api": 35575868,
-    "io.opentelemetry:opentelemetry-api:jar:sources": 441217381,
-    "io.opentelemetry:opentelemetry-common": -628658218,
-    "io.opentelemetry:opentelemetry-common:jar:sources": -1971806293,
-    "io.opentelemetry:opentelemetry-context": -893134364,
-    "io.opentelemetry:opentelemetry-context:jar:sources": 1900261266,
-    "io.opentelemetry:opentelemetry-exporter-logging": 430923708,
-    "io.opentelemetry:opentelemetry-exporter-logging:jar:sources": -1776262687,
-    "io.opentelemetry:opentelemetry-sdk": -604679489,
-    "io.opentelemetry:opentelemetry-sdk-common": -99563096,
-    "io.opentelemetry:opentelemetry-sdk-common:jar:sources": -766464553,
-    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure": -171714823,
-    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi": -100331950,
-    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi:jar:sources": 1535953235,
-    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:jar:sources": -2113040407,
-    "io.opentelemetry:opentelemetry-sdk-logs": 1570554130,
-    "io.opentelemetry:opentelemetry-sdk-logs:jar:sources": -1634078553,
-    "io.opentelemetry:opentelemetry-sdk-metrics": -1446973510,
-    "io.opentelemetry:opentelemetry-sdk-metrics:jar:sources": -2080338869,
-    "io.opentelemetry:opentelemetry-sdk-trace": -19974944,
-    "io.opentelemetry:opentelemetry-sdk-trace:jar:sources": -1852071164,
-    "io.opentelemetry:opentelemetry-sdk:jar:sources": 1536420409,
+    "io.opentelemetry:opentelemetry-api": -1382668958,
+    "io.opentelemetry:opentelemetry-api:jar:sources": -2081640637,
+    "io.opentelemetry:opentelemetry-common": -672811634,
+    "io.opentelemetry:opentelemetry-common:jar:sources": 1849541369,
+    "io.opentelemetry:opentelemetry-context": 20674985,
+    "io.opentelemetry:opentelemetry-context:jar:sources": 1761487570,
+    "io.opentelemetry:opentelemetry-exporter-logging": -1436360362,
+    "io.opentelemetry:opentelemetry-exporter-logging:jar:sources": -544991918,
+    "io.opentelemetry:opentelemetry-sdk": 1645476530,
+    "io.opentelemetry:opentelemetry-sdk-common": -1437797347,
+    "io.opentelemetry:opentelemetry-sdk-common:jar:sources": 309402193,
+    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure": -2035668459,
+    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi": -858213150,
+    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi:jar:sources": 643143169,
+    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:jar:sources": -1207331500,
+    "io.opentelemetry:opentelemetry-sdk-logs": 1389753578,
+    "io.opentelemetry:opentelemetry-sdk-logs:jar:sources": 115319806,
+    "io.opentelemetry:opentelemetry-sdk-metrics": -1201468289,
+    "io.opentelemetry:opentelemetry-sdk-metrics:jar:sources": 822586170,
+    "io.opentelemetry:opentelemetry-sdk-trace": 2061547847,
+    "io.opentelemetry:opentelemetry-sdk-trace:jar:sources": 352274959,
+    "io.opentelemetry:opentelemetry-sdk:jar:sources": 335841673,
     "io.projectreactor:reactor-core": -2143467537,
     "io.projectreactor:reactor-core:jar:sources": 1595441070,
     "io.reactivex.rxjava3:rxjava": -320548188,
     "io.reactivex.rxjava3:rxjava:jar:sources": 1421703233,
-    "io.vertx:vertx-auth-common": -1124079058,
-    "io.vertx:vertx-auth-common:jar:sources": 2025604333,
-    "io.vertx:vertx-core": 1276591368,
-    "io.vertx:vertx-core:jar:sources": 532555024,
-    "io.vertx:vertx-web-client": -541732799,
-    "io.vertx:vertx-web-client:jar:sources": 1364295691,
-    "io.vertx:vertx-web-common": 801919465,
-    "io.vertx:vertx-web-common:jar:sources": 470223455,
+    "io.vertx:vertx-auth-common": 499600370,
+    "io.vertx:vertx-auth-common:jar:sources": -295115401,
+    "io.vertx:vertx-core": -1894540651,
+    "io.vertx:vertx-core:jar:sources": -610986985,
+    "io.vertx:vertx-web-client": -1550378165,
+    "io.vertx:vertx-web-client:jar:sources": 1326512250,
+    "io.vertx:vertx-web-common": 470015270,
+    "io.vertx:vertx-web-common:jar:sources": -1314689656,
     "javax.cache:cache-api": -340959387,
     "javax.cache:cache-api:jar:sources": -414663888,
     "javax.inject:javax.inject": 698155243,
@@ -405,8 +405,8 @@
     "org.ow2.asm:asm:jar:sources": -213462900,
     "org.reactivestreams:reactive-streams": -164947187,
     "org.reactivestreams:reactive-streams:jar:sources": -122882922,
-    "org.redisson:redisson": 803002050,
-    "org.redisson:redisson:jar:sources": 1741527651,
+    "org.redisson:redisson": -1834571164,
+    "org.redisson:redisson:jar:sources": 365709954,
     "org.rnorth.duct-tape:duct-tape": 133152594,
     "org.rnorth.duct-tape:duct-tape:jar:sources": -1798015648,
     "org.seleniumhq.selenium:selenium-api": 849837103,
@@ -419,9 +419,9 @@
     "org.seleniumhq.selenium:selenium-manager:jar:sources": -2122675189,
     "org.seleniumhq.selenium:selenium-os": -2127888353,
     "org.seleniumhq.selenium:selenium-os:jar:sources": -1535880779,
-    "org.seleniumhq.selenium:selenium-remote-driver": -1746878669,
+    "org.seleniumhq.selenium:selenium-remote-driver": -1645379836,
     "org.seleniumhq.selenium:selenium-remote-driver:jar:sources": 593030798,
-    "org.seleniumhq.selenium:selenium-support": -1487432236,
+    "org.seleniumhq.selenium:selenium-support": 2023240440,
     "org.seleniumhq.selenium:selenium-support:jar:sources": 2073088656,
     "org.slf4j:slf4j-api": -736053657,
     "org.slf4j:slf4j-api:jar:sources": -72528589,
@@ -471,10 +471,10 @@
     },
     "com.esotericsoftware:kryo": {
       "shasums": {
-        "jar": "b0c62617e99fa85ea98c602d0844d6800ffa224cb1e3f597358b009a5e83d619",
-        "sources": "0c8bbb3778469612edbe8f036224d0621c41fa6c3323d04ce057fe066e71f77c"
+        "jar": "a2190ef7d99c6d54e1e9c5a5c506112bafc22135ba2c9577e605b877ae64b9fd",
+        "sources": "3b3cf1d5d86fa9e57a8a73dfd3632226bc0c4e2c3b386141b43915b850a4ff9a"
       },
-      "version": "5.7.0"
+      "version": "5.7.1"
     },
     "com.esotericsoftware:minlog": {
       "shasums": {
@@ -499,31 +499,31 @@
     },
     "com.fasterxml.jackson.core:jackson-core": {
       "shasums": {
-        "jar": "449798beb4c4ec26de9cc25b39ca2198036883fb905ca968cbef7136d19a25d9",
-        "sources": "eaf7d94abf63f638d76ce74bbf301b779b29c45e59a84b8a1413bf49f2081260"
+        "jar": "1c12e69c46a89eef0d503b7e34bf9c9571e7e1d1b01e700b64bfea6f09c9b0c2",
+        "sources": "fa4e5123c85cc94911c09ecfe99a8c900cbe104c58cb293e38bfb6c731f1a561"
       },
-      "version": "2.23.0"
+      "version": "2.23.1"
     },
     "com.fasterxml.jackson.core:jackson-databind": {
       "shasums": {
-        "jar": "abd1edd2736c764da03fe6cb7a9de70d48dd0a198aed131604c564bff62f9cc1",
-        "sources": "1f2f827e0e75c4dc2ee7d43a3cdafeb92d994a58dcab3a1a1b64ce0976c977ab"
+        "jar": "cf26cec378c03dd1608031508327240b1c639d12d0a9d1570120ce4c5e3cfb14",
+        "sources": "9a0b0e303a49b028271aac00b715b5c110cfeb60206cd2b9725ffc5dbf5a98bb"
       },
-      "version": "2.23.0"
+      "version": "2.23.1"
     },
     "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml": {
       "shasums": {
-        "jar": "971bce7e65b63c7f78965c29aa35370143f01e21a420d02bb3cde32069360689",
-        "sources": "6abd603d8113befb99115f529361488aca348a3bad00da7bd2059a28fa8980d2"
+        "jar": "4859c885aa21d9b2ef973861070d29415de0e3c173a87ddc5405a2f3a63cd117",
+        "sources": "52ec576553bff64618ee3364188326fee8eafd56bd94376f2573eb10fa3e3786"
       },
-      "version": "2.23.0"
+      "version": "2.23.1"
     },
     "com.fasterxml.jackson.datatype:jackson-datatype-jsr310": {
       "shasums": {
-        "jar": "f348f4de49644afa0ccbff6b018709a5f0f1468c76852e4217051890a0b8528c",
-        "sources": "b24041e992b00da8e275be7ffd3c8de743c5524741bcd85d448c06300fba7753"
+        "jar": "fbc23ad6b34329ca7a7722e0f6d8a646d619e0f561f5b102ff36f8a99a8ad2c5",
+        "sources": "faf884f05b490b0caa01f79c1d1eb511082b4ea4d7f3ec828aa6626ee6218c68"
       },
-      "version": "2.23.0"
+      "version": "2.23.1"
     },
     "com.github.ben-manes.caffeine:caffeine": {
       "shasums": {
@@ -714,10 +714,10 @@
     },
     "com.google.protobuf:protobuf-java": {
       "shasums": {
-        "jar": "0773e72eaf375e1285df330575bfec5bda5da674d544d0e142a17f89c8f754da",
-        "sources": "1120b59082bb0a6ab04ab3b0cd8f175f148d5bf5d7e92fab1524820c14cecad2"
+        "jar": "043e6078ef32c2d68f161e22740b6b5002800f4b850b6ed918381f241f49c781",
+        "sources": "2753e2b85ff7ddfb3e16958a3cea4d2f253d584183081628f17b06f5cbcf303c"
       },
-      "version": "4.36.2"
+      "version": "4.37.0"
     },
     "com.graphql-java:graphql-java": {
       "shasums": {
@@ -770,185 +770,185 @@
     },
     "io.fabric8:kubernetes-client": {
       "shasums": {
-        "jar": "a4d7cf0456c32842d275432109da66cfa0e5e799d3c9a89e16baba9b2e1bfcfd",
-        "sources": "4f41693700e7147388cc5b158887891d6d92e79fa265bbcf13073cb43dd5eef4"
+        "jar": "1a1bad336bbe4144417b7306d12851ef684c144cdad88d9d55efe695dd0ef116",
+        "sources": "a198916d4b408c1e0c819c71e7351d3b258e2388b6d4e63042b47ae2af0eeea8"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-client-api": {
       "shasums": {
-        "jar": "bb122eda7c04ce528217945bf3574ff0a3ec22d5c12795f211cd578babb10a6c",
-        "sources": "92845a8ad14fe18219963beb120de3bb9bea7f87183eedbc4fd89fdb68dc09b2"
+        "jar": "8542b2876ec0f9d57219ff3286ca69dbc5779bee520c2b4a71fe8c0e652428d4",
+        "sources": "fb9648bbbf33bbe7b0b28e3548687208a6081bac21e8969e1ab714f93d054cfd"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-httpclient-vertx": {
       "shasums": {
-        "jar": "33f2050984d0884fce52c5928dfeed14991bdda9279e53d031b34b490942cf2e",
-        "sources": "2b769ecd436de5409a273749fb3c86f82747eddc9e7cddf495184e42eb9d00b5"
+        "jar": "81f1fd740c21af9c4cca1488e8d695b83d348fc6a938ed3ceba64ff49cdfa946",
+        "sources": "8e317154d15492893ef9fc42fa3422209dc528f8a2ae92d3976a2ced0384e155"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-admissionregistration": {
       "shasums": {
-        "jar": "af1c8cc05ae9e3a9a4a808de0eccf522aece2fcd32b7210fc4083f437f0c5fa1",
-        "sources": "aaa9b55b3e96fa8f3c53992871d9246a76640b7eda7c14c5837d271595231e38"
+        "jar": "1dd85b2fe9b2aa2628b97a675e7ff52e6dafdeac9ccd910d832e6f5041f82c6a",
+        "sources": "b650142fbfdd0d94f5c495938dfdcaac3ad31d6894d95fd4a0ac365ce8820b0f"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-apiextensions": {
       "shasums": {
-        "jar": "a4ddfeaf2a27d980db4d756a33d9ad45e65d8aeda8ab15b71fb28d7b83515567",
-        "sources": "0fc23dbd23a140e9b2b2232ebbac23cac692b46b844f92906b26568f73ac71e5"
+        "jar": "799505c85eb165ed1fa45003c16b831bfaf49a00c721d2246a45a1e448bfcd41",
+        "sources": "4f3f267533050d67e1dd7947f5211230c9156e8f654a2f79d11173694c77f0d6"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-apps": {
       "shasums": {
-        "jar": "8060fb0d31d97114356b632d8548f52387970250bf4618f3d5613e062552c9bb",
-        "sources": "801f14dd5ea859f20fa26b9409e017ceb31fcd09c87df6b6fc71ac22e40f6518"
+        "jar": "39850333db13abfd64e8333b1c5e8c792a918460ec0c2a33717e7d0e8f448a43",
+        "sources": "897cb9b83fd1bd72d9d0d21944d1d051223d6b28121f18e897556704f7312bce"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-autoscaling": {
       "shasums": {
-        "jar": "e709c0a84637c9bdfc0f21700cb5a195dddfb9e28c6746b9d26e78df0038f49d",
-        "sources": "42faee7e3452b82b660bd4fa762c3dc24a7202113af60b830f2f77c5b3e92eb4"
+        "jar": "40bd6daa759aeb93935299bb63f003ccd44adef6fe925dbd39ecc98ddbf81dbb",
+        "sources": "5f68f5f321abbc494a450dc70446d6ec75c11558ecd2e25aaec04cd4d4f616e1"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-batch": {
       "shasums": {
-        "jar": "433671d4e87ad11502ce3d85ff38dc4b7292719056bc6d1c9044a8b9e21a2de2",
-        "sources": "e6285fa88cf54e7b76cd895a081f19050f94a80dcd86fc0b69c8961e0edc5306"
+        "jar": "2d178468e2786531ad2519ab1820ae1d6905d85461064244c364f62f485389f4",
+        "sources": "f24e7da3c971b1ffe6b86e4e97c560fa6e4f0dd6b39a33b9571b7e95bd3d2834"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-certificates": {
       "shasums": {
-        "jar": "8c32abe889721bb4c93253e45d306a27307a1aa78260bb79e93f260a6844d3ed",
-        "sources": "83d559328c3d2b70644ddce5c84ffaa473ce39b749ecfb7ceb849f72431ab1f6"
+        "jar": "4097fd195222068189df6d55fe9d263275a62e1ea5d71a59802fb0556882c928",
+        "sources": "542dafddbc77b97bbc3cba7c037ab802b74128280e557a82da96913ba8184ff2"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-common": {
       "shasums": {
-        "jar": "1cbd1d7ca89e155cb901e57c334c57e549e8093fd9a35fce2910af00e544609b",
-        "sources": "87a9fbd9b65ff40288ce34a5a7c6d053cf0224cc4321dfdba4e302df0d3867fe"
+        "jar": "e47fed7bfb41514a54abec5ff4c03701eb685cba63bb3e1bc00f5f9aafcd4404",
+        "sources": "11fda1bb0cb526effb06a559222252a387204d5a6b9c1127b1a0a82ac52babea"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-coordination": {
       "shasums": {
-        "jar": "1c66a0af71953afbe92976d0adf0c433b999d324435b76ec89ea6264dc4241b2",
-        "sources": "a6f976a5e3933979a10f14cc9f5cd37ed07f3d0296f92251e6ce1d418e97d2f7"
+        "jar": "75830058a7083814173fdc9dfff6ac6d96d648537ef28a0a58d623c590c59298",
+        "sources": "af97bf3e4069e41e3b68bfeaf3f781900948763d14d6961ffb5b22df66e7c7f4"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-core": {
       "shasums": {
-        "jar": "581d0963ef096e5eab4945ad46e180f2e91180f26ff0cdba64783586fff57948",
-        "sources": "403ee103d7e86991159d4f9267b377cfdd83a6234cb443556edac5e9d6cb2873"
+        "jar": "fc57eac3be92f29e0fd00974d20014ec0028e031cd1b3bebee07c4107faee7fc",
+        "sources": "8b207d867a23c14d3760fb4a61f2657a9f4191c4eeb48dc8be91cdb403ab3db6"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-discovery": {
       "shasums": {
-        "jar": "55658ab23c1d7bbd6412c9a32a25f4c3484072f0614b47a92c37333cbfef0e9e",
-        "sources": "28a0e7a2067ed614c12f8c78e57b6e1e262d1691705fa90690179d6367f1e3dd"
+        "jar": "705508639c03cc1dc23a070b392eb2a9f845045b5d49acabe487f427b895ef41",
+        "sources": "6867b871c9b8a3af8906d349f1fcdded550e1a242f5b212a34de895cbdb7d56b"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-events": {
       "shasums": {
-        "jar": "34940101c3245e950f6aa2a59b266315be0e2a38efe69a62edf239e95d488f8a",
-        "sources": "f149d3b9ccff25f136629c1308b9b4202871e34dce12731f0c6292582fd16359"
+        "jar": "5b5d3bb87375932368816b92937886b09c27fb978095b465c1afb437451b1a9c",
+        "sources": "43260b86cfa7d276e8aa6679f36d608ad10bb79e998edb65a3aef5607b3b9cd7"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-extensions": {
       "shasums": {
-        "jar": "395617ed5c06ee8f2e50003654e02f9ecf7d2a9d6ca8382b991d496a2cb3d6bf",
-        "sources": "d0766def2995e38b467ceee2cbe0a1106c70f2938a79b9d83ed4d743411a5473"
+        "jar": "019acfd90e477c1ba9a723cf916f89144972d9628b6314d941afe54f21246724",
+        "sources": "548af2cdf319ec45bb225e1d905d1be5600853bcd644931a547906cc0f2a4eb4"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-flowcontrol": {
       "shasums": {
-        "jar": "3f474134c52a3aa706b0a870c1787001823047e204f5207c1ee489d63677770d",
-        "sources": "818feedbe263f64130c28edb0d2549de18b2e42a9fee563eee3dd94cb9e55d70"
+        "jar": "356bee1b82c6ae93db94d4cd32798ba9430cef804f8085fef7c003c0a14260f0",
+        "sources": "6b5fb22afd65671183986b1f6bf682d0be0fdd640f358d6b365cce84e1cf3a01"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-gatewayapi": {
       "shasums": {
-        "jar": "2fa5065e6722cc48753e89a006d03689ba393dc2a7918fd7f4747b0584ff6497",
-        "sources": "95382f697d5b5bb7a3ec12e4465aec3e2c06974ef197189cb3910383f6873fa6"
+        "jar": "32d84525eea4dfa5e4baa9de0f0d565e17ea30ac9f0452e0f3fe8f8808bd5a66",
+        "sources": "285ae5065225bb47fdfedbc19bdbc3975500da8e7651d633ccd1dddf2e07fa55"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-metrics": {
       "shasums": {
-        "jar": "98822421f039ee00e06a70f02ae80266a3095fa1c57ab964646ab93913f568ce",
-        "sources": "7fc42f0eeb956434af24264228b0e8037e7d23ae7e6d3fd3a00a87c157e997d9"
+        "jar": "ec553866740b78ff5f98383eb8ca9761acfb4a4cb80f6da281c4d520085a7968",
+        "sources": "4021f9d5e91070293e1222d99e4539c3fba4ddcaf12bca988ef74916b9a245dc"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-networking": {
       "shasums": {
-        "jar": "e9d49a4170f7e1eb6f45d4d38913262f7d875f06c7c4cf547286c4522367d647",
-        "sources": "8190ca0c4ca290980c6fb4947ca8ffe6bd4f235d1c943b33f20154816813ca08"
+        "jar": "d8ebb60c478ef02f5117f00f219ea29a3767e006c51fd7d9db044c210122fe96",
+        "sources": "bcc69a41f556a9b6638832217da406e98ddf6257b70da3a145a98beb88d3b9da"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-node": {
       "shasums": {
-        "jar": "cee24b3745874bf64a80f4cfe5073dbd066ed9f3ad44beecd2442c3fa7f30822",
-        "sources": "57ec6d3acc366aa290ac07d90578c197b1011ff962f19af85ba4cdd43d59968e"
+        "jar": "2009ae094bf11bb90a0f23611cd58cd8c311885e25702221fe44df8b21bebc0f",
+        "sources": "b285fcfd80cb1490d4273312fbe18d404a81996dc4a9d0ba4e330abebb3ef4ca"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-policy": {
       "shasums": {
-        "jar": "d5c8cd820aa357bc93a154d4e56048e28af1c576f29e9bcb0cd549edee95a928",
-        "sources": "62880c9a5b8aa8a15c613873acba0fb28456a115b17284cb1d31e8fe4a648a66"
+        "jar": "ac6cc81a093c53aa9c0ef9b742888076d1e69609e62fe34d30f9116fff0ff5a0",
+        "sources": "7cce511c3617107ce22e20b2cedf53887efc351b3d84eb524561cd2fca1a1cbb"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-rbac": {
       "shasums": {
-        "jar": "660dd522e052521102bfd831920a778e24400e2b55c3391dcd4e1420d7de0983",
-        "sources": "e2a8862757a4168f2bd06b4174a6653bbf265b9e452cb86395e28e7f6aa03e20"
+        "jar": "1a97d5d02905cc0b71eefba90edd025f17d7301511376afdeae40e378ccf88ac",
+        "sources": "4a3a52522e4a41f549a8c590f6f5904a5b5fabd48c51a90e57cb428f267b8a90"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-resource": {
       "shasums": {
-        "jar": "a3e605559d287950cce558c4d74045906275c0ccffab82d6bcbfa028e116197e",
-        "sources": "d2c2a038a528528da88867ae4eca1107c5f6c24ad8b839d075e76dc3b196a037"
+        "jar": "4f36a6097840d1ac1b994e3334161d172b11ae4f6f9a8174c69413b1e843d16c",
+        "sources": "45d0bd4069f32e60d9dbdaf2bf3aa6004fe01a1475933a29b63dae79cd3e9cb2"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-scheduling": {
       "shasums": {
-        "jar": "b81940e6e7d10a0836e39f3ef6173fd755bbd9b451480e8a0ac287e9cdcba2ec",
-        "sources": "e4c36d87c9c4e101063b5719631d7774fe92c3cc09cc1e2abd55c2a92d4f2e97"
+        "jar": "f5fc106977fa8c654d7392257cafc2d3faff6631b335a34951151d32c4e31c48",
+        "sources": "fa60f5a882e0ca825ac4ba0eb850e48f05bcb627fb3d906a9ed1b719d4c45e59"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:kubernetes-model-storageclass": {
       "shasums": {
-        "jar": "7236523e620b3d29a174a670f7e9a1c1f44c77a12d8992d119b5fe435b034cd0",
-        "sources": "ad5cb52b415ea3474d4c6c66fe224d0e28377aabdb984a99152eab1ac1e4fca1"
+        "jar": "35abb7a56affb12b5e55872d1abf195a5fa9fc019c12a242f5d71c99ca6039a6",
+        "sources": "ad57c8ad31b9d167be3a6d0f049facfafd78f92ac7fb16ae46cf33d9c74e44b0"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.fabric8:zjsonpatch": {
       "shasums": {
-        "jar": "6e76bc8b955a746533b22d6cfb06bb75e72dfbeae61b89a200f642bc9007e7fc",
-        "sources": "a58907d8212bbf6e9a00c0246baf00644fb22fbd2d8895d28dab7f8c0ffd4764"
+        "jar": "d80be7042f0d17d627029b81a8d56065bc4f0fd8743174785b7be9d9b38093f8",
+        "sources": "e8074b66e9e952a7590e49f5ac1e55fdfb2ce003ae91b7c7d534dc3f08718855"
       },
-      "version": "7.9.0"
+      "version": "7.9.1"
     },
     "io.lettuce:lettuce-core": {
       "shasums": {
@@ -959,129 +959,129 @@
     },
     "io.netty:netty-buffer": {
       "shasums": {
-        "jar": "4b3420b8a0e3928838895749af250fac3454b61ec48a95434345f815e7205b09",
-        "sources": "1b7afb2499bacb78fdae4a7230f29b5fa556781f91b542065ce7ec2f38afc34b"
+        "jar": "b87a94d774976f7e72bc4b4487343b5cdef992ff92364407e5559466414e2777",
+        "sources": "077d535bfe4858c6d7099acc9ada4e36423c3b7634087e7dc2f32a4235bb8ee2"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-codec": {
       "shasums": {
-        "jar": "d6dd04bc52b1d869e19818c96f859888398cc715a5e8a158ae39a3c10d40c148",
-        "sources": "966cd2dac4ffb86fde879f916bd06db5bf5c8d01d651e2653d55a6ef59d0bbe5"
+        "jar": "0eff9694965526eb53afc5251902c1096599b45ad1faea54d93cc870bb39e134",
+        "sources": "b528cdcfc9e2698b82c2641aba2e65a4d09db2a179ed5e2a32d8efc79d5571ac"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-codec-base": {
       "shasums": {
-        "jar": "319f70f98ab52c27c3a46c1fd8f0f32746b7bab39bf7e3f126f2c3f2d0ab9b23",
-        "sources": "0b631300aae0f38aad4ef3bdab6fa7583ece76590573076effe09dab6927d3b7"
+        "jar": "4104e942e8994741a591f2fc7b31dbbc93e005bd6cce04b66ef710f2a78221dd",
+        "sources": "4632a30831b631b6c4818b3cfafce3ad1985c35546e19bcb36735e097d713b18"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-codec-compression": {
       "shasums": {
-        "jar": "0c2d4fd7e91aa5f15c5d4e91b6f3bfe8881a16f0260c9e82d1383f5453293974",
-        "sources": "c6fc93c00cb1b284290631cf6bc1ffcff5b40f0fd4f31ca14901c36bed7c3a72"
+        "jar": "ce2d244de344c5e15e9215f29db62f511373d12a363a5e625f518c45bf1ab321",
+        "sources": "5e94a1e50ce239e37e650e4a5891a37ed251760591cfdddb1152f894dc933a41"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-codec-dns": {
       "shasums": {
-        "jar": "46bb33437b2888c170e3531ff7b7e8c6fcf89e915803e06198faa3d228bf1a53",
-        "sources": "7978de41898b8fbcdd06a80448509fc92d86ee7e393a4a7252d980c5c2712b8e"
+        "jar": "892acbaa3b338a981a8897fe109417e382c53b6a682de65a478af181b6e5019e",
+        "sources": "e47853e8966f30f9ae4dd8b68010a05cb5fa7d30c639866ea45336367be24452"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-codec-http": {
       "shasums": {
-        "jar": "fb61bba9877867424d20b188dd6cf77bed14e82e1622a19be05d45886f4124ce",
-        "sources": "4ff1d5a7a9c566289a212c16d65d4cc7a050958d1ae2e6c1029d080f6ba287cc"
+        "jar": "be008962f14c6f6f632c36912a4b39acbd82cb3821267dea23c32ce053ff5470",
+        "sources": "374ff2249b427ea6cd38a145903468d7e9cf20c00ad5a64e45b66e20465f20e5"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-codec-http2": {
       "shasums": {
-        "jar": "03f9af6c2ef998b55f141fc328c7a3b36032b2bb0ee5941c97abc95bd426f187",
-        "sources": "390ce4fc88c6e6171871d716b345276cfa0379ad3b9a2fa45f068b0e81d56968"
+        "jar": "de49e603ac2151047bfce792d882320717d20ba4682bff120c657e7d6351fd72",
+        "sources": "d60b4395ce133ba11e90e66ccd80b004eebb2a92a196d844c4fc3293d0d8675d"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-codec-marshalling": {
       "shasums": {
-        "jar": "3dba42f6f8ba38bce439c01a2d87905843f66522d09db71984a591d8f87c4e58",
-        "sources": "685f9025646a86234b9a9aad3c2df96c66cf06fa90008d313dd08696bd6a7fa0"
+        "jar": "4bbba0c0a18a8eba5415a811a5a3f2a4e67e4205ff41ad89f625acf405b2c1ac",
+        "sources": "05c5f1fe7098f0c4f809a78d2da3a2c072718688aeb9ba53bcf35ace65681561"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-codec-protobuf": {
       "shasums": {
-        "jar": "2cefa67642e09bf7841f022b54d3072e7a8e2a0290e1af8787c147d431ca145d",
-        "sources": "86ac4c6397d477926f512b480f7ac18609178d4e9baaa0c1d229fee9169c5901"
+        "jar": "19223ef254a48b566bfcc55a10edb805d2a6604837b8f29eafebbb4cda8db703",
+        "sources": "5c55240664631471ac2884e4c283bea5e1a29d829e5a8eb3796e730b550b2235"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-codec-socks": {
       "shasums": {
-        "jar": "5c086a22efbfeb4446a79dc85c6585599349a07cf1559928fbc9c2e376c75ee7",
-        "sources": "274284bc80bc029baa5b2097e7027433f1ae805d974a658ef0338448f1333632"
+        "jar": "cdd3b4f4c282b863d02eea57f980dafcfcf6c94bea67bf6913122bb7cddf692b",
+        "sources": "a4728a02f2749084c7c22e6f5a7a0dabb08d80e7eff4c752265c55f4cd0cbce6"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-common": {
       "shasums": {
-        "jar": "7c501587b9496b79cc65822a4cf53b07b5067ebac9533b8484524b94ab182c74",
-        "sources": "65480fee206a1abd64f166ffdd91dc174dff17bf7d951ac5bb0b34cf30125cfd"
+        "jar": "89899df1c280adbc22199d1c3434275a76de449ca168dd4bb6c7d4c81305bf93",
+        "sources": "aaeed9b8bc8e30b3be98ac490fd60c279bfc0ea51a52b3ae17eba79a4c6629cd"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-handler": {
       "shasums": {
-        "jar": "dc1cf3063224ab6d5468f51ec3a064839e993eb47e324c2de546c79052e5b051",
-        "sources": "977ad4621b3a7cf964c4e0e2aeacb7b284bfd869bfcbd48baf231edd7dd06f00"
+        "jar": "e5c6bafaecba61ed79ef372d2d2b4e4a9615a7e0119f30b6d08338ca506f4b7a",
+        "sources": "e67ec078d490521b0bc9308a96fb5cafb9eab332eebe374e5c001097dc7a2cc8"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-handler-proxy": {
       "shasums": {
-        "jar": "5846e38e7266a166fd6c276016a9eaa46f0f06697d3f9cb8dda17b5bffe63b92",
-        "sources": "8df72b2c10bce32196b84745a6f84a74c630c6babcad388c629eb2b9246878a5"
+        "jar": "8516fa7406cae7d685c8600cfe42f0d23fe6e39cf98e2159844d497621128790",
+        "sources": "8e48fba8755d78e88f4a0d6d15bd63cdf4824f0e85dd936d695e3bb7ff6dba43"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-resolver": {
       "shasums": {
-        "jar": "3ba53c71a41248f10cd49e27d3d969903f327353c8bf218e378ca902b89c6abd",
-        "sources": "54b4281c5f3fa30a9305287b7e9ac3dacf4f999a1eea0bd0e7b978276d5e55f5"
+        "jar": "669ac9e6f4ffbad845f43fdf91a9a0bfde7ae25b38c937de689d6f15b0f089c6",
+        "sources": "16ff0db85cea19a1eac255efe2fafc70310df134a6019523832969e489c6a67e"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-resolver-dns": {
       "shasums": {
-        "jar": "7521ddca6795a3679594db606b9454570634b385799f5507442446735371f349",
-        "sources": "053c5fab366d73726e929beef118c9e9f0e6367d9e1c3441e82c316492b93895"
+        "jar": "74fdc42d0da477346d378211835cffdc226207c8218824261b6913665fddd4db",
+        "sources": "4f59de6130d87a3522cd7d687b6cef04d9dfd0f0c62d51e96ebac960ccacdd93"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-tcnative-classes": {
       "shasums": {
-        "jar": "3c1bcba8d80d7002277effe67509979b3a7bd22341bab276b946837f0b76f831",
-        "sources": "7a43e520da58ae03600830b17226d6b2f5b1f70b3a5d96927e9ae8e4325bf329"
+        "jar": "432289cd177068c68a1850e42a66d63f51af1c75ebccd7404bb26d5da35be042",
+        "sources": "63ad4e4ffdc35c7f5d87f73d449675098a798840f184f31b49078c0c22669891"
       },
-      "version": "2.0.85.Final"
+      "version": "2.0.86.Final"
     },
     "io.netty:netty-transport": {
       "shasums": {
-        "jar": "3bfe0b8feba613aba673b97a865073d57b07fd15aef1380800180ea02cf41ce4",
-        "sources": "7a3e571e337890e82f72059dba1c4cbca1605fd7d31517ca097309b98788f490"
+        "jar": "984bbce43cc44c5af00d74b67352d8876900460d7b9c1dde3e95325d0e57af44",
+        "sources": "59b151594b21ef8f32ce1bf56d25c1c49cfd97e37df6ce78862f442818aea345"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.netty:netty-transport-native-unix-common": {
       "shasums": {
-        "jar": "47836e5fffa2e4aca994c5e31f992a12df2511a8be697d9bf104ac8c8df51459",
-        "sources": "0474655c5850a16a7c3f8ec336962adc8ed3a259f6d55e7947ea65ec615fe596"
+        "jar": "f64e09f8641adaad8bddf9276b359e6574cb51d7f87221fa0f999cae879932bf",
+        "sources": "cdf5b176823363e70c06ca0529ffbfc40acfdfc99f82785d39558f1f78900e1f"
       },
-      "version": "4.2.21.Final"
+      "version": "4.2.22.Final"
     },
     "io.opentelemetry.semconv:opentelemetry-semconv": {
       "shasums": {
@@ -1092,80 +1092,80 @@
     },
     "io.opentelemetry:opentelemetry-api": {
       "shasums": {
-        "jar": "921398d19e2723a356a4e86442daa8e7cb3d8edd84e97e44f5e34807e9b46c2a",
-        "sources": "6824bce8b263249a75a276c20ee96db7cbb5db6a0b44ca8889b5da05bcc4670c"
+        "jar": "76624a516228d545eabcf8fdf337e893f5d138af7e98a467e764b1cde96e2a05",
+        "sources": "7bd96924625fa61728f2d7f30cc1f12b356726fca01b52ee71f3714474c2396c"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.opentelemetry:opentelemetry-common": {
       "shasums": {
-        "jar": "c69addeb5de9c96c4ca036ed6935f21c12949032d2798698d76c5931f2b4bc2a",
-        "sources": "ad414a8b7eb69a909261234c0c3ce428744f0310c6b61e4d2b152a38b011ba44"
+        "jar": "7446f7264b85c742585b62e9b029034f68a92ed926814134432a91181be59a70",
+        "sources": "e0443445464558902ce0eeb1d8d3da47838bfa382abfdc598475f31d00d9563b"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.opentelemetry:opentelemetry-context": {
       "shasums": {
-        "jar": "9ca2a322fbe6736c610086e2fecec8d292daca6fd755bd5670f751bb373c2b70",
-        "sources": "059ae24e9f81eea0258cc30ed1a073731434399036f777e356feff0d5c3d412d"
+        "jar": "33a8850a62b2e067b935cc0dfc0dc3d6c2285098af22acacb968ab6dfc1441aa",
+        "sources": "64ef52b84e90e92bc9baf16cb5e3c3a978ffd90d1c2879a529fe45708147e2a7"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.opentelemetry:opentelemetry-exporter-logging": {
       "shasums": {
-        "jar": "de416a322f724748d275ffaa0e8efe06c1e8591e9c3e53ed94fe2499fac3ebd0",
-        "sources": "e0892c06696ccef14629bb7ec09b9942df1b15d409d1b8c0d74ae5190db5a750"
+        "jar": "14cc79a2ed8ee95c5986624759bc03ab05355e8e3dbfa183dd46a6194bbd4f86",
+        "sources": "ea91b220826066fb43619e06b90f635cea0f404f4b6e9ce146ef935138a25d48"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.opentelemetry:opentelemetry-sdk": {
       "shasums": {
-        "jar": "49a59f222fa2c676e5868a67077ce06fc30f428de6e0eb542691c7b555f6cd33",
-        "sources": "6844d6891b5cae265c3fa822f118e408a8ef270050e439c60f37acefcbacb923"
+        "jar": "64e466399f24729d3c5459697ea75513506f8f5d8e2c5741f395e6c248508113",
+        "sources": "aeb336f1dd7bb100a5045697ab85a21a2a58021c47a9f1c3eaa9adfb4051d93f"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.opentelemetry:opentelemetry-sdk-common": {
       "shasums": {
-        "jar": "430c03d5c19d025209856bbb5492aa45db617625df32f0adcb5cc0d3e5f80be6",
-        "sources": "78e76bae9cff08b0a2eb6ec213eb1268e035dea4b16e91e716bb166e9ba7aa87"
+        "jar": "8070a6a5e198b38b7cafee6cb9b8aea6eaf64c3380bf6222840fcd71a15c56c0",
+        "sources": "8dd85d7befe1d881e00b09715d36ed04055c2474c3124c3ef13bc455da2d6427"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure": {
       "shasums": {
-        "jar": "9b63bc0b671e14609eeff48e8bab60e7d02a33ea94fa5c66d98fd1bcc94e2fb4",
-        "sources": "0dd7afbd79141226e936b8bebe3c756bd3fc6e02b4370418907d359eada16c6d"
+        "jar": "c68620753897c7f134a66e7c637096a92a9c7f3f229532a8cce13a9c9173b963",
+        "sources": "e3b24b04f9d4ba18fe5978b04c7d5c6d6c3a1b6460d764fa4031522303c173d9"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi": {
       "shasums": {
-        "jar": "2a4aed0e5bbf240dad4712a3b942f1a34d3695631eb1a2214871eba794dc8e2b",
-        "sources": "4646156260efa65c5ae0d554bb456d21f2695ba0ccba2f91d853fc647a1a82cb"
+        "jar": "1f6ebafe9ea198cde19c201d08f8dfc3ca5d624180f875ef166dc9a4b6f66cc3",
+        "sources": "3a8eeb5ee5490b704929a147492b6bb2175caeea47e55838c0d018a3c56225f6"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.opentelemetry:opentelemetry-sdk-logs": {
       "shasums": {
-        "jar": "dab55661dd2bc3c2bae39f5b6c505c1508602975ec1f7d0d05600f2723eefc18",
-        "sources": "0b91297ef69669520fb416f6125b645b35101060d53aac833dbafcb2de3e8353"
+        "jar": "6ae03cc2a36bcf51906aeefb048d5703e20651c0d7b9ef206a25e1a878d7de84",
+        "sources": "4e9602e60df0f5d3f3c0832239bc38702789baa840f9fd51bb20c3e3da5c43b7"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.opentelemetry:opentelemetry-sdk-metrics": {
       "shasums": {
-        "jar": "c9ff85bd4ba89e0431bd39d8b6ad5d409f9351881abff87e3002a7ee0e890787",
-        "sources": "e97cf07828639b15addf7e9bf240e7f4a86c4a9b0378815f2f038d8827868198"
+        "jar": "0002a146cfab0295428120a5f8e237bdc1d16d840b5d4ae15ab77755cfb51679",
+        "sources": "7d21fc493afc2a0353f6fc048cce31ea63be9588d7845fbd7f5bf20c0239bef4"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.opentelemetry:opentelemetry-sdk-trace": {
       "shasums": {
-        "jar": "101b87e9a95838e75771d4f07c4f04eacd9b95612de3ebaf744b3642404764e8",
-        "sources": "c93a0ba3e814d001a5e2d7cb1768bc7ebda4f4cfb0c02697b9bf1c4d32c03a3b"
+        "jar": "9a1c5f221f3d7e8436a4689ff193097c2bbaadcb16298de60fb43538f4408db2",
+        "sources": "3076840eb2d8ccbf33e22ba4bf53746886b76cf16d512d85a2f5ff0e60e01104"
       },
-      "version": "1.68.0"
+      "version": "1.69.0"
     },
     "io.projectreactor:reactor-core": {
       "shasums": {
@@ -1183,31 +1183,31 @@
     },
     "io.vertx:vertx-auth-common": {
       "shasums": {
-        "jar": "ca50cb70de4f27205dea350fd59c72fb8475b5fe786c19614cea71234d38c5d1",
-        "sources": "6eaca618a640cf4514b181b9279c6bbafc9dccd33934787b2799d071dbe7fcb9"
+        "jar": "e55e970c9b3a593a6db7034391823a5f2366af209e6a1873b2fc1dababbe7fae",
+        "sources": "70837706e9553b8ff9acca39031bfa8c6f06603c4ae5e84273469c9b62796755"
       },
-      "version": "4.5.31"
+      "version": "4.5.36"
     },
     "io.vertx:vertx-core": {
       "shasums": {
-        "jar": "0402e5f4bfc26a33e56af25139dbd515dc8d7701975a0a329e1687f1b98ef89d",
-        "sources": "c90adfb6ddabc336ba05db2856f4fd319225080d5ab649a9d50137a736ad83c7"
+        "jar": "073b4d6b8c03c83e18161486a7c975899b5ad0f7110685fcf9bf683b28392441",
+        "sources": "61a24cd626781486474bdff9dfb2726b9343f066202926032c2d498a473fe8de"
       },
-      "version": "4.5.31"
+      "version": "4.5.36"
     },
     "io.vertx:vertx-web-client": {
       "shasums": {
-        "jar": "d7c8ad9476ffaef92fb104be3a29029b07965022a95fad864e1bbac2d1778f6a",
-        "sources": "e3bca48d294dfa07ab206b65a27b210bacd1eceb3b88d5f3ac1f565494aa722e"
+        "jar": "ecc5f5f03984aab0d385ea47b2d016afe93b1a20b3917c6deb63cccdc8db0799",
+        "sources": "4c4e5893eb2c1c91ef54ff0b38347b9d9de4f28037eb717e29808a5e34459048"
       },
-      "version": "4.5.31"
+      "version": "4.5.36"
     },
     "io.vertx:vertx-web-common": {
       "shasums": {
-        "jar": "000056cb34c7cbf015dfd1a8d7a0559c1c4392d0ca14d6ab85018b9f438e510c",
-        "sources": "9e8744be5ac1c2371626f50a048b0b2c25fcb945130075362ccf35b6ab7fcc21"
+        "jar": "8c0f8ebbf78db198f7d3d7d63ab87e1f84d792f688adab20827b053954818a13",
+        "sources": "b216a9c4997c45ccad9ce04e8da4b4e2d58427ad3e2cd9f6b71d076569efc8b9"
       },
-      "version": "4.5.31"
+      "version": "4.5.36"
     },
     "javax.cache:cache-api": {
       "shasums": {
@@ -1582,10 +1582,10 @@
     },
     "org.redisson:redisson": {
       "shasums": {
-        "jar": "cbaf6850dfd49f245c4d7232d0cf8acb5057e9a465251b5f1c0890096284d3b0",
-        "sources": "dafb57dfa0f684a89d6a7f6f5ea2a1d897f0b641d1e0b415a0ea210fd50692e1"
+        "jar": "8a7e4b84340f42c5bdf490385eceed709eeb5e8ab08a5a4ea94f3727fd788ada",
+        "sources": "e81480b095a3824b32586dc1392a73ffad1ec5409d8f015eb75d7d8d6f7771d7"
       },
-      "version": "4.8.0"
+      "version": "4.9.0"
     },
     "org.rnorth.duct-tape:duct-tape": {
       "shasums": {
@@ -2413,7 +2413,7 @@
       "com.fasterxml.jackson.core.exc",
       "com.fasterxml.jackson.core.filter",
       "com.fasterxml.jackson.core.format",
-      "com.fasterxml.jackson.core.internal.shaded.fdp.v2_23_0",
+      "com.fasterxml.jackson.core.internal.shaded.fdp.v2_23_1",
       "com.fasterxml.jackson.core.io",
       "com.fasterxml.jackson.core.io.schubfach",
       "com.fasterxml.jackson.core.json",
@@ -3375,6 +3375,7 @@
       "io.opentelemetry.api.baggage",
       "io.opentelemetry.api.baggage.propagation",
       "io.opentelemetry.api.common",
+      "io.opentelemetry.api.config",
       "io.opentelemetry.api.impl",
       "io.opentelemetry.api.internal",
       "io.opentelemetry.api.logs",
@@ -3414,6 +3415,7 @@
     ],
     "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi": [
       "io.opentelemetry.sdk.autoconfigure.spi",
+      "io.opentelemetry.sdk.autoconfigure.spi.declarativeconfig",
       "io.opentelemetry.sdk.autoconfigure.spi.internal",
       "io.opentelemetry.sdk.autoconfigure.spi.logs",
       "io.opentelemetry.sdk.autoconfigure.spi.metrics",
@@ -4730,12 +4732,14 @@
       "org.redisson.api.queue.event",
       "org.redisson.api.ratelimiter",
       "org.redisson.api.redisnode",
+      "org.redisson.api.scoredsortedset",
       "org.redisson.api.search",
       "org.redisson.api.search.aggregate",
       "org.redisson.api.search.index",
       "org.redisson.api.search.profile",
       "org.redisson.api.search.query",
       "org.redisson.api.search.query.hybrid",
+      "org.redisson.api.set",
       "org.redisson.api.stream",
       "org.redisson.api.tdigest",
       "org.redisson.api.topk",
@@ -6321,7 +6325,7 @@
       ]
     },
     "io.opentelemetry:opentelemetry-exporter-logging": {
-      "io.opentelemetry.sdk.autoconfigure.spi.internal.ComponentProvider": [
+      "io.opentelemetry.sdk.autoconfigure.spi.declarativeconfig.ComponentProvider": [
         "io.opentelemetry.exporter.logging.internal.ConsoleLogRecordExporterComponentProvider",
         "io.opentelemetry.exporter.logging.internal.ConsoleMetricExporterComponentProvider",
         "io.opentelemetry.exporter.logging.internal.ConsoleSpanExporterComponentProvider"

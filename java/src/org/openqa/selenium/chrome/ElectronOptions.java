@@ -20,9 +20,13 @@ package org.openqa.selenium.chrome;
 import static org.openqa.selenium.remote.Browser.CHROME;
 
 import java.io.File;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import org.openqa.selenium.Capabilities;
+import org.openqa.selenium.PageLoadStrategy;
+import org.openqa.selenium.Proxy;
+import org.openqa.selenium.UnexpectedAlertBehaviour;
 import org.openqa.selenium.chromium.ChromiumOptions;
 import org.openqa.selenium.internal.Require;
 import org.openqa.selenium.remote.CapabilityType;
@@ -51,6 +55,72 @@ public class ElectronOptions extends ChromiumOptions<ElectronOptions> {
     super(CapabilityType.BROWSER_NAME, CHROME.browserName(), CAPABILITY);
     setCapability("se:browserName", "electron");
     setBinary(Require.nonNull("Path to the Electron executable", binary));
+  }
+
+  @Override
+  public ElectronOptions setBrowserVersion(String browserVersion) {
+    super.setBrowserVersion(browserVersion);
+    return this;
+  }
+
+  @Override
+  public ElectronOptions setPlatformName(String platformName) {
+    super.setPlatformName(platformName);
+    return this;
+  }
+
+  @Override
+  public ElectronOptions setImplicitWaitTimeout(Duration timeout) {
+    super.setImplicitWaitTimeout(timeout);
+    return this;
+  }
+
+  @Override
+  public ElectronOptions setPageLoadTimeout(Duration timeout) {
+    super.setPageLoadTimeout(timeout);
+    return this;
+  }
+
+  @Override
+  public ElectronOptions setScriptTimeout(Duration timeout) {
+    super.setScriptTimeout(timeout);
+    return this;
+  }
+
+  @Override
+  public ElectronOptions setPageLoadStrategy(PageLoadStrategy strategy) {
+    super.setPageLoadStrategy(strategy);
+    return this;
+  }
+
+  @Override
+  public ElectronOptions setUnhandledPromptBehaviour(UnexpectedAlertBehaviour behaviour) {
+    super.setUnhandledPromptBehaviour(behaviour);
+    return this;
+  }
+
+  @Override
+  public ElectronOptions setAcceptInsecureCerts(boolean acceptInsecureCerts) {
+    super.setAcceptInsecureCerts(acceptInsecureCerts);
+    return this;
+  }
+
+  @Override
+  public ElectronOptions setStrictFileInteractability(boolean strictFileInteractability) {
+    super.setStrictFileInteractability(strictFileInteractability);
+    return this;
+  }
+
+  @Override
+  public ElectronOptions setProxy(Proxy proxy) {
+    super.setProxy(proxy);
+    return this;
+  }
+
+  @Override
+  public ElectronOptions setEnableDownloads(boolean enableDownloads) {
+    super.setEnableDownloads(enableDownloads);
+    return this;
   }
 
   @Override
