@@ -39,8 +39,14 @@ def main() -> int:
     ruff, config, *modules = (locate(runfiles, name) for name in sys.argv[1:])
     # Keep Python imports and lint configuration relative to the built package.
     os.chdir(Path(config).parent)
-    check = subprocess.run([ruff, "check", "--no-cache", "--no-fix", "--config", config, *modules], check=False)
+    # Bazel marks generated files as executable; they are modules, not scripts, so they need no shebang.
+    check = subprocess.run(
+        [ruff, "check", "--no-cache", "--no-fix", "--ignore", "EXE002", "--config", config, *modules], check=False
+    )
     format_check = subprocess.run([ruff, "format", "--no-cache", "--check", "--config", config, *modules], check=False)
+    for name, result in (("ruff check", check), ("ruff format --check", format_check)):
+        if result.returncode < 0:
+            print(f"{name} was terminated by signal {-result.returncode}", file=sys.stderr)
     stdout, stderr, type_status = api.run(["--config-file", config, "--cache-dir", os.devnull, *modules])
     if stdout:
         print(stdout, end="")
