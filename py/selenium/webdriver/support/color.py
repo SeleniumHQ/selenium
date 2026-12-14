@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from re import Match
 from typing import TYPE_CHECKING, Any
@@ -43,6 +44,25 @@ HEX8_PATTERN = r"^\s*#([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})([A-Fa-f0-9]{2})([A-Fa-f0-
 HEX4_PATTERN = r"^\s*#([A-Fa-f0-9])([A-Fa-f0-9])([A-Fa-f0-9])([A-Fa-f0-9])\s*$"
 HSL_PATTERN = r"^\s*hsl\(\s*(\d{1,3})\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%\s*\)\s*$"
 HSLA_PATTERN = r"^\s*hsla\(\s*(\d{1,3})\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%\s*,\s*(0|1|0\.\d+)\s*\)\s*$"
+
+# CSS Color 4 Oklab and Oklch, in the space-separated syntax browsers return from computed style,
+# for example "oklch(0.623 0.214 259.815)" or "oklab(0.628 0.225 0.126 / 0.5)". Hue may be an angle;
+# the other components may be percentages. Function names, units and "none" are ASCII case-insensitive.
+_CSS_WS = r"[ \t\n\r\f]"
+_CSS_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:e[+-]?[0-9]+)?"
+_CSS_NUMBER_OR_PERCENT = rf"({_CSS_NUMBER}%?|none)"
+_CSS_HUE = rf"({_CSS_NUMBER}(?:deg|grad|rad|turn)?|none)"
+_CSS_ALPHA_AND_CLOSE = rf"(?:{_CSS_WS}*/{_CSS_WS}*{_CSS_NUMBER_OR_PERCENT})?{_CSS_WS}*\){_CSS_WS}*$"
+OKLAB_PATTERN = (
+    rf"(?ai)^{_CSS_WS}*oklab\({_CSS_WS}*{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+"
+    + _CSS_NUMBER_OR_PERCENT
+    + _CSS_ALPHA_AND_CLOSE
+)
+OKLCH_PATTERN = (
+    rf"(?ai)^{_CSS_WS}*oklch\({_CSS_WS}*{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+"
+    + _CSS_HUE
+    + _CSS_ALPHA_AND_CLOSE
+)
 
 
 class Color:
@@ -100,11 +120,39 @@ class Color:
         if m.match(HEX4_PATTERN, str_):
             r, g, b, a = (int(each * 2, 16) for each in m.groups)
             return cls(r, g, b, _alpha_from_byte(a))
+        if m.match(OKLAB_PATTERN, str_):
+            return cls._from_oklab(*m.groups)
+        if m.match(OKLCH_PATTERN, str_):
+            return cls._from_oklch(*m.groups)
         if m.match(HSL_PATTERN, str_) or m.match(HSLA_PATTERN, str_):
             return cls._from_hsl(*m.groups)
         if str_.upper() in Colors:
             return Colors[str_.upper()]
         raise ValueError(f"Could not convert {str_} into color")
+
+    @classmethod
+    def _from_oklab(cls, lightness: str, a: str, b: str, alpha: str | None = None) -> Color:
+        return cls._from_oklab_values(_css_number(lightness), _css_number(a, 0.4), _css_number(b, 0.4), alpha)
+
+    @classmethod
+    def _from_oklch(cls, lightness: str, chroma: str, hue: str, alpha: str | None = None) -> Color:
+        # CSS Color 4 clamps negative chroma to zero at parse time.
+        c = max(_css_number(chroma, 0.4), 0.0)
+        h = math.radians(_css_hue(hue))
+        return cls._from_oklab_values(_css_number(lightness), c * math.cos(h), c * math.sin(h), alpha)
+
+    @classmethod
+    def _from_oklab_values(cls, lightness: float, a: float, b: float, alpha: str | None) -> Color:
+        # CSS Color 4 clamps lightness to [0, 1] at parse time.
+        lightness = min(max(lightness, 0.0), 1.0)
+        try:
+            linear = _oklab_to_linear_srgb(lightness, a, b)
+        except OverflowError as e:
+            raise ValueError(f"Could not convert oklab({lightness} {a} {b}) into color") from e
+        # Colours outside the sRGB gamut are clipped to it.
+        red, green, blue = (round(min(max(_linear_to_srgb(v), 0.0), 1.0) * 255) for v in linear)
+        opacity = 1.0 if alpha is None else min(max(_css_number(alpha), 0.0), 1.0)
+        return cls(red, green, blue, opacity)
 
     @classmethod
     def _from_hsl(cls, h: ParseableFloat, s: ParseableFloat, light: ParseableFloat, a: ParseableFloat = 1) -> Color:
@@ -188,6 +236,53 @@ def _alpha_from_byte(value: int) -> float:
     if (two_digits * 510 + 100) // 200 == value:
         return two_digits / 100
     return ((value * 2000 + 255) // 510) / 1000
+
+
+def _css_number(value: str, percent_reference: float = 1.0) -> float:
+    """Parse a CSS number, percentage or "none"; a percentage is relative to percent_reference."""
+    value = value.lower()
+    if value == "none":
+        return 0.0
+    number = float(value[:-1]) / 100 * percent_reference if value.endswith("%") else float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"Could not convert {value} into a finite number")
+    return number
+
+
+# Each unit's size of one revolution and its size in degrees.
+# "grad" is listed before "rad" so that "100grad" is not read as "100g" radians.
+_ANGLE_UNITS = {"deg": (360.0, 1.0), "grad": (400.0, 0.9), "rad": (2 * math.pi, 180 / math.pi), "turn": (1.0, 360.0)}
+
+
+def _css_hue(value: str) -> float:
+    """Parse a CSS hue (a number of degrees, an angle or "none") and return degrees in [0, 360).
+
+    The hue is reduced to one revolution in its own unit first, so very large angles keep their direction.
+    """
+    value = value.lower()
+    for unit, (revolution, degrees) in _ANGLE_UNITS.items():
+        if value.endswith(unit):
+            return _css_number(value[: -len(unit)]) % revolution * degrees
+    return _css_number(value) % 360.0
+
+
+def _oklab_to_linear_srgb(lightness: float, a: float, b: float) -> tuple[float, float, float]:
+    """Convert Oklab to linear sRGB, using the matrices from the CSS Color 4 specification."""
+    long_ = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    medium = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    short = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return (
+        4.0767416621 * long_ - 3.3077115913 * medium + 0.2309699292 * short,
+        -1.2684380046 * long_ + 2.6097574011 * medium - 0.3413193965 * short,
+        -0.0041960863 * long_ - 0.7034186147 * medium + 1.7076147010 * short,
+    )
+
+
+def _linear_to_srgb(value: float) -> float:
+    """Apply the sRGB transfer function to a linear-light value."""
+    sign = -1.0 if value < 0 else 1.0
+    value = abs(value)
+    return sign * (12.92 * value if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055)
 
 
 # Basic, extended and transparent colour keywords as defined by the W3C HTML4 spec
