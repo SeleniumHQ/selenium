@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.openqa.selenium.AcceptedW3CCapabilityKeys;
 import org.openqa.selenium.MutableCapabilities;
 import org.openqa.selenium.PageLoadStrategy;
+import org.openqa.selenium.Proxy;
 import org.openqa.selenium.UnexpectedAlertBehaviour;
 import org.openqa.selenium.chromium.ChromiumDriverLogLevel;
 import org.openqa.selenium.testing.TestUtilities;
@@ -106,6 +107,33 @@ class ChromeOptionsTest {
                 "implicit", 1000L,
                 "pageLoad", 2000L,
                 "script", 3000L));
+  }
+
+  @Test
+  void fluentSettersReturnChromeOptions() {
+    // Assigning each chain to ChromeOptions (without a cast) is the compile-time
+    // regression check: it fails to compile if an inherited setter goes back to
+    // returning ChromiumOptions<?>.
+    ChromeOptions options =
+        new ChromeOptions().addArguments("--headless").setAcceptInsecureCerts(true);
+    assertThat(options.getCapability(ACCEPT_INSECURE_CERTS)).isEqualTo(true);
+
+    assertThat(new ChromeOptions().setBrowserVersion("99")).isInstanceOf(ChromeOptions.class);
+    assertThat(new ChromeOptions().setPlatformName("linux")).isInstanceOf(ChromeOptions.class);
+    assertThat(new ChromeOptions().setImplicitWaitTimeout(Duration.ofSeconds(1)))
+        .isInstanceOf(ChromeOptions.class);
+    assertThat(new ChromeOptions().setPageLoadTimeout(Duration.ofSeconds(2)))
+        .isInstanceOf(ChromeOptions.class);
+    assertThat(new ChromeOptions().setScriptTimeout(Duration.ofSeconds(3)))
+        .isInstanceOf(ChromeOptions.class);
+    assertThat(new ChromeOptions().setPageLoadStrategy(PageLoadStrategy.EAGER))
+        .isInstanceOf(ChromeOptions.class);
+    assertThat(new ChromeOptions().setUnhandledPromptBehaviour(UnexpectedAlertBehaviour.IGNORE))
+        .isInstanceOf(ChromeOptions.class);
+    assertThat(new ChromeOptions().setStrictFileInteractability(true))
+        .isInstanceOf(ChromeOptions.class);
+    assertThat(new ChromeOptions().setProxy(new Proxy())).isInstanceOf(ChromeOptions.class);
+    assertThat(new ChromeOptions().setEnableDownloads(true)).isInstanceOf(ChromeOptions.class);
   }
 
   @Test
