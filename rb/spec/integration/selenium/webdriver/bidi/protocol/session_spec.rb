@@ -37,12 +37,7 @@ module Selenium
             end
           end
 
-          describe '#subscribe',
-                   pending_if: {browser_family: :safari,
-                                exception: {class: RSpec::Expectations::ExpectationNotMetError,
-                                            message: /expected UNSET to be a kind of String/},
-                                reason: 'Safari session.subscribe returns no subscription id; ' \
-                                        'when this passes, delete common/bidi/session-subscribe-result.cddl'} do
+          describe '#subscribe' do
             it 'subscribes to an event globally' do
               result = session.subscribe(events: ['browsingContext.load'])
 
@@ -72,10 +67,7 @@ module Selenium
               expect(session.unsubscribe(events: ['browsingContext.load'])).to be_empty
             end
 
-            it 'unsubscribes by subscription id',
-               pending_if: {browser_family: :safari,
-                            exception: {class: ArgumentError, message: /expected string, got UNSET/},
-                            reason: 'Safari session.subscribe returns no subscription id to unsubscribe by'} do
+            it 'unsubscribes by subscription id' do
               result = session.subscribe(events: ['browsingContext.load'], contexts: [driver.window_handle])
 
               expect(session.unsubscribe(subscriptions: [result.subscription])).to be_empty

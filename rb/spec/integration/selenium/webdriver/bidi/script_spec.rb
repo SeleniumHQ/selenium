@@ -51,7 +51,7 @@ module Selenium
 
         it 'logs console messages',
            pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
+                        reason: 'Safari log entries are missing fields the spec requires'} do
           driver.navigate.to url_for('bidi/logEntryAdded.html')
 
           log_entries = []
@@ -86,9 +86,7 @@ module Selenium
           )
         end
 
-        it 'logs multiple console messages',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
+        it 'logs multiple console messages' do
           driver.navigate.to url_for('bidi/logEntryAdded.html')
 
           log_entries = []
@@ -102,9 +100,7 @@ module Selenium
           expect(log_entries.size).to eq(2)
         end
 
-        it 'removes console message handler',
-           pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
+        it 'removes console message handler' do
           driver.navigate.to url_for('bidi/logEntryAdded.html')
 
           log_entries = []
@@ -125,7 +121,7 @@ module Selenium
 
         it 'logs javascript errors',
            pending_if: {browser_family: :safari,
-                        reason: 'Safari does not deliver BiDi log entries for console messages'} do
+                        reason: 'Safari log entries are missing fields the spec requires'} do
           driver.navigate.to url_for('bidi/logEntryAdded.html')
 
           log_entries = []

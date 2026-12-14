@@ -43,9 +43,7 @@ module Selenium
             )
           end
 
-          describe '#add_preload_script',
-                   pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                                reason: 'Safari script.addPreloadScript result fails strict deserialization'} do
+          describe '#add_preload_script' do
             it 'runs a preload script in future documents' do
               result = script.add_preload_script(
                 function_declaration: "() => { window.__ruby_bidi_preload = 'installed'; }"
@@ -114,8 +112,10 @@ module Selenium
           end
 
           describe '#disown',
-                   pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                                reason: 'Safari remote value fails deserialization'} do
+                   pending_if: {browser_family: :safari,
+                                exception: {class: RSpec::Expectations::ExpectationNotMetError,
+                                            message: /expected UNSET to be a kind of String/},
+                                reason: 'Safari returns no handle for root-owned remote values'} do
             it 'disowns a remote handle' do
               result = evaluate('({answer: 42})', result_ownership: :root)
               handle = result.result.handle
@@ -171,9 +171,7 @@ module Selenium
             end
           end
 
-          describe '#remove_preload_script',
-                   pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                                reason: 'Safari script.addPreloadScript result fails strict deserialization'} do
+          describe '#remove_preload_script' do
             it 'removes a preload script before future navigations' do
               result = script.add_preload_script(
                 function_declaration: '() => { window.__ruby_bidi_removed_preload = true; }'
