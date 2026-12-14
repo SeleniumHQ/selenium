@@ -7,41 +7,41 @@ def selenium_manager():
     http_file(
         name = "download_sm_linux_x86_64",
         executable = True,
-        sha256 = "53f037c099fa29c47d380551c21c2dfa4f3c6dfe7cff14b24d2e65e17a112fec",
-        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-f2be36c/selenium-manager-linux-x86_64",
+        sha256 = "b8c1d69b559081f563be6dd0bd1a9a62f2b20b74b19637b2c1c468f31a988707",
+        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-d8d4182/selenium-manager-linux-x86_64",
     )
 
     http_file(
         name = "download_sm_linux_arm64",
         executable = True,
-        sha256 = "48586dade39bf4b0a0ca4ed7ae206186162f146c25b8b5e7b3b5fa7f99d782cf",
-        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-f2be36c/selenium-manager-linux-arm64",
+        sha256 = "84d47be3ac3f036c4d91240aabad1519da24edabc8e5b9245e4a88fd5d451cc6",
+        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-d8d4182/selenium-manager-linux-arm64",
     )
 
     http_file(
         name = "download_sm_macos",
         executable = True,
-        sha256 = "a642f162c1e812fef92e5303320a35c95b00b946e3da8a7f2a054fb51519880f",
-        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-f2be36c/selenium-manager-macos",
+        sha256 = "593b94011c441d9a2f3b840d355a62101aee183990fd35074ff8f66e08093d4f",
+        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-d8d4182/selenium-manager-macos",
     )
 
     http_file(
         name = "download_sm_windows",
         executable = True,
-        sha256 = "908d632cf945c219c2deddf5a0e3f3536fae070a3dd092fd890c9cf94d0e3064",
-        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-f2be36c/selenium-manager-windows.exe",
+        sha256 = "e9cba7d61272a569705f4a19b34d4a82adeb79937f43f5ebffb25791df4cd7a8",
+        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-d8d4182/selenium-manager-windows.exe",
     )
 
     http_file(
         name = "download_sm_sbom",
-        sha256 = "53cc3a2056f839c8a245871d19211038df11c8b43190aee0fbe4e212a3622566",
-        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-f2be36c/selenium-manager.cdx.json",
+        sha256 = "13a066e59474858d4c2373070adc4dd4de192a42146c0947441f9b32419cb4d2",
+        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-d8d4182/selenium-manager.cdx.json",
     )
 
     http_file(
         name = "download_sm_notice",
-        sha256 = "d528d4a588c00dc01e424eb0e16759434cceba09e2d5e7a5c7f0b2b86c3e7298",
-        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-f2be36c/selenium-manager-THIRD-PARTY-NOTICES.txt",
+        sha256 = "ddbc2bcf68a8056ee2aff92a5d968ce128e05ebd8376df6ea8c30acac19ae31a",
+        url = "https://github.com/SeleniumHQ/selenium_manager_artifacts/releases/download/selenium-manager-d8d4182/selenium-manager-THIRD-PARTY-NOTICES.txt",
     )
 
 def _selenium_manager_artifacts_impl(_ctx):
