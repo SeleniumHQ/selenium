@@ -24,17 +24,6 @@ module Selenium
     describe Script, skip_unless: {bidi: true, reason: 'only executed when bidi is enabled'} do
       let(:log_page) { url_for('bidi/logEntryAdded.html') }
 
-      def in_new_user_context
-        browser = BiDi::Protocol::Browser.new(driver)
-        user_context = browser.create_user_context.user_context
-        tab = BiDi::Protocol::BrowsingContext.new(driver).create(type: :tab, user_context: user_context).context
-        original = driver.window_handle
-        yield user_context, tab
-      ensure
-        driver.switch_to.window(original) if original
-        browser.remove_user_context(user_context: user_context) if user_context
-      end
-
       def close_other_windows(original)
         (driver.window_handles - [original]).each do |handle|
           driver.switch_to.window(handle)
@@ -221,18 +210,21 @@ module Selenium
 
         after { pinned.each { |script| driver.script.unpin(script) } }
 
-        it 'invokes a pinned script on the page already loaded, and on later ones' do
+        it 'invokes a pinned script on the pages loaded after it, and raises on the page loaded before' do
           driver.navigate.to log_page
           pinned << driver.script.pin('(el) => el.id.toUpperCase()')
 
+          expect { driver.script.execute(pinned.last, driver.find_element(id: 'consoleLog')) }
+            .to raise_error(Error::InvalidArgumentError, /not on this page/)
+          driver.navigate.refresh
           expect(driver.script.execute(pinned.last, driver.find_element(id: 'consoleLog'))).to eq('CONSOLELOG')
           driver.navigate.to url_for('formPage.html')
           expect(driver.script.execute(pinned.last, driver.find_element(id: 'imageButton'))).to eq('IMAGEBUTTON')
         end
 
         it 'awaits what a pinned script returns, unless the timeout is 0' do
-          driver.navigate.to log_page
           pinned << driver.script.pin('(n) => n + 1') << driver.script.pin('async (n) => n + 1')
+          driver.navigate.to log_page
 
           expect(driver.script.execute(pinned.last, 1)).to eq(2)
           expect { driver.script.execute(pinned.last, 1, timeout: 0) }.to raise_error(Error::ScriptTimeoutError)
@@ -240,16 +232,16 @@ module Selenium
         end
 
         it 'awaits a promise a pinned script returns from another frame' do
+          pinned << driver.script.pin('() => window.frames[0].Promise.resolve(1)', run_on_load: false)
           driver.navigate.to url_for('iframes.html')
-          pinned << driver.script.pin('() => window.frames[0].Promise.resolve(1)')
 
           2.times { expect(driver.script.execute(pinned.last)).to eq(1) }
         end
 
         it 'reads the page globals a pinned script names' do
+          pinned << driver.script.pin('(value) => [value, handler, pinned] // the globals')
           driver.navigate.to log_page
           driver.execute_script('window.handler = 1; window.pinned = 2;')
-          pinned << driver.script.pin('(value) => [value, handler, pinned] // the globals')
 
           expect(driver.script.execute(pinned.last, 0)).to eq([0, 1, 2])
         end
@@ -260,6 +252,15 @@ module Selenium
 
           expect(driver.script.execute('() => window.__pinnedRuns')).to eq(1)
           expect(driver.script.execute(pinned.last)).to eq(2)
+        end
+
+        it 'runs a script that declares no parameter only when executed, when run_on_load is false' do
+          pinned << driver.script.pin('() => (window.__calledRuns = (window.__calledRuns || 0) + 1)',
+                                      run_on_load: false)
+          driver.navigate.to log_page
+
+          expect(driver.script.execute('() => window.__calledRuns')).to be_nil
+          expect(driver.script.execute(pinned.last)).to eq(1)
         end
 
         it 'keeps a pinned script in its sandbox' do
@@ -284,17 +285,17 @@ module Selenium
           expect(driver.script.execute('() => window.pinCheckRan', sandbox: 'selenium')).to be_nil
         end
 
-        it 'reaches only the later loads of the windows of the user context given' do
-          in_new_user_context do |user_context, tab|
-            pinned << driver.script.pin('() => { window.userContextProbe = true }', user_context: user_context)
+        it 'reaches only the later loads of the window given, and raises in another window' do
+          original = driver.window_handle
+          pinned << driver.script.pin('(n) => n + 1', window_handle: original)
+          driver.navigate.to log_page
+          expect(driver.script.execute(pinned.last, 1)).to eq(2)
 
-            driver.navigate.to log_page
-            expect(driver.script.execute('() => window.userContextProbe')).to be_nil
-
-            driver.switch_to.window(tab)
-            driver.navigate.to log_page
-            expect(driver.script.execute('() => window.userContextProbe')).to be(true)
-          end
+          driver.switch_to.new_window(:tab)
+          driver.navigate.to log_page
+          expect { driver.script.execute(pinned.last, 1) }.to raise_error(Error::InvalidArgumentError)
+        ensure
+          close_other_windows(original) if original
         end
 
         it 'stops reaching later pages once unpinned' do
@@ -382,23 +383,6 @@ module Selenium
         # have had theirs
         def every_message
           [].tap { |all| handles << [:console_message, driver.script.add_console_message_handler { |m| all << m }] }
-        end
-
-        it 'gives a handler limited to a user context only the messages of its windows' do
-          messages = []
-          in_new_user_context do |user_context, tab|
-            handles << [:console_message,
-                        driver.script.add_console_message_handler(user_context: user_context) { |m| messages << m }]
-            all = every_message
-
-            driver.find_element(id: 'consoleLog').click
-            driver.switch_to.window(tab)
-            driver.navigate.to log_page
-            driver.find_element(id: 'consoleLog').click
-
-            wait.until { all.size == 2 }
-            expect(messages.map(&:window_handle)).to eq([tab])
-          end
         end
 
         it 'gives a handler limited to a window only that window\'s messages' do

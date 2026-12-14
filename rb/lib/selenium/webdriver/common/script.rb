@@ -21,7 +21,6 @@ require 'json'
 require 'securerandom'
 require 'timeout'
 require_relative 'script/values'
-require_relative 'script/scope'
 require_relative 'script/pinned_script'
 require_relative 'script/legacy_entry'
 require_relative 'script/console_message'
@@ -36,10 +35,9 @@ module Selenium
     # session; reached through Driver#script.
     #
     # Every script given as source is a JavaScript function expression, such as "(a, b) => a + b"; its arguments
-    # are its parameters. A window_handle: limits an operation to one window and its frames, and a user_context: limits
-    # #pin and the handlers to the windows of one user context. Without them, #execute runs in the current window, or
-    # the frame switched to, and #pin and the handlers apply to every window, present and future. A sandbox: names an
-    # isolated world, which shares the page's DOM but not its globals.
+    # are its parameters. A window_handle: limits an operation to one window and its frames. Without one, #execute runs
+    # in the current window, or the frame switched to, and #pin and the handlers apply to every window, present and
+    # future. A sandbox: names an isolated world, which shares the page's DOM but not its globals.
     #
 
     class Script
@@ -81,11 +79,12 @@ module Selenium
       # @param script [String, PinnedScript] a function expression, or what #pin returned to invoke that script
       # @param args [Array] its arguments
       # @param window_handle [String] the window to run in, instead of the current window or frame
-      # @param sandbox [String] the isolated world to run in; a pinned script runs in its own
+      # @param sandbox [String] the isolated world to run in; not for a pinned script, which runs in its own
       # @param body [Boolean] takes the script as a function body, as Driver#execute_script does
       # @param timeout [Numeric] seconds to wait for the result, instead of the session's script timeout
       # @raise [Error::JavascriptError] if the script throws
       # @raise [Error::ScriptTimeoutError] if the result does not arrive in time; the script keeps running
+      # @raise [Error::InvalidArgumentError] if the page has no such pinned script, such as one loaded before #pin
       # @return [Object]
       #
 
@@ -101,29 +100,30 @@ module Selenium
       end
 
       #
-      # Keeps a script on every page loaded from now on, run before the page's own scripts. A script that declares
-      # a parameter is kept to be invoked by passing what this returns to #execute; one that declares none runs
-      # itself on each load, and #execute runs it again. Pages already loaded get it from the first #execute there.
+      # Keeps a function on every page loaded from now on, before the page's own scripts, for #execute to call by
+      # what this returns. A function that requires no arguments also runs on each load, unless run_on_load is
+      # false. Pages loaded before this do not have it.
       #
       # @example
       #   displayed = driver.script.pin('(el) => el.offsetParent !== null')
+      #   driver.navigate.refresh
       #   driver.script.execute(displayed, element)
       #
       # @param script [String] a function expression
-      # @param window_handle [String] limits it to the later loads of one window
-      # @param user_context [String] limits it to the later loads of the windows of one user context
+      # @param window_handle [String] limits it to the later loads of one window and its frames
       # @param sandbox [String] the isolated world to keep it in
+      # @param run_on_load [Boolean] false keeps a function that requires no arguments from running on each load
       # @raise [Error::JavascriptError] if the script does not compile, such as a function body; nothing is pinned
       # @return [PinnedScript] to pass to #execute and #unpin
       #
 
-      def pin(script, window_handle: nil, user_context: nil, sandbox: nil)
-        scope = Scope.of(window_handle, user_context)
+      def pin(script, window_handle: nil, sandbox: nil, run_on_load: true)
         compile(script, window_handle || @bridge.current_context)
         key = SecureRandom.uuid
-        id = @script.add_preload_script(function_declaration: preload(script, key), contexts: scope.contexts,
-                                        user_contexts: scope.user_contexts, sandbox: sandbox || unset).script
-        PinnedScript.new(id: id, key: key, source: script, sandbox: sandbox)
+        preload = @script.add_preload_script(function_declaration: preload(script, key, run_on_load),
+                                             contexts: window_handle ? [window_handle] : unset,
+                                             sandbox: sandbox || unset)
+        PinnedScript.new(id: preload.script, key: key, sandbox: sandbox)
       end
 
       #
@@ -143,12 +143,11 @@ module Selenium
       #
       # @yieldparam message [ConsoleMessage]
       # @param window_handle [String] limits it to one window and its frames
-      # @param user_context [String] limits it to the windows of one user context
       # @return [Object] the handle to pass to #remove_console_message_handler
       #
 
-      def add_console_message_handler(window_handle: nil, user_context: nil, &block)
-        @handlers.add_log_handler(:console_message, Scope.of(window_handle, user_context), block)
+      def add_console_message_handler(window_handle: nil, &block)
+        @handlers.add_log_handler(:console_message, window_handle, block)
       end
 
       # @param handle [Object] what #add_console_message_handler returned; one no longer held is ignored
@@ -159,12 +158,11 @@ module Selenium
       #
       # @yieldparam error [JavaScriptError]
       # @param window_handle [String] limits it to one window and its frames
-      # @param user_context [String] limits it to the windows of one user context
       # @return [Object] the handle to pass to #remove_javascript_error_handler
       #
 
-      def add_javascript_error_handler(window_handle: nil, user_context: nil, &block)
-        @handlers.add_log_handler(:javascript_error, Scope.of(window_handle, user_context), block)
+      def add_javascript_error_handler(window_handle: nil, &block)
+        @handlers.add_log_handler(:javascript_error, window_handle, block)
       end
 
       # @param handle [Object] what #add_javascript_error_handler returned; one no longer held is ignored
@@ -180,19 +178,18 @@ module Selenium
       #
       # @param types [Array<Symbol>] :attributes, :child_list and :character_data; all of them by default
       # @param window_handle [String] limits it to one window and its frames
-      # @param user_context [String] limits it to the windows of one user context
       # @yieldparam mutation [DomMutation]
       # @return [Object] the handle to pass to #remove_dom_mutation_handler
       #
 
-      def add_dom_mutation_handler(types: nil, window_handle: nil, user_context: nil, &block)
+      def add_dom_mutation_handler(types: nil, window_handle: nil, &block)
         types = Array(types)
         unknown = types - MUTATION_TYPES
         raise ArgumentError, "unknown mutation types #{unknown}; use #{MUTATION_TYPES}" unless unknown.empty?
 
         types = MUTATION_TYPES if types.empty?
         @handlers.add_channel_handler(:dom_mutation, mutation_observer(types), block,
-                                      scope: Scope.of(window_handle, user_context), sandbox: SANDBOX, persistent: true)
+                                      window_handle: window_handle, sandbox: SANDBOX, persistent: true)
       end
 
       # @param handle [Object] what #add_dom_mutation_handler returned; one no longer held is ignored
@@ -213,7 +210,6 @@ module Selenium
       #
       # @param script [String] a function expression, called with an emit function
       # @param window_handle [String] limits it to one window and its frames
-      # @param user_context [String] limits it to the windows of one user context
       # @param sandbox [String] the isolated world to run the script in
       # @param persistent [Boolean] false runs it only in the pages loaded now
       # @yieldparam value [Object] what the script emitted
@@ -221,10 +217,9 @@ module Selenium
       # @return [Object] the handle to pass to #remove_event_handler
       #
 
-      def add_event_handler(script, window_handle: nil, user_context: nil, sandbox: nil, persistent: true, &block)
-        @handlers.add_channel_handler(:event, @values.emitting(script), block,
-                                      scope: Scope.of(window_handle, user_context), sandbox: sandbox,
-                                      persistent: persistent)
+      def add_event_handler(script, window_handle: nil, sandbox: nil, persistent: true, &block)
+        @handlers.add_channel_handler(:event, @values.emitting(script), block, window_handle: window_handle,
+                                                                               sandbox: sandbox, persistent: persistent)
       end
 
       # @param handle [Object] what #add_event_handler returned; one no longer held is ignored
@@ -256,26 +251,24 @@ module Selenium
         raise Error::ScriptTimeoutError, "script did not return a result within #{timeout} seconds"
       end
 
-      # Only the first call on a page the pinned script has not reached carries its source
       def execute_pinned(pinned, args, context, sandbox, timeout)
         raise ArgumentError, "#{pinned.inspect} cannot be executed" unless pinned.pinned?
-        if sandbox && sandbox != pinned.sandbox
-          raise ArgumentError, 'a pinned script runs in the sandbox it was pinned with'
-        end
+        raise ArgumentError, 'a pinned script runs in the sandbox it was pinned with' if sandbox
 
         found, value = run(invoke(pinned), args, context, pinned.sandbox, timeout)
         return value if found
 
-        run(install(pinned), args, context, pinned.sandbox, timeout)
+        raise Error::InvalidArgumentError,
+              'the pinned script is not on this page; pages loaded before #pin, or outside its window, do not have it'
       end
 
       # A source is evaluated as an argument, outside the wrapper's own names, so it still reads the page's globals
-      def preload(source, key)
+      def preload(source, key, run_on_load)
         <<~JS
           function () {
             ((pinned) => {
-              #{keep(key)}
-              if (pinned.length === 0) pinned();
+              (#{PINNED} ??= new Map()).set(#{key.to_json}, pinned);
+              #{'if (pinned.length === 0) pinned();' if run_on_load}
             })(
           #{source}
           );
@@ -301,21 +294,6 @@ module Selenium
       def compile(source, context)
         Script.check(call("function () { return; (\n#{source}\n); }", [], context, SANDBOX, nil))
       end
-
-      def install(pinned)
-        <<~JS
-          function () {
-            return ((pinned, args) => {
-              #{keep(pinned.key)}
-              return pinned(...args);
-            })(
-          #{pinned.source}
-          , arguments);
-          }
-        JS
-      end
-
-      def keep(key) = "(#{PINNED} ??= new Map()).set(#{key.to_json}, pinned);"
 
       def mutation_observer(types)
         "(emit) => (#{Atoms.read(:domMutationObserver).strip})(emit, #{JSON.generate(types)})"

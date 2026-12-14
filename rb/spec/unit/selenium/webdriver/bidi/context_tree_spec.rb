@@ -112,13 +112,13 @@ module Selenium
 
         after { connection.close }
 
-        def info(context, parent: nil, children: nil, user_context: 'default')
+        def info(context, parent: nil, children: nil)
           {context: context, parent: parent, children: children, clientWindow: 'client-1', originalOpener: nil,
-           url: 'about:blank', userContext: user_context}
+           url: 'about:blank', userContext: 'default'}
         end
 
-        def emit_created(context, parent: nil, user_context: 'default')
-          remote_end.emit('browsingContext.contextCreated', info(context, parent: parent, user_context: user_context))
+        def emit_created(context, parent: nil)
+          remote_end.emit('browsingContext.contextCreated', info(context, parent: parent))
         end
 
         def window_with_frames
@@ -193,18 +193,6 @@ module Selenium
 
           it 'raises for a context that is never announced' do
             expect { tree.top_level('unknown') }.to raise_error(Error::TimeoutError, /unknown was announced/)
-          end
-        end
-
-        describe '#user_context' do
-          it 'gives the user context of a context in the tree, and of one created later' do
-            remote_end.tree = [info('window', user_context: 'uc-1', children: [info('frame', parent: 'window',
-                                                                                             user_context: 'uc-1')])]
-            tree
-
-            emit_created('tab', user_context: 'uc-2')
-
-            expect(%w[window frame tab].map { |context| tree.user_context(context) }).to eq(%w[uc-1 uc-1 uc-2])
           end
         end
       end

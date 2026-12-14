@@ -43,27 +43,25 @@ module Selenium
       def execute: (String | PinnedScript script, *untyped args, ?window_handle: String?, ?sandbox: String?,
                     ?body: bool, ?timeout: Numeric?) -> untyped
 
-      def pin: (String script, ?window_handle: String?, ?user_context: String?, ?sandbox: String?) -> PinnedScript
+      def pin: (String script, ?window_handle: String?, ?sandbox: String?, ?run_on_load: bool) -> PinnedScript
 
       def unpin: (PinnedScript pinned) -> nil
 
-      def add_console_message_handler: (?window_handle: String?, ?user_context: String?)
-                                       { (ConsoleMessage) -> untyped } -> Object
+      def add_console_message_handler: (?window_handle: String?) { (ConsoleMessage) -> untyped } -> Object
 
       def remove_console_message_handler: (Object handle) -> nil
 
-      def add_javascript_error_handler: (?window_handle: String?, ?user_context: String?)
-                                        { (JavaScriptError) -> untyped } -> Object
+      def add_javascript_error_handler: (?window_handle: String?) { (JavaScriptError) -> untyped } -> Object
 
       def remove_javascript_error_handler: (Object handle) -> nil
 
-      def add_dom_mutation_handler: (?types: Array[Symbol]?, ?window_handle: String?, ?user_context: String?)
+      def add_dom_mutation_handler: (?types: Array[Symbol]?, ?window_handle: String?)
                                     { (DomMutation) -> untyped } -> Object
 
       def remove_dom_mutation_handler: (Object handle) -> nil
 
-      def add_event_handler: (String script, ?window_handle: String?, ?user_context: String?, ?sandbox: String?,
-                              ?persistent: bool) { (untyped, String?) -> untyped } -> Object
+      def add_event_handler: (String script, ?window_handle: String?, ?sandbox: String?, ?persistent: bool)
+                             { (untyped, String?) -> untyped } -> Object
 
       def remove_event_handler: (Object handle) -> nil
 
@@ -76,15 +74,11 @@ module Selenium
       def execute_pinned: (PinnedScript pinned, Array[untyped] args, String context, String? sandbox,
                            Numeric? timeout) -> untyped
 
-      def preload: (String source, String key) -> String
+      def preload: (String source, String key, bool run_on_load) -> String
 
       def invoke: (PinnedScript pinned) -> String
 
       def compile: (String source, String context) -> untyped
-
-      def install: (PinnedScript pinned) -> String
-
-      def keep: (String key) -> String
 
       def mutation_observer: (Array[Symbol] types) -> String
 

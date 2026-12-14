@@ -26,13 +26,12 @@ module Selenium
 
       class PinnedScript
         # @api private
-        attr_reader :id, :key, :source, :sandbox
+        attr_reader :id, :key, :sandbox
 
         # @api private
-        def initialize(id:, key:, source:, sandbox:)
+        def initialize(id:, key:, sandbox:)
           @id = id
           @key = key
-          @source = source
           @sandbox = sandbox
           @pinned = true
         end

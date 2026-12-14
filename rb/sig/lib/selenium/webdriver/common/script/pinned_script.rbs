@@ -26,11 +26,9 @@ module Selenium
 
         attr_reader key: String
 
-        attr_reader source: String
-
         attr_reader sandbox: String?
 
-        def initialize: (id: String, key: String, source: String, sandbox: String?) -> void
+        def initialize: (id: String, key: String, sandbox: String?) -> void
 
         def unpin!: () -> void
 

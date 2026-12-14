@@ -19,15 +19,7 @@ module Selenium
   module WebDriver
     class BiDi
       class ContextTree
-        class Entry
-          attr_reader window: String
-
-          attr_reader user_context: String
-
-          def initialize: (window: String, user_context: String) -> void
-        end
-
-        @entries: Hash[String, Entry]
+        @windows: Hash[String, String]
 
         @mutex: Thread::Mutex
 
@@ -37,11 +29,7 @@ module Selenium
 
         def top_level: (String context) -> String
 
-        def user_context: (String context) -> String
-
         private
-
-        def entry: (String context) -> Entry
 
         def created: (untyped info) -> void
 
