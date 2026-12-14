@@ -173,6 +173,50 @@ class NettyServerTest {
         .isTrue();
   }
 
+  @Test
+  void doesNotInterruptSessionDelete() throws Exception {
+    CountDownLatch interrupted = new CountDownLatch(1);
+    CountDownLatch completed = new CountDownLatch(1);
+    Config cfg = new MapConfig();
+    BaseServerOptions options = new BaseServerOptions(cfg);
+
+    Server<?> server =
+        new NettyServer(
+                options,
+                req -> {
+                  try {
+                    Thread.sleep(800);
+                  } catch (InterruptedException ex) {
+                    interrupted.countDown();
+                  }
+                  completed.countDown();
+                  return new HttpResponse();
+                })
+            .start();
+    ClientConfig config =
+        ClientConfig.defaultConfig()
+            .readTimeout(Duration.ofMillis(400))
+            .baseUri(server.getUrl().toURI());
+
+    // The client gives up before the delete has finished, as happens when a
+    // client process exits right after quitting. The delete must still run to
+    // completion so the session and its slot are released.
+    assertThatThrownBy(
+            () -> {
+              try (HttpClient client = HttpClient.Factory.createDefault().createClient(config)) {
+                HttpRequest request = new HttpRequest(DELETE, "/session/some-session-id");
+                request.setHeader("Accept", "*/*");
+                client.execute(request);
+              }
+            })
+        .isInstanceOf(TimeoutException.class);
+
+    assertThat(completed.await(2000, TimeUnit.MILLISECONDS))
+        .as("The session delete ran to completion")
+        .isTrue();
+    assertThat(interrupted.getCount()).as("The handling was not interrupted").isEqualTo(1);
+  }
+
   private void outputHeaders(HttpResponse res) {
     res.forEachHeader((name, value) -> System.out.printf("%s -> %s\n", name, value));
   }

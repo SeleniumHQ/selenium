@@ -17,6 +17,8 @@
 
 package org.openqa.selenium.netty.server;
 
+import static org.openqa.selenium.remote.http.HttpMethod.DELETE;
+
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import java.util.concurrent.CompletableFuture;
@@ -34,6 +36,7 @@ class SeleniumHandler extends SimpleChannelInboundHandler<HttpRequest> {
   private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool();
   private final HttpHandler seleniumHandler;
   private Future<?> lastOne;
+  private boolean lastRequestIsSessionDelete;
 
   public SeleniumHandler(HttpHandler seleniumHandler) {
     super(HttpRequest.class);
@@ -43,6 +46,7 @@ class SeleniumHandler extends SimpleChannelInboundHandler<HttpRequest> {
 
   @Override
   protected void channelRead0(ChannelHandlerContext ctx, HttpRequest msg) {
+    lastRequestIsSessionDelete = isSessionDelete(msg);
     lastOne =
         EXECUTOR.submit(() -> {
           HttpResponse res = seleniumHandler.execute(msg);
@@ -52,7 +56,34 @@ class SeleniumHandler extends SimpleChannelInboundHandler<HttpRequest> {
 
   @Override
   public void channelInactive(ChannelHandlerContext ctx) throws Exception {
-    lastOne.cancel(true);
+    // A session delete that has been received must run to completion even if the
+    // client disconnects before the response is written. Interrupting it abandons
+    // the delete part-way through, leaving the session (and its Grid slot) alive
+    // until the session timeout. Other requests are still interrupted so that
+    // work for a client that has gone away does not linger.
+    if (!lastRequestIsSessionDelete) {
+      lastOne.cancel(true);
+    }
     super.channelInactive(ctx);
+  }
+
+  private static boolean isSessionDelete(HttpRequest request) {
+    if (request.getMethod() != DELETE) {
+      return false;
+    }
+    String uri = request.getUri();
+    int queryIndex = uri.indexOf('?');
+    if (queryIndex != -1) {
+      uri = uri.substring(0, queryIndex);
+    }
+    int sessionIndex = uri.indexOf("/session/");
+    if (sessionIndex == -1) {
+      return false;
+    }
+    String sessionId = uri.substring(sessionIndex + "/session/".length());
+    if (sessionId.endsWith("/")) {
+      sessionId = sessionId.substring(0, sessionId.length() - 1);
+    }
+    return !sessionId.isEmpty() && sessionId.indexOf('/') == -1;
   }
 }
