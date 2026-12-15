@@ -15,8 +15,10 @@
 # specific language governing permissions and limitations
 # under the License.
 
+import os
 import subprocess
 import sys
+from contextlib import suppress
 from typing import Any
 
 import pytest
@@ -92,3 +94,41 @@ def test_start_process_windows_startupinfo_flags(monkeypatch) -> None:
     assert isinstance(start_info, subprocess.STARTUPINFO)
     assert start_info.dwFlags == subprocess.STARTF_USESHOWWINDOW
     assert start_info.wShowWindow == subprocess.SW_HIDE
+
+
+def test_stop_before_start_does_not_raise() -> None:
+    service = _CleanlyExitingService(executable_path="driver")
+
+    assert service.process is None
+    service.stop()
+
+
+def test_stop_does_not_close_external_log_output_fd(tmp_path) -> None:
+    fd = os.open(str(tmp_path / "external.log"), os.O_CREAT | os.O_RDWR)
+    try:
+        service = _CleanlyExitingService(executable_path="driver", log_output=fd)
+
+        service.stop()
+        service.stop()
+
+        # File descriptor must still be open for the caller.
+        os.fstat(fd)
+    finally:
+        # Prevent cleanup errors from masking a test error.
+        with suppress(OSError):
+            os.close(fd)
+
+
+def test_stop_closes_owned_log_output_path_and_is_idempotent(tmp_path) -> None:
+    log_path = tmp_path / "owned.log"
+    service = _CleanlyExitingService(executable_path="driver", log_output=str(log_path))
+
+    assert service.log_output is not None
+    assert not isinstance(service.log_output, int)
+    assert not service.log_output.closed
+
+    service.stop()
+    assert service.log_output.closed
+
+    # Calling stop() a second time should remain a safe no-op.
+    service.stop()
