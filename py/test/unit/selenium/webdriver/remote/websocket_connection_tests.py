@@ -16,6 +16,7 @@
 # under the License.
 
 import json
+import sys
 import threading
 import time
 
@@ -98,14 +99,10 @@ def test_recursion_error_in_message_callback_does_not_close_socket(monkeypatch, 
     monkeypatch.setattr(websocket_connection, "WebSocketApp", CallbackSocket)
     connection = WebSocketConnection("ws://localhost", timeout=5)
 
-    def fail_decode(_message):
-        raise RecursionError
-
     try:
         socket = connection._ws
-        with monkeypatch.context() as patch:
-            patch.setattr(websocket_connection.json, "loads", fail_decode)
-            socket.receive("{}")
+        depth = sys.getrecursionlimit() + 1
+        socket.receive("[" * depth + "0" + "]" * depth)
 
         assert not socket.closed.is_set()
         assert "exceeded Python's recursion limit" in caplog.text

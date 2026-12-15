@@ -250,7 +250,7 @@ class WebSocketConnection:
             try:
                 self._process_message(message)
             except RecursionError:
-                logger.warning("Ignoring a WebSocket message that exceeded Python's recursion limit")
+                logger.warning("Ignoring a WebSocket message that exceeded Python's recursion limit", exc_info=True)
 
         def on_error(ws, error):
             logger.debug(f"error: {error}")

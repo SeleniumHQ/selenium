@@ -108,7 +108,7 @@ class EventDispatcher:
         try:
             payload = params if payload_type is None else payload_type.from_json(params)
         except (BiDiSerializationError, RecursionError) as e:
-            logger.error("Dropped a %s payload that failed validation: %s", method, e)
+            logger.exception("Dropped a %s payload that failed validation: %s", method, e)
             return
         for listener in listeners:
             listener.dispatch(payload)
