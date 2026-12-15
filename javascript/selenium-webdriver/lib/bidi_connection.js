@@ -16,9 +16,6 @@
 // under the License.
 
 const BiDi = require('../bidi')
-const logging = require('./logging')
-
-const log_ = logging.getLogger('selenium.webdriver.bidi')
 
 /**
  * One BiDi connection per session, kept outside the WebDriver class itself so
@@ -36,7 +33,7 @@ const log_ = logging.getLogger('selenium.webdriver.bidi')
  */
 const connections = new WeakMap()
 
-// A failed connection is only logged, so that classic commands keep working.
+// A failed connection only warns, so that classic commands keep working.
 async function openBidiConnection(session) {
   if (!session.getCapabilities().get('webSocketUrl')) {
     return
@@ -44,7 +41,7 @@ async function openBidiConnection(session) {
   try {
     await connectionFor(session)
   } catch (err) {
-    log_.warning(`BiDi was requested but the WebSocket connection could not be established: ${err.message}`)
+    process.emitWarning(`Could not open the BiDi connection: ${err.message}`, 'BiDiConnectionWarning')
   }
 }
 

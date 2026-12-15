@@ -27,7 +27,6 @@ const { WebDriver } = require('selenium-webdriver/lib/webdriver')
 const { Session } = require('selenium-webdriver/lib/session')
 const { Capabilities } = require('selenium-webdriver/lib/capabilities')
 const command = require('selenium-webdriver/lib/command')
-const logging = require('selenium-webdriver/lib/logging')
 
 function startEchoServer() {
   return new Promise((resolve) => {
@@ -186,22 +185,14 @@ describe('bidi_connection', function () {
 
   for (const webSocketUrl of [true, 'http://127.0.0.1:4444']) {
     it(`createSession() warns and continues when webSocketUrl is ${webSocketUrl}`, async function () {
-      const logger = logging.getLogger('selenium.webdriver.bidi')
-      const warnings = []
-      const record = (entry) => warnings.push(entry.message)
-      logger.setLevel(logging.Level.WARNING)
-      logger.addHandler(record)
-      try {
-        const driver = WebDriver.createSession(newSessionExecutor({ webSocketUrl }), new Capabilities())
+      const warned = once(process, 'warning')
+      const driver = WebDriver.createSession(newSessionExecutor({ webSocketUrl }), new Capabilities())
 
-        assert.strictEqual((await driver.getSession()).getId(), 'test-session-id')
-        assert.strictEqual(warnings.length, 1)
-        assert.match(warnings[0], /did not return a valid webSocketUrl/)
-        await assert.rejects(getBidiConnection(driver), /did not return a valid webSocketUrl/)
-      } finally {
-        logger.removeHandler(record)
-        logger.setLevel(null)
-      }
+      assert.strictEqual((await driver.getSession()).getId(), 'test-session-id')
+      const [warning] = await warned
+      assert.strictEqual(warning.name, 'BiDiConnectionWarning')
+      assert.match(warning.message, /did not return a valid webSocketUrl/)
+      await assert.rejects(getBidiConnection(driver), /did not return a valid webSocketUrl/)
     })
   }
 
