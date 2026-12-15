@@ -18,6 +18,7 @@
 import os
 import subprocess
 import sys
+from contextlib import suppress
 from typing import Any
 
 import pytest
@@ -113,7 +114,9 @@ def test_stop_does_not_close_external_log_output_fd(tmp_path) -> None:
         # File descriptor must still be open for the caller.
         os.fstat(fd)
     finally:
-        os.close(fd)
+        # Prevent cleanup errors from masking a test error.
+        with suppress(OSError):
+            os.close(fd)
 
 
 def test_stop_closes_owned_log_output_path_and_is_idempotent(tmp_path) -> None:
