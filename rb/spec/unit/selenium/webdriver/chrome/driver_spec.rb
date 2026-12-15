@@ -46,6 +46,19 @@ module Selenium
           allow(Service).to receive_messages(new: service, executable_path: nil)
         end
 
+        it 'sends the Selenium user agent when discovering the DevTools WebSocket URL' do
+          allow(DriverFinder).to receive(:new).and_return(finder)
+          expect_request
+          driver = described_class.new
+          allow(driver).to receive(:devtools_address).and_return('http://127.0.0.1:9222')
+          websocket_url = 'ws://127.0.0.1:9222/devtools/browser/abc'
+          stub_request(:get, 'http://127.0.0.1:9222/json/version')
+            .with(headers: {'User-Agent' => ClientConfig.default_user_agent})
+            .to_return(body: {webSocketDebuggerUrl: websocket_url}.to_json)
+
+          expect(driver.send(:devtools_url)).to eq(websocket_url)
+        end
+
         it 'uses DriverFinder when provided Service without path' do
           allow(DriverFinder).to receive(:new).and_return(finder)
           expect_request

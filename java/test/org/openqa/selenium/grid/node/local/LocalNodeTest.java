@@ -23,9 +23,11 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.openqa.selenium.remote.Dialect.W3C;
+import static org.openqa.selenium.remote.http.HttpMethod.DELETE;
 import static org.openqa.selenium.remote.http.HttpMethod.GET;
 import static org.openqa.selenium.remote.http.HttpMethod.POST;
 
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -42,12 +44,15 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.ImmutableCapabilities;
 import org.openqa.selenium.NoSuchSessionException;
+import org.openqa.selenium.PersistentCapabilities;
 import org.openqa.selenium.RetrySessionRequestException;
+import org.openqa.selenium.SessionNotCreatedException;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.events.EventBus;
 import org.openqa.selenium.events.local.GuavaEventBus;
@@ -134,6 +139,68 @@ class LocalNodeTest {
     waitUntilNodeStopped(sessionId);
     assertThatExceptionOfType(NoSuchSessionException.class)
         .isThrownBy(() -> node.getSession(sessionId));
+  }
+
+  @Test
+  void stopsSessionWhenDeleteSessionCommandFails() throws URISyntaxException {
+    Tracer tracer = DefaultTestTracer.createTracer();
+    EventBus bus = new GuavaEventBus();
+    URI uri = new URI("http://localhost:1234");
+    Capabilities caps = new ImmutableCapabilities("browserName", "cheese");
+
+    class FailingHandler extends Session implements HttpHandler {
+      private FailingHandler(SessionId id, Capabilities capabilities) {
+        super(id, uri, new ImmutableCapabilities(), capabilities, Instant.now());
+      }
+
+      @Override
+      public HttpResponse execute(HttpRequest req) {
+        throw new UncheckedIOException(new IOException("Connection to the driver failed"));
+      }
+    }
+
+    LocalNode failingNode =
+        LocalNode.builder(tracer, bus, uri, uri, registrationSecret)
+            .add(caps, new TestSessionFactory(FailingHandler::new))
+            .build();
+    SessionId id = createSession(failingNode, caps);
+
+    assertThatExceptionOfType(UncheckedIOException.class)
+        .isThrownBy(
+            () -> failingNode.executeWebDriverCommand(new HttpRequest(DELETE, "/session/" + id)));
+
+    assertThat(failingNode.isSessionOwner(id)).isFalse();
+  }
+
+  @Test
+  void keepsDeleteSessionErrorWhenSessionWasAlreadyStopped() throws URISyntaxException {
+    Tracer tracer = DefaultTestTracer.createTracer();
+    EventBus bus = new GuavaEventBus();
+    URI uri = new URI("http://localhost:1234");
+    Capabilities caps = new ImmutableCapabilities("browserName", "cheese");
+    AtomicReference<LocalNode> nodeRef = new AtomicReference<>();
+
+    class StoppingHandler extends Session implements HttpHandler {
+      private StoppingHandler(SessionId id, Capabilities capabilities) {
+        super(id, uri, new ImmutableCapabilities(), capabilities, Instant.now());
+      }
+
+      @Override
+      public HttpResponse execute(HttpRequest req) {
+        nodeRef.get().stop(getId());
+        throw new UncheckedIOException(new IOException("Connection to the driver failed"));
+      }
+    }
+
+    nodeRef.set(
+        LocalNode.builder(tracer, bus, uri, uri, registrationSecret)
+            .add(caps, new TestSessionFactory(StoppingHandler::new))
+            .build());
+    SessionId id = createSession(nodeRef.get(), caps);
+
+    assertThatExceptionOfType(UncheckedIOException.class)
+        .isThrownBy(
+            () -> nodeRef.get().executeWebDriverCommand(new HttpRequest(DELETE, "/session/" + id)));
   }
 
   @Test
@@ -428,6 +495,100 @@ class LocalNodeTest {
   }
 
   @Test
+  void bidiNotRequestedOnBiDiDisabledNodeCreatesClassicSession() throws URISyntaxException {
+    URI uri = new URI("http://localhost:7890");
+    Capabilities stereotype = new ImmutableCapabilities("browserName", "chrome");
+    LocalNode localNode =
+        nodeWithBiDi(uri, false, stereotype, new RecordingSessionFactory(uri, stereotype, false));
+
+    Capabilities requested =
+        new PersistentCapabilities(stereotype).setCapability("webSocketUrl", false);
+    Either<WebDriverException, CreateSessionResponse> response =
+        localNode.newSession(new CreateSessionRequest(Set.of(W3C), requested, emptyMap()));
+
+    assertThatEither(response).isRight();
+    Capabilities capabilities = response.right().getSession().getCapabilities();
+    assertThat(capabilities.getCapability("webSocketUrl")).isNull();
+    Object bidiEnabled = capabilities.getCapability("se:bidiEnabled");
+    assertThat(bidiEnabled).isNotNull();
+    assertThat(Boolean.parseBoolean(bidiEnabled.toString())).isFalse();
+  }
+
+  @Test
+  void statusAdvertisesBiDiDisabledForEverySlotWhenNodeHasBiDiDisabled() throws URISyntaxException {
+    URI uri = new URI("http://localhost:7890");
+    Capabilities chrome = new ImmutableCapabilities("browserName", "chrome");
+    LocalNode localNode =
+        nodeWithBiDi(uri, false, chrome, new RecordingSessionFactory(uri, chrome, false));
+
+    assertThat(advertisedBiDi(localNode, "chrome")).isEqualTo(false);
+  }
+
+  @Test
+  void bidiRequestIsRefusedWhenNodeHasBiDiDisabled() throws URISyntaxException {
+    URI uri = new URI("http://localhost:7890");
+    Capabilities stereotype = new ImmutableCapabilities("browserName", "chrome");
+    RecordingSessionFactory factory = new RecordingSessionFactory(uri, stereotype, false);
+    LocalNode localNode = nodeWithBiDi(uri, false, stereotype, factory);
+
+    Either<WebDriverException, CreateSessionResponse> response =
+        localNode.newSession(
+            new CreateSessionRequest(Set.of(W3C), withBiDi(stereotype), emptyMap()));
+
+    assertThatEither(response).isLeft();
+    assertThat(response.left())
+        .isInstanceOf(SessionNotCreatedException.class)
+        .isNotInstanceOf(RetrySessionRequestException.class)
+        .hasMessageContaining("--enable-bidi");
+    assertThat(factory.session).isNull();
+    createSession(localNode, stereotype);
+  }
+
+  @Test
+  void bidiRequestIsRefusedWhenNoMatchingSlotSupportsBiDi() throws URISyntaxException {
+    URI uri = new URI("http://localhost:7890");
+    Capabilities stereotype = new ImmutableCapabilities("browserName", "cheese");
+    RecordingSessionFactory factory = new RecordingSessionFactory(uri, stereotype, false);
+    LocalNode localNode = nodeWithBiDi(uri, true, stereotype, factory);
+
+    Either<WebDriverException, CreateSessionResponse> response =
+        localNode.newSession(
+            new CreateSessionRequest(Set.of(W3C), withBiDi(stereotype), emptyMap()));
+
+    assertThatEither(response).isLeft();
+    assertThat(response.left())
+        .isInstanceOf(SessionNotCreatedException.class)
+        .isNotInstanceOf(RetrySessionRequestException.class)
+        .hasMessageContaining("no slot");
+    assertThat(factory.session).isNull();
+    createSession(localNode, stereotype);
+  }
+
+  @Test
+  void bidiRequestIsRefusedAndSessionStoppedWhenDriverReturnsNoWebSocketUrl()
+      throws URISyntaxException {
+    URI uri = new URI("http://localhost:7890");
+    Capabilities stereotype = new ImmutableCapabilities("browserName", "chrome");
+    RecordingSessionFactory factory = new RecordingSessionFactory(uri, stereotype, false);
+    LocalNode localNode = nodeWithBiDi(uri, true, stereotype, factory);
+
+    Either<WebDriverException, CreateSessionResponse> response =
+        localNode.newSession(
+            new CreateSessionRequest(Set.of(W3C), withBiDi(stereotype), emptyMap()));
+
+    assertThatEither(response).isLeft();
+    assertThat(response.left())
+        .isInstanceOf(SessionNotCreatedException.class)
+        .isNotInstanceOf(RetrySessionRequestException.class)
+        .hasMessageContaining("did not return a webSocketUrl");
+    HttpRequest deleteSession = factory.session.lastRequest;
+    assertThat(deleteSession.getMethod()).isEqualTo(DELETE);
+    assertThat(deleteSession.getUri()).isEqualTo("/session/" + factory.session.getId());
+    assertThat(factory.session.stopped).isTrue();
+    createSession(localNode, stereotype);
+  }
+
+  @Test
   void commandInterceptorIsCalledForEachWebDriverCommand() throws URISyntaxException {
     Tracer tracer = DefaultTestTracer.createTracer();
     EventBus bus = new GuavaEventBus();
@@ -622,6 +783,28 @@ class LocalNodeTest {
     return response.right().getSession().getId();
   }
 
+  private LocalNode nodeWithBiDi(
+      URI uri, boolean bidiEnabled, Capabilities stereotype, SessionFactory factory) {
+    return LocalNode.builder(
+            DefaultTestTracer.createTracer(), new GuavaEventBus(), uri, uri, registrationSecret)
+        .enableBiDi(bidiEnabled)
+        .add(stereotype, factory)
+        .build();
+  }
+
+  private static Capabilities withBiDi(Capabilities capabilities) {
+    return new PersistentCapabilities(capabilities).setCapability("webSocketUrl", true);
+  }
+
+  private static Object advertisedBiDi(LocalNode node, String browserName) {
+    return node.getStatus().getSlots().stream()
+        .map(Slot::getStereotype)
+        .filter(stereotype -> browserName.equals(stereotype.getBrowserName()))
+        .findFirst()
+        .orElseThrow()
+        .getCapability("se:bidiEnabled");
+  }
+
   /**
    * An {@link ActiveSession} that records the last request it was asked to execute, so tests can
    * assert whether a file command was forwarded to the session. Its {@link #isRemoteFileSystem()}
@@ -631,6 +814,7 @@ class LocalNodeTest {
   private static class RecordingActiveSession extends BaseActiveSession {
     private final boolean remoteFileSystem;
     private volatile HttpRequest lastRequest;
+    private volatile boolean stopped;
 
     RecordingActiveSession(
         SessionId id,
@@ -649,7 +833,7 @@ class LocalNodeTest {
 
     @Override
     public void stop() {
-      // Do nothing.
+      stopped = true;
     }
 
     @Override

@@ -157,8 +157,10 @@ class _ProxyDescriptor:
     def __set__(self, obj, value):
         if not isinstance(value, Proxy):
             raise InvalidArgumentException("Only Proxy objects can be passed in.")
+        # Convert first so a proxy that fails validation leaves the previous proxy and capability in place.
+        capabilities = value.to_capabilities()
         obj._proxy = value
-        obj._caps[self.name] = value.to_capabilities()
+        obj._caps[self.name] = capabilities
 
 
 class BaseOptions(metaclass=ABCMeta):

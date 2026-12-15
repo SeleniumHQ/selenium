@@ -63,3 +63,43 @@ def test_user_welcome_page_can_be_overridden():
     profile.set_preference("startup.homepage_welcome_url", "http://example.com")
 
     assert 'user_pref("startup.homepage_welcome_url", "http://example.com");' in generated_prefs(profile)
+
+
+def test_skips_comments_and_blank_lines_in_existing_user_js(tmp_path):
+    (tmp_path / "user.js").write_text(
+        '// managed by our test infra\n\nuser_pref("browser.startup.homepage", "about:blank");\n',
+        encoding="utf-8",
+    )
+
+    prefs = generated_prefs(FirefoxProfile(str(tmp_path)))
+
+    assert prefs == ['user_pref("browser.startup.homepage", "about:blank");']
+
+
+def test_ignores_commented_out_preferences_in_existing_user_js(tmp_path):
+    (tmp_path / "user.js").write_text(
+        '// user_pref("security.csp.enable", true);\nuser_pref("browser.startup.homepage", "about:blank");\n',
+        encoding="utf-8",
+    )
+
+    prefs = generated_prefs(FirefoxProfile(str(tmp_path)))
+
+    assert prefs == ['user_pref("browser.startup.homepage", "about:blank");']
+
+
+def test_reads_existing_preference_without_space_after_comma(tmp_path):
+    (tmp_path / "user.js").write_text('user_pref("devtools.debugger.remote-enabled",true);\n', encoding="utf-8")
+
+    prefs = generated_prefs(FirefoxProfile(str(tmp_path)))
+
+    assert prefs == ['user_pref("devtools.debugger.remote-enabled", true);']
+
+
+def test_set_preference_overrides_existing_profile_preference(tmp_path):
+    (tmp_path / "user.js").write_text('user_pref("security.csp.enable", true);\n', encoding="utf-8")
+    profile = FirefoxProfile(str(tmp_path))
+    profile.set_preference("security.csp.enable", False)
+
+    prefs = generated_prefs(profile)
+
+    assert prefs == ['user_pref("security.csp.enable", false);']

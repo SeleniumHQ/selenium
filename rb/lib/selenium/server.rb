@@ -179,7 +179,7 @@ module Selenium
       return false unless @process&.alive? && socket_connected?
 
       Net::HTTP.start(@host, @port, open_timeout: 2, read_timeout: 2) do |http|
-        response = http.get('/status')
+        response = http.get('/status', {'User-Agent' => WebDriver::ClientConfig.default_user_agent})
         return false unless response.is_a?(Net::HTTPSuccess)
 
         status = JSON.parse(response.body)

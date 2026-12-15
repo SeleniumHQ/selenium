@@ -230,7 +230,7 @@ class Service(ABC):
             start_info = None
             if sys.platform == "win32":
                 start_info = subprocess.STARTUPINFO()
-                start_info.dwFlags = subprocess.CREATE_NEW_CONSOLE | subprocess.STARTF_USESHOWWINDOW
+                start_info.dwFlags = subprocess.STARTF_USESHOWWINDOW
                 start_info.wShowWindow = subprocess.SW_HIDE
 
             self.process = subprocess.Popen(

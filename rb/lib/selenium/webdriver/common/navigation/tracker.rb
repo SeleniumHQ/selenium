@@ -101,7 +101,7 @@ module Selenium
         def await_prompt_closed(window)
           deadline = now + NAVIGATION_START
           @mutex.synchronize do
-            @changed.wait(@mutex, deadline - now) while @prompts.include?(window) && deadline > now
+            @changed.wait(@mutex, [deadline - now, 0].max) while @prompts.include?(window) && deadline > now
           end
           nil
         end
@@ -227,8 +227,9 @@ module Selenium
           @document.stop(record.context) if @mutex.synchronize { record.committed }
         end
 
+        # The clock moves between the check and the wait, and JRuby raises for a negative wait
         def wait_for_change(seen, deadline)
-          @mutex.synchronize { @changed.wait(@mutex, deadline - now) if seen == @version && deadline > now }
+          @mutex.synchronize { @changed.wait(@mutex, [deadline - now, 0].max) if seen == @version && deadline > now }
         end
 
         def in_window?(context, window)
