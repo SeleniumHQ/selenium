@@ -569,15 +569,18 @@ pin_browsers_extension = module_extension(
 """
 
     versions = {
-        "CHROME_MAJOR_VERSION": stable_chrome_info["version"],
-        "CHROME_BETA_MAJOR_VERSION": beta_chrome_info["version"],
-        "EDGE_MAJOR_VERSION": edge_version,
-        "FIREFOX_MAJOR_VERSION": firefox_version,
-        "FIREFOX_BETA_MAJOR_VERSION": firefox_beta_version,
+        "CHROME": stable_chrome_info["version"],
+        "CHROME_BETA": beta_chrome_info["version"],
+        "EDGE": edge_version,
+        "FIREFOX": firefox_version,
+        "FIREFOX_BETA": firefox_beta_version,
     }
     versions_content = generated_note("#", "scripts/pinned_browsers.py", "bazel run //scripts:pinned_browsers")
     versions_content += "\n\n" + "".join(
-        f'{name} = "{version.split(".")[0]}"\n' for name, version in versions.items() if version
+        f'{name}_MAJOR_VERSION = "{version.split(".")[0]}"\n'
+        f'{name}_VERSION = "{version}"\n'
+        for name, version in versions.items()
+        if version
     )
 
     common_dir = Path(os.path.realpath(__file__)).parent.parent / "common"

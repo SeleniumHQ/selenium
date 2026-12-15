@@ -44,9 +44,11 @@ import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ConditionEvaluationResult;
 import org.junit.jupiter.api.extension.ExecutionCondition;
 import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.ExtensionContext.Namespace;
 import org.junit.jupiter.api.extension.TestExecutionExceptionHandler;
 import org.junit.jupiter.api.extension.TestWatcher;
 import org.openqa.selenium.Capabilities;
+import org.openqa.selenium.HasCapabilities;
 import org.openqa.selenium.NoSuchSessionException;
 import org.openqa.selenium.NoSuchWindowException;
 import org.openqa.selenium.OutputType;
@@ -69,6 +71,9 @@ public class SeleniumExtension
 
   private static final ThreadLocal<SeleniumExtension.Instances> instances = new ThreadLocal<>();
   private static final Logger LOG = Logger.getLogger(SeleniumExtension.class.getName());
+  private static final Namespace EXPECTED_FAILURE_NAMESPACE =
+      Namespace.create(SeleniumExtension.class);
+  private static final String EXPECTED_FAILURE_KEY = "failedWithExpectedFailure";
   protected static final ThreadLocal<String> testName = new ThreadLocal<>();
 
   private final Duration regularWait;
@@ -78,7 +83,6 @@ public class SeleniumExtension
   private final CaptureLoggingRule captureLoggingRule = new CaptureLoggingRule();
   private boolean failedWithNotYetImplemented = false;
   private boolean failedWithRemoteBuild = false;
-  private boolean failedWithExpectedFailure = false;
 
   public SeleniumExtension() {
     this(Duration.ofSeconds(10), Duration.ofSeconds(5));
@@ -97,6 +101,7 @@ public class SeleniumExtension
     captureLoggingRule.startLogCapture();
     nullDriver = false;
     testName.set(displayName(context));
+    context.getStore(EXPECTED_FAILURE_NAMESPACE).put(EXPECTED_FAILURE_KEY, false);
 
     // ManageDriverRule.starting
     Browser current = Objects.requireNonNull(Browser.detect());
@@ -131,9 +136,6 @@ public class SeleniumExtension
 
     // Remote builds
     failedWithRemoteBuild = false;
-
-    // Expected failures
-    failedWithExpectedFailure = false;
   }
 
   @NonNull
@@ -162,8 +164,11 @@ public class SeleniumExtension
     LOG.info(() -> "<<< Finished  " + displayName(context));
 
     // ExpectedFailureRule
-    Optional<ExpectedFailure> matchingExpectedFailure = ExpectedFailureMatcher.findMatch(context);
-    if (matchingExpectedFailure.isPresent() && !failedWithExpectedFailure) {
+    Optional<ExpectedFailure> matchingExpectedFailure =
+        ExpectedFailureMatcher.findMatch(context, currentCapabilities());
+    if (context.getExecutionException().isEmpty()
+        && matchingExpectedFailure.isPresent()
+        && !failedWithExpectedFailure(context)) {
       Optional<Class<?>> testClass = context.getTestClass();
       Optional<Method> testMethod = context.getTestMethod();
       Browser current = Objects.requireNonNull(Browser.detect());
@@ -221,7 +226,8 @@ public class SeleniumExtension
         findAnnotation(testMethod, NoDriverAfterTest.class);
     if (noDriverAfterTest.isPresent()) {
       NoDriverAfterTest annotation = noDriverAfterTest.get();
-      if (!annotation.failedOnly() && current.matches(annotation.value())) {
+      if ((!annotation.failedOnly() || failedWithExpectedFailure(context))
+          && current.matches(annotation.value())) {
         System.out.println("Restarting driver after succeeded test " + context.getDisplayName());
         removeDriver();
       }
@@ -275,9 +281,13 @@ public class SeleniumExtension
   @Override
   public void handleTestExecutionException(ExtensionContext context, Throwable throwable)
       throws Throwable {
+    if (isAbortedExecution(throwable)) {
+      throw throwable;
+    }
+
     // ExpectedFailureRule
-    if (!isAbortedExecution(throwable) && ExpectedFailureMatcher.matches(context)) {
-      failedWithExpectedFailure = true;
+    if (ExpectedFailureMatcher.matches(context, currentCapabilities())) {
+      context.getStore(EXPECTED_FAILURE_NAMESPACE).put(EXPECTED_FAILURE_KEY, true);
     }
 
     // NotYetImplementedRule
@@ -292,12 +302,27 @@ public class SeleniumExtension
       failedWithRemoteBuild = true;
     }
 
-    if (failedWithExpectedFailure || failedWithNotYetImplemented || failedWithRemoteBuild) {
+    if (failedWithExpectedFailure(context)
+        || failedWithNotYetImplemented
+        || failedWithRemoteBuild) {
       // Expected failures.
       return;
     }
 
     throw throwable;
+  }
+
+  private static boolean failedWithExpectedFailure(ExtensionContext context) {
+    return Boolean.TRUE.equals(
+        context.getStore(EXPECTED_FAILURE_NAMESPACE).get(EXPECTED_FAILURE_KEY, Boolean.class));
+  }
+
+  private static Optional<Capabilities> currentCapabilities() {
+    Instances current = instances.get();
+    if (current != null && current.driver instanceof HasCapabilities) {
+      return Optional.of(((HasCapabilities) current.driver).getCapabilities());
+    }
+    return Optional.empty();
   }
 
   public <T> T waitUntil(Function<? super WebDriver, T> condition) {
