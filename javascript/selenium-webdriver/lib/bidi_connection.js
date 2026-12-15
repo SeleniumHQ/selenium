@@ -67,8 +67,9 @@ async function createConnection(session) {
     throw new Error('WebDriver instance must support BiDi protocol')
   }
   // A browser without BiDi support can echo back the requested `true` instead of a URL.
-  if (!/^wss?:\/\//i.test(webSocketUrl)) {
-    throw new Error(`the remote end did not return a valid webSocketUrl: ${webSocketUrl}`)
+  // The value is left out of the message because a URL can contain credentials.
+  if (!/^wss?:\/\//i.test(webSocketUrl) || !URL.canParse(webSocketUrl)) {
+    throw new Error('the remote end did not return a valid webSocketUrl')
   }
   const bidi = new BiDi(webSocketUrl.replace('localhost', '127.0.0.1'))
   await bidi.waitForConnection()

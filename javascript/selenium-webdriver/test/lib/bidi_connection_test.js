@@ -168,10 +168,11 @@ describe('bidi_connection', function () {
 
     const driver = WebDriver.createSession(newSessionExecutor({ webSocketUrl: started.url }), new Capabilities())
     await driver.getSession()
+    // Checked before getBidiConnection(), which would open a missing connection itself.
+    assert.strictEqual(connections, 1, 'the connection should already be open')
 
-    const connection = await getBidiConnection(driver)
-    assert.strictEqual(connection.isConnected, true, 'the handshake should already have completed')
-    assert.strictEqual(connections, 1)
+    await getBidiConnection(driver)
+    assert.strictEqual(connections, 1, 'the open connection should be reused')
 
     await driver.quit()
   })
@@ -183,7 +184,7 @@ describe('bidi_connection', function () {
     await assert.rejects(getBidiConnection(driver), /must support BiDi/)
   })
 
-  for (const webSocketUrl of [true, 'http://127.0.0.1:4444']) {
+  for (const webSocketUrl of [true, 'http://user:secret@127.0.0.1:4444', 'ws://user:secret@127.0.0.1:bad']) {
     it(`createSession() warns and continues when webSocketUrl is ${webSocketUrl}`, async function () {
       const warned = once(process, 'warning')
       const driver = WebDriver.createSession(newSessionExecutor({ webSocketUrl }), new Capabilities())
@@ -191,7 +192,7 @@ describe('bidi_connection', function () {
       assert.strictEqual((await driver.getSession()).getId(), 'test-session-id')
       const [warning] = await warned
       assert.strictEqual(warning.name, 'BiDiConnectionWarning')
-      assert.match(warning.message, /did not return a valid webSocketUrl/)
+      assert.match(warning.message, /did not return a valid webSocketUrl$/)
       await assert.rejects(getBidiConnection(driver), /did not return a valid webSocketUrl/)
     })
   }
