@@ -1289,19 +1289,59 @@ def test_a_staged_body_is_visible_to_every_later_handler():
     assert seen == ["staged"]
 
 
-def test_a_failed_collector_install_removes_the_intercept_it_left_behind():
-    """Otherwise matching requests block on an intercept no handler resolves."""
+def test_the_collector_is_installed_before_the_intercept():
+    """A request the intercept pauses before a collector exists has no body to read."""
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_request_handler(lambda request: None, collect_body=True)
+
+    installed = [c["method"] for c in conn.commands if c["method"].startswith("network.add")]
+    assert installed == ["network.addDataCollector", "network.addIntercept"]
+
+
+def test_a_failed_collector_install_adds_no_intercept():
     conn = FakeConnection(fail_methods={"network.addDataCollector"})
     network = Network(FakeDriver(conn))
 
     with pytest.raises(RuntimeError, match="addDataCollector"):
         network.add_request_handler(lambda request: None, collect_body=True)
 
-    assert conn.commands_named("network.removeIntercept") == [
-        {"method": "network.removeIntercept", "params": {"intercept": "intercept-1"}}
-    ]
+    assert conn.commands_named("network.addIntercept") == []
     assert len(conn.commands_named("session.unsubscribe")) == 1
     assert [callback_id for callback_id, _ in conn.removed_callbacks] == [conn.added_callbacks[0][0]]
+
+
+def test_a_failed_intercept_install_removes_the_collector_it_left_behind():
+    conn = FakeConnection(fail_methods={"network.addIntercept"})
+    network = Network(FakeDriver(conn))
+
+    with pytest.raises(RuntimeError, match="addIntercept"):
+        network.add_request_handler(lambda request: None, collect_body=True)
+
+    assert conn.commands_named("network.removeDataCollector") == [
+        {"method": "network.removeDataCollector", "params": {"collector": "collector-1"}}
+    ]
+    assert len(conn.commands_named("session.unsubscribe")) == 1
+
+
+@pytest.mark.parametrize("read_inside", [True, False])
+def test_a_request_kept_after_its_handler_returns_cannot_read_the_collected_body(read_inside):
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    kept = []
+
+    def keep(request):
+        if read_inside:
+            assert request.body == "collected body"
+        kept.append(request)
+
+    network.add_request_handler(keep, collect_body=True)
+    dispatch_event(conn, make_before_request_event(method="POST", body_size=14))
+    fetches = len(conn.commands_named("network.getData"))
+
+    assert kept[0].body is None
+    assert len(conn.commands_named("network.getData")) == fetches
 
 
 def test_removal_can_be_retried_after_the_collector_fails_to_uninstall():
@@ -2424,3 +2464,194 @@ def test_handlers_listen_through_the_generated_listeners():
         ("network.beforeRequestSent#1", "network.beforeRequestSent")
     ]
     assert conn.removed_callbacks == [("network.beforeRequestSent#1", "network.beforeRequestSent")]
+
+
+# --------------------------------------------------------------------------
+# Review follow-ups
+# --------------------------------------------------------------------------
+
+
+def test_an_event_blocked_by_an_intercept_removed_meanwhile_is_still_continued():
+    """Removing an intercept does not release a request it already blocked."""
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    handle = network.add_request_handler(lambda request: request.fail())
+    listener = conn.added_callbacks[-1][2]
+
+    network.remove_request_handler(handle)
+    listener(make_before_request_event(intercepts=("intercept-1",)))
+
+    assert conn.commands_named("network.failRequest") == []
+    assert [c["params"]["request"] for c in conn.commands_named("network.continueRequest")] == ["req-1"]
+
+
+def test_an_event_blocked_by_the_removed_extra_headers_intercept_is_still_continued():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    network.add_extra_header("x-test", "1")
+    listener = conn.added_callbacks[-1][2]
+
+    network.clear_extra_headers()
+    listener(make_before_request_event(intercepts=("intercept-1",)))
+
+    assert [c["params"]["request"] for c in conn.commands_named("network.continueRequest")] == ["req-1"]
+
+
+@pytest.mark.usefixtures("earlier_dispatch")
+def test_a_rejected_request_submit_fails_the_request_instead_of_leaving_it_blocked():
+    conn = FakeConnection(fail_methods={"network.continueRequest"})
+    network = Network(FakeDriver(conn))
+
+    network.add_request_handler(lambda request: request.submit(url="https://example.com/elsewhere"))
+    dispatch_event(conn, make_before_request_event())
+
+    assert [c["params"]["request"] for c in conn.commands_named("network.failRequest")] == ["req-1"]
+
+
+@pytest.mark.usefixtures("earlier_dispatch")
+def test_a_rejected_response_submit_fails_the_response_instead_of_leaving_it_blocked():
+    conn = FakeConnection(fail_methods={"network.continueResponse"})
+    network = Network(FakeDriver(conn))
+
+    network.add_response_handler(lambda response: response.submit(status=204))
+    dispatch_event(conn, make_response_started_event())
+
+    assert [c["params"]["request"] for c in conn.commands_named("network.failRequest")] == ["req-1"]
+
+
+@pytest.mark.usefixtures("earlier_dispatch")
+def test_an_accepted_submit_is_not_sent_again():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_request_handler(lambda request: request.submit())
+    dispatch_event(conn, make_before_request_event())
+
+    assert len(conn.commands_named("network.continueRequest")) == 1
+
+
+def test_a_handler_added_while_the_last_one_is_removed_keeps_its_listener():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    handle = network.add_request_handler(lambda request: None)
+    remove_intercept = network._remove_intercept
+    adding = threading.Thread(target=network._request_handlers.add_handler, args=(None, lambda request: None))
+
+    def remove_while_another_thread_adds(intercept_id):
+        adding.start()
+        adding.join(timeout=0.2)
+        # Still waiting, so it cannot have seen the subscription about to be released.
+        assert adding.is_alive()
+        remove_intercept(intercept_id)
+
+    network._remove_intercept = remove_while_another_thread_adds
+    network.remove_request_handler(handle)
+    adding.join(timeout=5)
+
+    assert not adding.is_alive()
+    assert len(conn.added_callbacks) == 2
+    assert [listener_id for listener_id, _ in conn.removed_callbacks] == [conn.added_callbacks[0][0]]
+
+
+def test_response_and_authentication_handlers_are_still_removed_by_handler_id_keyword():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.remove_response_handler(handler_id=network.add_response_handler(lambda response: None))
+    network.remove_authentication_handler(handler_id=network.add_authentication_handler(lambda challenge: None))
+
+    assert len(conn.commands_named("network.removeIntercept")) == 2
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://example.com/item?id=7", True),
+        ("https://example.com/item?id=77", False),
+        ("https://example.com/item", False),
+    ],
+)
+def test_a_question_mark_after_the_query_delimiter_is_a_wildcard(url, expected):
+    patterns = normalize_url_patterns("https://example.com/item?id=?")
+
+    assert patterns.matches(url) is expected
+
+
+def test_an_exact_query_is_still_left_to_the_remote_end():
+    patterns = normalize_url_patterns("https://example.com/item?id=7")
+
+    assert patterns.matchers == []
+    assert [pattern.as_json() for pattern in patterns.wire] == [
+        {"type": "string", "pattern": "https://example.com/item?id=7"}
+    ]
+
+
+def test_a_malformed_exact_pattern_is_rejected_alongside_a_glob_that_intercepts_everything():
+    """The glob keeps every pattern off the wire, so the remote end never gets to reject it."""
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    with pytest.raises(ValueError, match="neither a glob nor an absolute URL"):
+        network.add_request_handler(["**/api/**", "example.com/orders"], lambda request: None)
+
+    assert conn.commands == []
+
+
+@pytest.mark.parametrize("option", [{"window_handle": "window-1"}, {"user_context": "default"}, {"collect_body": True}])
+def test_the_phase_based_form_rejects_options_it_cannot_honor(option):
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    with pytest.raises(ValueError, match=next(iter(option))):
+        network.add_request_handler("before_request_sent", lambda request: None, **option)
+
+    assert conn.commands == []
+
+
+@pytest.mark.parametrize("cookies", [[{"name": "c", "value": "3"}], []])
+def test_replacing_a_response_body_and_its_cookies_drops_the_original_cookies(cookies):
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    kept = {"name": "content-type", "value": {"type": "string", "value": "text/html"}}
+    headers = [kept, {"name": "Set-Cookie", "value": {"type": "string", "value": "a=1"}}]
+
+    def replace(response):
+        response.set_cookies(cookies)
+        response.set_body("replaced")
+
+    network.add_response_handler(replace)
+    dispatch_event(conn, make_response_started_event(headers=headers))
+
+    params = conn.commands_named("network.provideResponse")[0]["params"]
+    assert params["headers"] == [kept]
+    assert [cookie["name"] for cookie in params["cookies"]] == [cookie["name"] for cookie in cookies]
+
+
+def test_an_escaped_asterisk_is_a_literal_the_remote_end_matches():
+    patterns = normalize_url_patterns("https://example.com/a\\*b")
+
+    assert patterns.matchers == []
+    assert [pattern.as_json() for pattern in patterns.wire] == [
+        {"type": "string", "pattern": "https://example.com/a\\*b"}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://example.com/a*b", True),
+        ("https://example.com/axb", False),
+        ("https://shop.example.org/x", True),
+    ],
+)
+def test_an_escaped_asterisk_stays_literal_alongside_a_glob(url, expected):
+    patterns = normalize_url_patterns(["https://example.com/a\\*b", "https://*.example.org/**"])
+
+    assert patterns.matches(url) is expected
+
+
+def test_an_escaped_asterisk_inside_a_glob_is_literal():
+    patterns = normalize_url_patterns("https://example.com/*/a\\*b")
+
+    assert patterns.matches("https://example.com/v1/a*b")
+    assert not patterns.matches("https://example.com/v1/axb")

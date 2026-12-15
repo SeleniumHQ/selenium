@@ -179,6 +179,12 @@ class Network:
         ):
             patterns = event if event is not None else url_patterns
             return self._request_handlers.add_handler(patterns, callback, **scope)
+        unsupported = [name for name, value in scope.items() if value]
+        if unsupported:
+            raise ValueError(
+                f"The deprecated phase-based add_request_handler(event, callback) form does not support "
+                f"{', '.join(unsupported)}; use add_request_handler(url_patterns, callback) instead"
+            )
         warnings.warn(
             "The phase-based add_request_handler(event, callback) form is deprecated, "
             "use add_request_handler(callback) or add_request_handler(url_patterns, callback) instead",
@@ -260,10 +266,10 @@ class Network:
             raise TypeError("add_response_handler requires a callable handler")
         return self._response_handlers.add_handler(url_patterns, callback, **scope)
 
-    def remove_response_handler(self, handle) -> None:
+    def remove_response_handler(self, handler_id) -> None:
         """Remove a response handler by the handle ``add_response_handler`` returned."""
         self._drain_handler_errors()
-        self._response_handlers.remove_handler(handle)
+        self._response_handlers.remove_handler(handler_id)
 
     def clear_response_handlers(self) -> None:
         """Remove every response handler."""
@@ -355,10 +361,10 @@ class Network:
             url_patterns, _authenticate, window_handle=window_handle, user_context=user_context
         )
 
-    def remove_authentication_handler(self, handle) -> None:
+    def remove_authentication_handler(self, handler_id) -> None:
         """Remove an authentication handler by the handle it was added with."""
         self._drain_handler_errors()
-        self._auth_handlers.remove_handler(handle)
+        self._auth_handlers.remove_handler(handler_id)
 
     def clear_authentication_handlers(self) -> None:
         """Remove every authentication handler."""

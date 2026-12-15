@@ -257,13 +257,27 @@ def _or_unset(value: Any) -> Any:
 # --------------------------------------------------------------------------
 
 
+def _without_escapes(pattern: str) -> str:
+    """The pattern with each backslash escape removed, so only wildcards that act as such remain."""
+    return re.sub(r"\\.", "", pattern, flags=re.DOTALL)
+
+
+def _unescape(pattern: str) -> str:
+    """Resolve backslash escapes the way the remote end does for a ``network.UrlPatternString``."""
+    return re.sub(r"\\(.)", r"\1", pattern, flags=re.DOTALL)
+
+
 def _is_glob(pattern: Any) -> bool:
     if not isinstance(pattern, str):
         return False
-    if "*" in pattern:
+    # An escaped "*" is the protocol's spelling of a literal one, which the remote end matches.
+    unescaped = _without_escapes(pattern)
+    if "*" in unescaped:
         return True
-    # In a URL a "?" starts the query, which the remote end evaluates exactly.
-    return "?" in pattern and "://" not in pattern
+    if "://" not in unescaped:
+        return "?" in unescaped
+    # In a URL the first "?" starts the query; a later one is the single-character wildcard.
+    return unescaped.count("?") > 1
 
 
 def _glob_source(pattern: str, segmented: bool) -> str:
@@ -272,7 +286,10 @@ def _glob_source(pattern: str, segmented: bool) -> str:
     i = 0
     while i < len(pattern):
         char = pattern[i]
-        if char == "*":
+        if char == "\\" and i + 1 < len(pattern):
+            parts.append(re.escape(pattern[i + 1]))
+            i += 2
+        elif char == "*":
             if pattern[i : i + 2] == "**":
                 parts.append(".*")
                 i += 2
@@ -486,7 +503,7 @@ def _string_matcher(value: str) -> Callable[[str], bool]:
         return lambda url: regex.match(url) is not None
     # The remote end parses an exact pattern before comparing, so
     # "https://Example.com" matches "https://example.com:443/".
-    expected = _comparable_url(value)
+    expected = _comparable_url(_unescape(value))
     return lambda url: _comparable_url(url) == expected
 
 
@@ -547,7 +564,14 @@ def _python_matched_url_patterns(values: list) -> _UrlPatterns:
                 matchers.append(_string_matcher(url_pattern.pattern))
         else:
             matchers.append(_string_matcher(value))
-            url_pattern = _glob_to_url_pattern(value) if _is_glob(value) else _url_pattern_from_string(value)
+            if _is_glob(value):
+                url_pattern = _glob_to_url_pattern(value)
+            else:
+                # Checked here because a glob that intercepts everything keeps this
+                # pattern off the wire, where the remote end would have rejected it.
+                if not urlsplit(_unescape(value)).scheme:
+                    raise ValueError(f"URL pattern '{value}' is neither a glob nor an absolute URL")
+                url_pattern = _url_pattern_from_string(value)
         if url_pattern is None:
             # One pattern that cannot be pre-filtered means intercepting everything.
             intercept_everything = True
@@ -838,8 +862,8 @@ class Request(_Event):
         self.submit(url=url, method=method, headers=headers, cookies=cookies, body=body)
 
     def _execute_continue(self) -> None:
-        self._handled = True
         if self._intercepted_url.startswith("data:"):
+            self._handled = True
             return
         mutations = self._mutations
         headers = mutations.get("headers")
@@ -855,16 +879,18 @@ class Request(_Event):
             cookies=_cookie_header_records(mutations["cookies"]) if "cookies" in mutations else UNSET,
             body=_bytes_value(mutations["body"]) if "body" in mutations else UNSET,
         )
+        # Marked only once the remote end accepted the command, so a rejected
+        # one still gets resolved rather than leaving the request blocked.
+        self._handled = True
 
     def _execute_fail(self) -> None:
+        if not self._intercepted_url.startswith("data:"):
+            self._commands.fail_request(request=self._request_id)
         self._handled = True
-        if self._intercepted_url.startswith("data:"):
-            return
-        self._commands.fail_request(request=self._request_id)
 
     def _execute_provide_response(self) -> None:
-        self._handled = True
         if self._intercepted_url.startswith("data:"):
+            self._handled = True
             return
         stub = self._stub or {}
         self._commands.provide_response(
@@ -874,6 +900,7 @@ class Request(_Event):
             headers=_header_records(stub["headers"]) if stub.get("headers") is not None else UNSET,
             body=_bytes_value(stub["body"]) if stub.get("body") is not None else UNSET,
         )
+        self._handled = True
 
     def _resolve(self) -> None:
         """Issue exactly one command for the settled (or unsettled) event."""
@@ -1048,8 +1075,8 @@ class Response(_Event):
         self.submit(status=status, reason_phrase=reason_phrase, headers=headers, cookies=cookies)
 
     def _execute_continue(self) -> None:
-        self._handled = True
         if self.url.startswith("data:"):
+            self._handled = True
             return
         mutations = self._mutations
         self._commands.continue_response(
@@ -1059,16 +1086,18 @@ class Response(_Event):
             headers=_header_records(mutations["headers"]) if "headers" in mutations else UNSET,
             cookies=_set_cookie_header_records(mutations["cookies"]) if "cookies" in mutations else UNSET,
         )
+        # Marked only once the remote end accepted the command, so a rejected
+        # one still gets resolved rather than leaving the response blocked.
+        self._handled = True
 
     def _execute_fail(self) -> None:
+        if not self.url.startswith("data:"):
+            self._commands.fail_request(request=self._request_id)
         self._handled = True
-        if self.url.startswith("data:"):
-            return
-        self._commands.fail_request(request=self._request_id)
 
     def _execute_provide_response(self) -> None:
-        self._handled = True
         if self.url.startswith("data:"):
+            self._handled = True
             return
         # A replacement response replaces everything, so carry over the
         # current (possibly mutated) status and headers alongside the body.
@@ -1077,7 +1106,12 @@ class Response(_Event):
         if "headers" in self._mutations:
             headers = _header_records(self.headers)
         else:
-            headers = self._original_header_records or UNSET
+            records = self._original_header_records
+            if "cookies" in self._mutations:
+                # The remote end appends the replacement cookies to these headers,
+                # so the cookies being replaced must not be carried over.
+                records = [record for record in records if record.name.lower() != "set-cookie"]
+            headers = records or UNSET
         self._commands.provide_response(
             request=self._request_id,
             status_code=_or_unset(self.status),
@@ -1086,6 +1120,7 @@ class Response(_Event):
             cookies=_set_cookie_header_records(self._mutations["cookies"]) if "cookies" in self._mutations else UNSET,
             body=_bytes_value(self.body) if self.body is not None else UNSET,
         )
+        self._handled = True
 
     def _execute_submit(self) -> None:
         if "body" not in self._mutations:
@@ -1098,7 +1133,6 @@ class Response(_Event):
             # continue with the remaining mutations rather than leaving the
             # response blocked and stalling the page.
             logger.exception("Replacing the response body failed; continuing the response without it")
-            self._handled = False
             self._execute_continue()
 
     def _resolve(self) -> None:
@@ -1187,12 +1221,12 @@ class AuthenticationRequest(_Event):
         self.authenticate(username, password)
 
     def _execute_continue(self, action: str) -> None:
-        self._handled = True
         self._commands.continue_with_auth(
             request=self._request_id,
             action=action,
             credentials=self._credentials if action == "provideCredentials" else UNSET,
         )
+        self._handled = True
 
     def _resolve(self) -> None:
         """Issue exactly one command for the settled (or unsettled) challenge."""
@@ -1308,9 +1342,13 @@ class _BaseHandlerRegistry:
         self._subscription = None
         self._counter = 0
         self._warned_about_chain = False
-        # Held while an intercept is installed and recorded, and while an event
-        # is classified, so a request paused by a brand-new intercept is not
-        # mistaken for someone else's and left blocked.
+        # Removing an intercept does not release what it already blocked, and that
+        # event may still be on its way here, so it has to stay recognizable as ours.
+        self._retired_intercepts: set[str] = set()
+        # Held across each change to the subscription, intercepts and handlers,
+        # and while an event is classified, so a request paused by a brand-new
+        # intercept is not mistaken for someone else's and left blocked, and a
+        # handler added while the last one is removed keeps its listener.
         self._registration_lock = threading.RLock()
 
     def _wrap(self, params):
@@ -1345,16 +1383,16 @@ class _BaseHandlerRegistry:
                 "and those outside user context %s are continued untouched",
                 user_context,
             )
-        # Subscribed first so no event paused by the new intercept is missed.
-        self._ensure_subscribed()
-        try:
-            with self._registration_lock:
+        with self._registration_lock:
+            # Subscribed first so no event paused by the new intercept is missed.
+            self._ensure_subscribed()
+            try:
                 handle = self._install(
                     patterns, callback, contexts, collect_body, window_handle=window_handle, user_context=user_context
                 )
-        except Exception:
-            self._release_subscription_after_failure()
-            raise
+            except Exception:
+                self._release_subscription_after_failure()
+                raise
         logger.debug(
             "Added %s %s (patterns=%s, window_handle=%s, user_context=%s, collect_body=%s)",
             self._label,
@@ -1376,16 +1414,15 @@ class _BaseHandlerRegistry:
         window_handle: str | None,
         user_context: str | None,
     ) -> HandlerHandle:
-        intercept_id = self._network._add_intercept(self._phase, patterns.wire, contexts)
-        collector_id = None
-        if collect_body:
-            try:
-                collector_id = self._network._add_data_collector(contexts, user_context)
-            except Exception:
-                # No handler is recorded for it, so an intercept left behind
-                # would block matching requests with nothing to resolve them.
-                self._network._remove_intercept(intercept_id)
-                raise
+        # The collector goes in first: a request the intercept pauses before a
+        # collector exists has no body to read.
+        collector_id = self._network._add_data_collector(contexts, user_context) if collect_body else None
+        try:
+            intercept_id = self._network._add_intercept(self._phase, patterns.wire, contexts)
+        except Exception:
+            if collector_id is not None:
+                self._remove_collector_after_failure(collector_id)
+            raise
         self._counter += 1
         handle = HandlerHandle(f"{self._id_prefix}-{self._counter}", self._label)
         self._handlers[str(handle)] = _HandlerEntry(
@@ -1398,6 +1435,13 @@ class _BaseHandlerRegistry:
             collector_id=collector_id,
         )
         return handle
+
+    def _remove_collector_after_failure(self, collector_id: str) -> None:
+        # The registration error is the one worth raising.
+        try:
+            self._network._remove_data_collector(collector_id)
+        except Exception:
+            logger.debug("Removing the body collector after a failed registration failed", exc_info=True)
 
     def _release_subscription_after_failure(self) -> None:
         # The registration error is the one worth raising; a failure to
@@ -1420,21 +1464,23 @@ class _BaseHandlerRegistry:
 
     def remove_handler(self, handle) -> None:
         """Remove a handler, its intercept and its body collector by handle."""
-        entry = self._handlers.get(str(handle))
-        if entry is None:
-            raise ValueError(f"{self._label.capitalize()} '{handle}' not found")
-        # The entry stays registered until its remote state is gone, and each
-        # piece is forgotten as it goes, so a failed removal can be retried
-        # without leaving an orphaned intercept or collector behind.
-        entry.removing = True
-        if entry.intercept_id:
-            self._network._remove_intercept(entry.intercept_id)
-            entry.intercept_id = None
-        if entry.collector_id:
-            self._network._remove_data_collector(entry.collector_id)
-            entry.collector_id = None
-        del self._handlers[str(handle)]
-        self._release_subscription_if_unused()
+        with self._registration_lock:
+            entry = self._handlers.get(str(handle))
+            if entry is None:
+                raise ValueError(f"{self._label.capitalize()} '{handle}' not found")
+            # The entry stays registered until its remote state is gone, and each
+            # piece is forgotten as it goes, so a failed removal can be retried
+            # without leaving an orphaned intercept or collector behind.
+            entry.removing = True
+            if entry.intercept_id:
+                self._network._remove_intercept(entry.intercept_id)
+                self._retired_intercepts.add(entry.intercept_id)
+                entry.intercept_id = None
+            if entry.collector_id:
+                self._network._remove_data_collector(entry.collector_id)
+                entry.collector_id = None
+            del self._handlers[str(handle)]
+            self._release_subscription_if_unused()
         logger.debug("Removed %s %s", self._label, handle)
 
     def clear(self) -> None:
@@ -1468,12 +1514,22 @@ class _BaseHandlerRegistry:
     def _prepare(self, wrapped, entry: _HandlerEntry) -> None:
         """Hook run before each handler in the chain is called."""
 
+    def _finish(self, wrapped) -> None:
+        """Hook run after each handler in the chain returns or raises."""
+
+    def _call(self, wrapped, entry: _HandlerEntry) -> None:
+        self._prepare(wrapped, entry)
+        try:
+            entry.callback(wrapped)
+        finally:
+            self._finish(wrapped)
+
     def _on_event(self, params) -> None:
         blocking_intercepts = set(_unset_to_none(params.intercepts) or []) if params.is_blocked else set()
         # Only resolve events paused by one of our intercepts; events blocked by
         # other subsystems are theirs to continue.
         with self._registration_lock:
-            ours = bool(self.intercept_ids() & blocking_intercepts)
+            ours = bool((self.intercept_ids() | self._retired_intercepts) & blocking_intercepts)
         wrapped = self._wrap(params)
         if ADR_18279_DISPATCH:
             error = self._run_chain(wrapped, params, blocking_intercepts)
@@ -1502,9 +1558,6 @@ class _BaseHandlerRegistry:
             record_handler_error(self._network, error, f"the command resolving a {wrapped._noun}")
         else:
             logger.warning("Resolving a %s failed; failing it instead", wrapped._noun, exc_info=error)
-        # The execute methods mark the event handled before sending, so clear
-        # that or the fail below would be skipped.
-        wrapped._handled = False
         try:
             wrapped._fail_after_handler_error()
         except Exception:
@@ -1520,9 +1573,8 @@ class _BaseHandlerRegistry:
     def _run_chain(self, wrapped, params, blocking_intercepts) -> BaseException | None:
         # Later-registered handlers are consulted first.
         for entry in reversed(self._consulted(wrapped, params, blocking_intercepts)):
-            self._prepare(wrapped, entry)
             try:
-                entry.callback(wrapped)
+                self._call(wrapped, entry)
             except BaseException as exc:
                 return exc
             # The first handler to settle stops the chain.
@@ -1532,9 +1584,8 @@ class _BaseHandlerRegistry:
 
     def _run_all(self, wrapped, params, blocking_intercepts) -> None:
         for entry in self._consulted(wrapped, params, blocking_intercepts):
-            self._prepare(wrapped, entry)
             try:
-                entry.callback(wrapped)
+                self._call(wrapped, entry)
             except Exception:
                 logger.warning(
                     "%s %s raised; processing continues. In a future release an exception a handler "
@@ -1572,35 +1623,42 @@ class RequestHandlerRegistry(_BaseHandlerRegistry):
         # A body is readable only inside a handler that opted in.
         request._body_collector = entry.collector_id
 
+    def _finish(self, request) -> None:
+        # A request the handler kept must not reach the collector afterwards.
+        request._body_collector = None
+
     def set_extra_header(self, name: str, value: str) -> None:
         """Record a header to merge into every subsequent request."""
-        self._ensure_subscribed()
-        try:
-            with self._registration_lock:
+        with self._registration_lock:
+            self._ensure_subscribed()
+            try:
                 if self._extra_headers_intercept is None:
                     self._extra_headers_intercept = self._network._add_intercept(self._phase, None, None)
-        except Exception:
-            self._release_subscription_after_failure()
-            raise
-        self.extra_headers[name.lower()] = value
+            except Exception:
+                self._release_subscription_after_failure()
+                raise
+            self.extra_headers[name.lower()] = value
         logger.debug("Added extra header %s", name.lower())
 
     def remove_extra_header(self, name: str) -> None:
         """Stop merging a header by (case-insensitive) name."""
-        if self.extra_headers.pop(name.lower(), None) is None:
-            raise ValueError(f"Extra header '{name}' not found")
-        if not self.extra_headers:
-            self._drop_extra_headers_intercept()
+        with self._registration_lock:
+            if self.extra_headers.pop(name.lower(), None) is None:
+                raise ValueError(f"Extra header '{name}' not found")
+            if not self.extra_headers:
+                self._drop_extra_headers_intercept()
         logger.debug("Removed extra header %s", name.lower())
 
     def clear_extra_headers(self) -> None:
         """Stop merging all extra headers."""
-        self.extra_headers.clear()
-        self._drop_extra_headers_intercept()
+        with self._registration_lock:
+            self.extra_headers.clear()
+            self._drop_extra_headers_intercept()
 
     def _drop_extra_headers_intercept(self) -> None:
         if self._extra_headers_intercept:
             self._network._remove_intercept(self._extra_headers_intercept)
+            self._retired_intercepts.add(self._extra_headers_intercept)
             self._extra_headers_intercept = None
         self._release_subscription_if_unused()
 
