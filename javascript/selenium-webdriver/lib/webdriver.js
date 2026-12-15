@@ -40,7 +40,7 @@ const cdpTargets = ['page', 'browser']
 const { Credential } = require('./virtual_authenticator')
 const webElement = require('./webelement')
 const { isObject } = require('./util')
-const { getBidiConnection, closeBidiConnection } = require('./bidi_connection')
+const { openBidiConnection, getBidiConnection, closeBidiConnection } = require('./bidi_connection')
 const { PinnedScript } = require('./pinnedScript')
 const JSZip = require('jszip')
 const Script = require('./script')
@@ -738,7 +738,10 @@ class WebDriver {
       alwaysMatch: filterNonW3CCaps(capabilities),
     })
 
-    let session = executeCommand(executor, cmd)
+    let session = executeCommand(executor, cmd).then(async (s) => {
+      await openBidiConnection(s)
+      return s
+    })
     if (typeof onQuit === 'function') {
       session = session.catch((err) => {
         return Promise.resolve(onQuit.call(void 0)).then((_) => {
@@ -781,6 +784,7 @@ class WebDriver {
 
   /** @override */
   quit() {
+    const session = this.session_
     let result = this.execute(new command.Command(command.Name.QUIT))
     // Delete our session ID when the quit command finishes; this will allow us
     // to throw an error when attempting to use a driver post-quit.
@@ -795,6 +799,11 @@ class WebDriver {
       // Only want the session rejection to bubble if accessed.
       this.session_.catch(function () {})
 
+      // Not awaited: the session is already torn down by this point, so
+      // closing our end of the socket doesn't need to gate quit() completing.
+      // Closed before onQuit_, whose early return would leave the socket open.
+      session.then(closeBidiConnection, () => {})
+
       if (this.onQuit_) {
         return this.onQuit_.call(void 0)
       }
@@ -806,10 +815,6 @@ class WebDriver {
       if (this._cdpWsConnection !== undefined) {
         this._cdpWsConnection.close()
       }
-
-      // Not awaited: the session is already torn down by this point, so
-      // closing our end of the socket doesn't need to gate quit() completing.
-      closeBidiConnection(this)
     })
   }
 
@@ -1884,7 +1889,7 @@ class WebDriver {
  * @function
  * @name WebDriver#getBidi
  * @returns {Promise<import('../bidi')>} A promise resolving to this session's raw
- *     BiDi connection, opened on first access and reused afterward.
+ *     BiDi connection.
  */
 // Object.defineProperty, not `WebDriver.prototype.getBidi = function () {...}`:
 // a plain assignment creates an enumerable property, but a method declared in
