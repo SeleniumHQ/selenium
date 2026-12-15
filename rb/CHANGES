@@ -1,3 +1,26 @@
+4.55.0 (2026-12-10)
+=========================
+* Support CDP versions: v157, v158, v159
+* track the current window in the BiDi bridge so navigation skips the window handle round trip (#18374)
+* generate memoized BiDi domain accessors and include them in the bridge (#18376)
+* move the BiDi command overrides out of BiDiBridge into a BiDiCommands module (#18379)
+* deprecate reaching the BiDi implementation from the driver and Network (#18387)
+* [build] accept the -1 response status Chrome sends on network.authRequired (#18390)
+* track the BiDi browsing context tree for the session (#18388)
+* raise BiDi handler errors at the next command and serialize WebSocket writes (#18389)
+* enable BiDi from the new session response so alwaysMatch and firstMatch requests get it (#18407)
+* send New Session capabilities as firstMatch only, merging alwaysMatch and top-level keys into every entry (#18408)
+* [build] accept the empty session.subscribe result Safari sends so subscribing stops failing Safari BiDi sessions (#18410)
+* Freeze collections inside inbound BiDi payloads (#18436)
+* handle network authentication challenges (#18409)
+* make HTTP commands thread safe by only allowing one HTTP command at a time (#18441)
+* fail session creation when BiDi was requested but no webSocketUrl was returned (#18452)
+* work around ChromeDriver hanging on navigations a BiDi network handler intercepts (#18446)
+* keep the BiDi connection open when a frame is nested too deeply (#18462)
+* Send the Selenium user agent on driver status and shutdown requests (#18448)
+* [build] Automated Browser Version Update (major) with CDP (#18439)
+* rescue JRuby's Java stack overflow when a BiDi payload is nested too deeply (#18472)
+
 4.54.0 (2026-11-23)
 =========================
 * Support CDP versions: v156, v157, v158

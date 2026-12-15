@@ -15,7 +15,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-package org.openqa.selenium.devtools.v156;
+package org.openqa.selenium.devtools.v159;
 
 import org.openqa.selenium.devtools.DevTools;
 import org.openqa.selenium.devtools.idealized.Domains;
@@ -26,21 +26,21 @@ import org.openqa.selenium.devtools.idealized.log.Log;
 import org.openqa.selenium.devtools.idealized.target.Target;
 import org.openqa.selenium.internal.Require;
 
-public class v156Domains implements Domains {
+public class v159Domains implements Domains {
 
-  private final v156Javascript js;
-  private final v156Events events;
-  private final v156Log log;
-  private final v156Network network;
-  private final v156Target target;
+  private final v159Javascript js;
+  private final v159Events events;
+  private final v159Log log;
+  private final v159Network network;
+  private final v159Target target;
 
-  public v156Domains(DevTools devtools) {
+  public v159Domains(DevTools devtools) {
     Require.nonNull("DevTools", devtools);
-    events = new v156Events(devtools);
-    js = new v156Javascript(devtools);
-    log = new v156Log();
-    network = new v156Network(devtools);
-    target = new v156Target();
+    events = new v159Events(devtools);
+    js = new v159Javascript(devtools);
+    log = new v159Log();
+    network = new v159Network(devtools);
+    target = new v159Target();
   }
 
   @Override

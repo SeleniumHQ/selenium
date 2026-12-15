@@ -6,7 +6,7 @@ SE_VERSION = VERSIONS["dotnet"]
 
 SUPPORTED_DEVTOOLS_VERSIONS = [
     "v158",
-    "v156",
+    "v159",
     "v157",
 ]
 

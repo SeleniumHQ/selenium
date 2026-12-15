@@ -1,0 +1,106 @@
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+
+module Selenium
+  module WebDriver
+    class Navigation
+      class Tracker
+        NAVIGATION_START: Float
+
+        class Record < Struct[untyped]
+          def self.new: (context: String, order: Integer) -> Record
+
+          attr_accessor context: String
+
+          attr_accessor started: Integer?
+
+          attr_accessor committed: bool?
+
+          attr_accessor checked: bool?
+
+          attr_accessor finished: bool?
+
+          attr_accessor error: String?
+
+          attr_accessor order: Integer
+        end
+
+        @document: Document
+
+        @context_tree: BiDi::ContextTree
+
+        @ready_states: Array[String]
+
+        @records: Hash[String, Record]
+
+        @prompts: Set[String]
+
+        @version: Integer
+
+        @mutex: Thread::Mutex
+
+        @changed: Thread::ConditionVariable
+
+        def initialize: (untyped bridge, String page_load_strategy) -> void
+
+        def await_pending: (String window, Float | Integer timeout) -> nil
+
+        def await: (String window, Float | Integer timeout, ?always_navigates: bool, ?start_within: Float, ?from_history: bool, ?raise_for: Array[String]) { () -> void } -> nil
+
+        def await_prompt_closed: (String window) -> nil
+
+        def prompt_open?: (String window) -> bool
+
+        private
+
+        def listen: (untyped bridge, Symbol finished_event) -> void
+
+        def subscribe: (untyped session, Array[Symbol] ended_events) -> void
+
+        def record: (BiDi::Protocol::BrowsingContext::NavigationInfo | BiDi::Protocol::Network::FetchErrorParameters info) { (Record entry) -> void } -> void
+
+        def prompt: (String context, open: bool) -> void
+
+        def pending_in: (String window) -> String?
+
+        def version: () -> Integer
+
+        def started_since: (Integer mark, Float deadline) { (String context) -> boolish } -> String?
+
+        def await_load: (String window, String navigation, Float deadline, Float | Integer timeout, from_history: bool) -> void
+
+        def restored?: (Record record) -> bool
+
+        def finish: (Record record) -> nil
+
+        def stop_loading: (Record record) -> nil
+
+
+        def wait_for_change: (Integer seen, Float deadline) -> void
+
+        def in_window?: (String context, String window) -> bool
+
+        def top_level: (String context) -> String
+
+        def timeout_error: (Float | Integer timeout) -> Error::TimeoutError
+
+        def now: () -> Float
+      end
+    end
+  end
+end

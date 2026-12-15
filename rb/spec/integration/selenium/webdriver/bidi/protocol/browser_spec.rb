@@ -155,7 +155,7 @@ module Selenium
                   driver.navigate.to url_for('downloads/download.html')
                   driver.find_element(id: 'file-1').click
 
-                  wait.until { Dir.children(directory).any? { |file| file.start_with?('file_1') } }
+                  wait.until { Dir.children(directory).any? { |file| file.match?(/^file_1.*\.txt$/) } }
                   expect(Dir.children(directory)).to include(a_string_matching(/^file_1.*\.txt$/))
                 ensure
                   browser.set_download_behavior(download_behavior: nil)

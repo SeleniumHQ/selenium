@@ -12,8 +12,8 @@ def pin_browsers():
 
     http_archive(
         name = "linux_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/161.0.1/linux-x86_64/en-US/firefox-161.0.1.tar.xz",
-        sha256 = "9ea2b36e5d7e5d2b73893d632dee3a74a6d3f35216a2f609b938cb1a8f5f91e9",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0/linux-x86_64/en-US/firefox-162.0.tar.xz",
+        sha256 = "3cd015b2a42a2ae679680bfc711c3fcc1e18efc76c0c1a91e3a020b5a1747c03",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -34,8 +34,8 @@ js_library(
 
     dmg_archive(
         name = "mac_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/161.0.1/mac/en-US/Firefox%20161.0.1.dmg",
-        sha256 = "ca0d765e5c4bbf95015aafedafcbfb3a5dfd610cbf3287d84f84e82812e48956",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0/mac/en-US/Firefox%20162.0.dmg",
+        sha256 = "5a4df3dcf430831b698bc5ba95a2bf607a05401aab25630223261e382bcdd536",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -51,8 +51,8 @@ js_library(
 
     http_archive(
         name = "linux_beta_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0b5/linux-x86_64/en-US/firefox-162.0b5.tar.xz",
-        sha256 = "f49864a40ec3d92e54bf9aa6eb36a2fc63a51730549824ae5f4f7b5dd33deaa0",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/163.0b4/linux-x86_64/en-US/firefox-163.0b4.tar.xz",
+        sha256 = "9371ebe4ee4afacc9308e4e41249ce504ee3e1af1beb9d404d2af4c01389af9b",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -73,8 +73,8 @@ js_library(
 
     dmg_archive(
         name = "mac_beta_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0b5/mac/en-US/Firefox%20162.0b5.dmg",
-        sha256 = "ba3efcf5779e5df95774ac965f83ca1d2a08be4c920d546734ed64f2c1259a1d",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/163.0b4/mac/en-US/Firefox%20163.0b4.dmg",
+        sha256 = "bc0f69ecc4ba7b14ef793880cb3174580b30f1195b9524ca61d390092897fe33",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -124,10 +124,10 @@ js_library(
 
     pkg_archive(
         name = "mac_edge",
-        url = "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/29fb8188-da01-426d-ae95-74e0cd91b45e/MicrosoftEdge-158.0.4370.45.pkg",
-        sha256 = "b042770ef89cc6b6bd85c967d64100b331deb7cdd6ef0d7c3f8c6eef10306231",
+        url = "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/511a859a-8e58-4a29-a57e-a2a80dc94ae1/MicrosoftEdge-159.0.4402.55.pkg",
+        sha256 = "69eacea288d49d56826a486b33dfeaed2619f194481440e1b44f4e2de59ac667",
         move = {
-            "MicrosoftEdge-158.0.4370.45.pkg/Payload/Microsoft Edge.app": "Edge.app",
+            "MicrosoftEdge-159.0.4402.55.pkg/Payload/Microsoft Edge.app": "Edge.app",
         },
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
@@ -144,8 +144,8 @@ js_library(
 
     deb_archive(
         name = "linux_edge",
-        url = "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_158.0.4370.45-1_amd64.deb",
-        sha256 = "cff51a8f3f86515ac406aa0fdd59cf74bd35b4e5a497fd40fdd8df92fa34f91c",
+        url = "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_159.0.4402.55-1_amd64.deb",
+        sha256 = "8795ce60b8125b5d9c8d8a9a2e87553f9fee923de8231ff2eacba2f423f214bb",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -166,8 +166,8 @@ js_library(
 
     http_archive(
         name = "linux_edgedriver",
-        url = "https://msedgedriver.microsoft.com/158.0.4370.45/edgedriver_linux64.zip",
-        sha256 = "e7f05f7daa80d60b39790cc574b468d551e964d2f75aaecce788677713cd900a",
+        url = "https://msedgedriver.microsoft.com/159.0.4402.55/edgedriver_linux64.zip",
+        sha256 = "ce28333b53e11e68d3fa8593230c35a10dc81ee6570e601955db330ede89a590",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -183,8 +183,8 @@ js_library(
 
     http_archive(
         name = "mac_edgedriver",
-        url = "https://msedgedriver.microsoft.com/158.0.4370.45/edgedriver_mac64_m1.zip",
-        sha256 = "df182576eef2d6d15999969768f2a5325b69d4343dae9e90049666bd33f24288",
+        url = "https://msedgedriver.microsoft.com/159.0.4402.55/edgedriver_mac64_m1.zip",
+        sha256 = "0e0a90f17a9a1ad5f7accb110982c7850a212f2bc4346ef4d0c19ae743b0badd",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -200,8 +200,8 @@ js_library(
 
     http_archive(
         name = "linux_chrome",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chrome-linux64.zip",
-        sha256 = "6cd5523dce2a8fe69e1578f36602afcee2ddda3d89ca8030abe25d60929353f7",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.59/linux64/chrome-linux64.zip",
+        sha256 = "90a50ae501264dcba9ebacf3986475a8ca4fc42c455d06e431da85bea4cca423",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -221,8 +221,8 @@ js_library(
     )
     http_archive(
         name = "mac_chrome",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/mac-arm64/chrome-mac-arm64.zip",
-        sha256 = "e4d6b2ed13ff288fc7500bb6e7398a20c173e74457f8514c0fb930811952f300",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.59/mac-arm64/chrome-mac-arm64.zip",
+        sha256 = "f5ee4cd641f1c3b0b15ec3f5126881fc08a9bf61a35c84b869379c842b6da0b4",
         strip_prefix = "chrome-mac-arm64",
         patch_cmds = [
             "mv 'Google Chrome for Testing.app' Chrome.app",
@@ -242,8 +242,8 @@ js_library(
     )
     http_archive(
         name = "linux_chromedriver",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chromedriver-linux64.zip",
-        sha256 = "704dba58d8bc7a1f9d1492e8fe7a9f843edb49550f7488cb543e8226f9286e26",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.59/linux64/chromedriver-linux64.zip",
+        sha256 = "2c0b1f0fb3d0cbbdbb53616616c28826126e50edf83ef6f52f2688278f8c5c17",
         strip_prefix = "chromedriver-linux64",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
@@ -260,8 +260,8 @@ js_library(
 
     http_archive(
         name = "mac_chromedriver",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/mac-arm64/chromedriver-mac-arm64.zip",
-        sha256 = "922f9ebd7929d3b82196294e359725edbf5ebae99a6dcd7d6f171a8a581be4e2",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.59/mac-arm64/chromedriver-mac-arm64.zip",
+        sha256 = "18a07cb9cc5585c70dd4fabd5b490825a74e43b73f49fda4e7881956a3d1da07",
         strip_prefix = "chromedriver-mac-arm64",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
@@ -278,8 +278,8 @@ js_library(
 
     http_archive(
         name = "linux_beta_chrome",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.7/linux64/chrome-linux64.zip",
-        sha256 = "887d74e27f32e3e269bb0ee42c28d0ff65c202ac30380ed58120b5e6198fe5ff",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/linux64/chrome-linux64.zip",
+        sha256 = "ba295919382ff9695960754ef033405f1143183b7e2801aeafa73371850e7e88",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -299,8 +299,8 @@ js_library(
     )
     http_archive(
         name = "mac_beta_chrome",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.7/mac-arm64/chrome-mac-arm64.zip",
-        sha256 = "0836724e5522df39d9ca98ba139fedc827f2de897d90d4dddee13b3ef8bd528b",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/mac-arm64/chrome-mac-arm64.zip",
+        sha256 = "37691c711e0ed456563003c0cb073508ad9785b5f79b2485c0a83c0df98e0a0b",
         strip_prefix = "chrome-mac-arm64",
         patch_cmds = [
             "mv 'Google Chrome for Testing.app' Chrome.app",
@@ -320,8 +320,8 @@ js_library(
     )
     http_archive(
         name = "linux_beta_chromedriver",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.7/linux64/chromedriver-linux64.zip",
-        sha256 = "7b30ac3c51d43bd614c4b382d5425c5e950792aa4a1c31bba7c95c752afc885e",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/linux64/chromedriver-linux64.zip",
+        sha256 = "24e701febae1e3cc0d1987c8e0c1c61d96c5c37649facd472e4a6bf18eb8933d",
         strip_prefix = "chromedriver-linux64",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
@@ -338,8 +338,8 @@ js_library(
 
     http_archive(
         name = "mac_beta_chromedriver",
-        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.7/mac-arm64/chromedriver-mac-arm64.zip",
-        sha256 = "5552f858a6b3984762bc7677c2be6bcd5b9af61856b6930bc30cc147e94dbbc1",
+        url = "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/mac-arm64/chromedriver-mac-arm64.zip",
+        sha256 = "31e42fa78d61596507aebd514da530f17d7c00bcf3360fcb3715fd14d45193b1",
         strip_prefix = "chromedriver-mac-arm64",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")

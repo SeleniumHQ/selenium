@@ -60,6 +60,14 @@ class EdgeOptionsTest {
   }
 
   @Test
+  void fluentSettersReturnEdgeOptions() {
+    EdgeOptions options = new EdgeOptions().addArguments("--headless").setAcceptInsecureCerts(true);
+    assertThat(options.getCapability(ACCEPT_INSECURE_CERTS)).isEqualTo(true);
+    assertThat(new EdgeOptions().setPageLoadStrategy(PageLoadStrategy.EAGER))
+        .isInstanceOf(EdgeOptions.class);
+  }
+
+  @Test
   void canAddArguments() {
     EdgeOptions options = new EdgeOptions();
     options.addArguments("--arg1", "--arg2");

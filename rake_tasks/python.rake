@@ -218,6 +218,7 @@ task :lint do
   SeleniumRake.aggregate_errors(
     ruff_format: -> { Rake::Task['py:format'].invoke },
     ruff_check: -> { Bazel.execute('run', ['--', '--no-fix'], '//py:ruff-check') },
-    mypy: -> { Bazel.execute('run', [], '//py:mypy') }
+    mypy: -> { Bazel.execute('run', [], '//py:mypy') },
+    generated_bidi: -> { Bazel.execute('test', [], '//py:generated-bidi-lint') }
   )
 end

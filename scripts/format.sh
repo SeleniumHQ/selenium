@@ -69,7 +69,7 @@ fi
 
 # Helper to check if a pattern matches changed files
 changed_matches() {
-    [[ "$format_all" == "true" ]] || echo "$changed" | grep -qE "$1"
+    [[ "$format_all" == "true" ]] || grep -qE "$1" <<<"$changed"
 }
 
 WORKSPACE_ROOT="$(bazel info workspace)"

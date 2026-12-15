@@ -44,8 +44,8 @@ module Selenium
         protected
 
         def devtools_url
-          uri = URI(devtools_address)
-          response = Net::HTTP.get(uri.hostname, '/json/version', uri.port)
+          uri = URI.join(devtools_address, '/json/version')
+          response = Net::HTTP.get(uri, {'User-Agent' => ClientConfig.default_user_agent})
 
           JSON.parse(response)['webSocketDebuggerUrl']
         end

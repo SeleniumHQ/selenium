@@ -209,24 +209,33 @@ module Selenium
             described_class.new(capabilities: capabilities).send(:bridge)
           end
 
-          it 'uses BiDi when an alwaysMatch request gets a webSocketUrl back' do
-            capabilities = Remote::Capabilities.always_match(browser_name: 'chrome', web_socket_url: true)
+          context 'when the response has a valid webSocketUrl' do
+            let(:returned_capabilities) { {browserName: 'chrome', webSocketUrl: 'ws://127.0.0.1:4444/session/foo'} }
 
-            expect { bridge_for(capabilities) }.to raise_error(Error::WebDriverError, /did not return a valid/)
-          end
+            it 'uses BiDi when a firstMatch request gets it back' do
+              connection = instance_double(WebSocketConnection, before_send: [])
+              allow(BiDi).to receive(:new).and_return(instance_double(BiDi, ws: connection))
+              stub_request(:get, "#{session_url}/foo/window")
+                .to_return(status: 200, body: {value: 'window-1'}.to_json, headers: {content_type: 'application/json'})
+              capabilities = Remote::Capabilities.first_match({browser_name: 'chrome', web_socket_url: true},
+                                                              {browser_name: 'firefox'})
 
-          it 'uses BiDi when a firstMatch request gets a webSocketUrl back' do
-            capabilities = Remote::Capabilities.first_match({browser_name: 'chrome', web_socket_url: true},
-                                                            {browser_name: 'firefox'})
-
-            expect { bridge_for(capabilities) }.to raise_error(Error::WebDriverError, /did not return a valid/)
+              expect(bridge_for(capabilities)).to be_a(BiDiConnection)
+            end
           end
 
           context 'when the response has no webSocketUrl' do
             let(:returned_capabilities) { {browserName: 'chrome'} }
 
-            it 'does not use BiDi' do
+            it 'raises when BiDi was requested' do
               capabilities = Remote::Capabilities.always_match(browser_name: 'chrome', web_socket_url: true)
+
+              expect { bridge_for(capabilities) }
+                .to raise_error(Error::SessionNotCreatedError, /did not return a valid/)
+            end
+
+            it 'does not use BiDi when it was not requested' do
+              capabilities = Remote::Capabilities.always_match(browser_name: 'chrome')
 
               expect(bridge_for(capabilities)).not_to be_a(BiDiConnection)
             end
