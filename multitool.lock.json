@@ -125,7 +125,7 @@
       {
         "kind": "archive",
         "url": "https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-x86_64-pc-windows-msvc.zip",
-        "file": "ruff-x86_64-pc-windows-msvc/ruff.exe",
+        "file": "ruff.exe",
         "sha256": "e19951c2aaa3df1a94259d2f56e02e3e7eeffa4d275c094b559d1adf9dd0d7a1",
         "os": "windows",
         "cpu": "x86_64"
