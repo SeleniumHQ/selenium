@@ -24,14 +24,17 @@
 const assert = require('node:assert')
 const fs = require('node:fs')
 const path = require('node:path')
+const { WebSocketServer } = require('ws')
 const { locate } = require('../../lib/test/resources')
 const {
   AccessibilityNode,
   AccessibilitySnapshotter,
   nodeFromWire,
 } = require('selenium-webdriver/lib/accessibility_snapshot')
+const { closeBidiConnection } = require('selenium-webdriver/lib/bidi_connection')
 const { Capabilities } = require('selenium-webdriver/lib/capabilities')
 const error = require('selenium-webdriver/lib/error')
+const { Session } = require('selenium-webdriver/lib/session')
 
 const CORPUS = locate('common/src/web/accessibility')
 
@@ -361,5 +364,66 @@ describe('AccessibilitySnapshotter', function () {
     assert.strictEqual(tree.children[0].children[0].name, 'Inner')
     assert.strictEqual(tree.children[0].children[0].element, 'element:child-html')
     assert.deepStrictEqual(made, ['top-html', 'frame-1', 'child-html'])
+  })
+})
+
+describe('AccessibilitySnapshotter BiDi responses', function () {
+  let server
+  let session
+
+  /** A snapshotter whose BiDi endpoint answers every command with `answer`, plus the command id. */
+  async function answering(answer) {
+    server = await new Promise((resolve) => {
+      const wss = new WebSocketServer({ port: 0 }, () => resolve(wss))
+    })
+    server.on('connection', (ws) => {
+      ws.on('message', (data) => {
+        const { id } = JSON.parse(data.toString())
+        ws.send(JSON.stringify({ id, ...answer }))
+      })
+    })
+    session = new Session('test-session-id', { webSocketUrl: `ws://127.0.0.1:${server.address().port}` })
+    return new AccessibilitySnapshotter({ getSession: async () => session }, () => null)
+  }
+
+  afterEach(async function () {
+    // close() waits for connected clients, so drop any that a failed test left open.
+    server.clients.forEach((client) => client.terminate())
+    await closeBidiConnection(session)
+    await new Promise((resolve) => server.close(resolve))
+  })
+
+  it('throws the classic error type for a code BiDi shares with WebDriver classic', async function () {
+    const snapshotter = await answering({ type: 'error', error: 'no such frame', message: 'Context c-1 not found' })
+
+    await assert.rejects(snapshotter.send_('browsingContext.getTree', {}), (err) => {
+      assert.ok(err instanceof error.NoSuchFrameError)
+      assert.strictEqual(err.message, 'no such frame: Context c-1 not found')
+      return true
+    })
+  })
+
+  it('throws a WebDriverError for a code outside the spec', async function () {
+    const snapshotter = await answering({ type: 'error', error: 'moz:something new', message: 'details' })
+
+    await assert.rejects(snapshotter.send_('browsingContext.getTree', {}), (err) => {
+      assert.strictEqual(err.constructor, error.WebDriverError)
+      assert.strictEqual(err.message, 'moz:something new: details')
+      return true
+    })
+  })
+
+  for (const code of ['no such frame', 'no such node']) {
+    it(`leaves a frame without children when its document answers "${code}"`, async function () {
+      const snapshotter = await answering({ type: 'error', error: code, message: 'gone' })
+
+      assert.deepStrictEqual(await snapshotter.stitch_('child', true), [])
+    })
+  }
+
+  it('returns the result of a success response', async function () {
+    const snapshotter = await answering({ type: 'success', result: { contexts: [] } })
+
+    assert.deepStrictEqual(await snapshotter.send_('browsingContext.getTree', {}), { contexts: [] })
   })
 })
