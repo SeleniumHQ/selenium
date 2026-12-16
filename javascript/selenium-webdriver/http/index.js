@@ -302,6 +302,7 @@ function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries, t
   var request = requestFn(options, function onResponse(response) {
     if (response.statusCode == 302 || response.statusCode == 303) {
       requestTimeouts.stop()
+      request.destroy()
       let location
       try {
         // eslint-disable-next-line n/no-deprecated-api
@@ -324,7 +325,6 @@ function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries, t
         location.auth = options.auth
       }
 
-      request.destroy()
       sendRequest(
         {
           method: 'GET',

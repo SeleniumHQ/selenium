@@ -362,6 +362,19 @@ describe('HttpClient', function () {
       }
     })
 
+    it('closes the connection after a malformed redirect whose response stays open', async function () {
+      let closed
+      onRequest = (req, res) => {
+        closed = once(res, 'close')
+        res.writeHead(303)
+        res.write('partial')
+      }
+
+      const client = new HttpClient(timeoutServerUrl())
+      await assert.rejects(client.send(new HttpRequest('GET', '/')), /Failed to parse "Location"/)
+      await closed
+    })
+
     it('connectionTimeout rejects without a retry when connecting stalls', async function () {
       let lookups = 0
       const agent = new http.Agent({ lookup: () => lookups++ })
