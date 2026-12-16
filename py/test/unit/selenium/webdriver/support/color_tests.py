@@ -264,3 +264,17 @@ def test_lab_and_lch_clamp_like_css(css, clamped):
 def test_lab_lch_and_color_function_reject_invalid_values(css):
     with pytest.raises(ValueError):
         Color.from_string(css)
+
+
+@pytest.mark.parametrize(
+    ("css", "expected"),
+    [
+        ("lab(0 100 100)", "rgba(0, 0, 0, 1)"),
+        ("lab(-10% -80 60 / 0.5)", "rgba(0, 0, 0, 0.5)"),
+        ("lab(100 -50 50)", "rgba(255, 255, 255, 1)"),
+        ("lch(0 80 30)", "rgba(0, 0, 0, 1)"),
+        ("lch(120% 80 30)", "rgba(255, 255, 255, 1)"),
+    ],
+)
+def test_lab_and_lch_lightness_endpoints_are_black_and_white(css, expected):
+    assert Color.from_string(css).rgba == expected
