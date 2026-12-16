@@ -180,8 +180,12 @@ class Color:
 
     @classmethod
     def _from_lab_values(cls, lightness: float, a: float, b: float, alpha: str | None) -> Color:
-        # CSS Color 4 clamps CIE Lab lightness to [0, 100] at parse time.
-        return cls._from_converted(_lab_to_srgb, (min(max(lightness, 0.0), 100.0), a, b), alpha)
+        # CSS Color 4 clamps CIE Lab lightness to [0, 100] at parse time, and colours at those endpoints
+        # display as black and white whatever their other components.
+        lightness = min(max(lightness, 0.0), 100.0)
+        if lightness in (0.0, 100.0):
+            a = b = 0.0
+        return cls._from_converted(_lab_to_srgb, (lightness, a, b), alpha)
 
     @classmethod
     def _from_color_function(cls, space: str, c1: str, c2: str, c3: str, alpha: str | None = None) -> Color:
