@@ -140,6 +140,9 @@ describe('bidi_connection', function () {
 
       await driver.quit()
       await Promise.all(closed)
+
+      await assert.rejects(getBidiConnection(thenable), /session has ended because WebDriver\.quit\(\) was called/)
+      assert.strictEqual(closed.length, 1, 'no new socket should be opened after quit()')
     } finally {
       remoteEnd.closeAllConnections()
       await closeServer(remoteEnd)
