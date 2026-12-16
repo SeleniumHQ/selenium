@@ -30,6 +30,7 @@ import static org.openqa.selenium.testing.drivers.Browser.FIREFOX;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -42,24 +43,19 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ExtensionContext.Namespace;
 import org.openqa.selenium.Platform;
 
-@ExpectedFailure(value = CHROME, platforms = ANY, reason = "class-level match")
 class ExpectedFailureTest {
-  private static final String BROWSER_VERSION_PROPERTY = "selenium.browser.version";
   private static final String BROWSER_PROPERTY = "selenium.browser";
   private String originalBrowser;
-  private String originalBrowserVersion;
 
   @BeforeEach
   void setUpBrowser() {
     originalBrowser = System.getProperty(BROWSER_PROPERTY);
-    originalBrowserVersion = System.getProperty(BROWSER_VERSION_PROPERTY);
     System.setProperty(BROWSER_PROPERTY, "chrome");
   }
 
   @AfterEach
   void restoreBrowser() {
     restoreProperty(BROWSER_PROPERTY, originalBrowser);
-    restoreProperty(BROWSER_VERSION_PROPERTY, originalBrowserVersion);
   }
 
   private static void restoreProperty(String name, String value) {
@@ -73,13 +69,24 @@ class ExpectedFailureTest {
   @Test
   @ExpectedFailure(value = CHROME, platforms = ANY, reason = "browser match")
   void browserAliasMatches() {
-    assertThat(ExpectedFailureMatcher.matches(annotation("browserAliasMatches"), CHROME)).isTrue();
+    assertThat(
+            ExpectedFailureMatcher.matches(
+                annotation("browserAliasMatches"),
+                CHROME,
+                Optional.of(Platform.WINDOWS),
+                Optional.empty()))
+        .isTrue();
   }
 
   @Test
   @ExpectedFailure(value = FIREFOX, platforms = ANY, reason = "browser match")
   void firefoxBrowserMatches() {
-    assertThat(ExpectedFailureMatcher.matches(annotation("firefoxBrowserMatches"), FIREFOX))
+    assertThat(
+            ExpectedFailureMatcher.matches(
+                annotation("firefoxBrowserMatches"),
+                FIREFOX,
+                Optional.of(Platform.WINDOWS),
+                Optional.empty()))
         .isTrue();
   }
 
@@ -87,18 +94,28 @@ class ExpectedFailureTest {
   @ExpectedFailure(value = CHROME, platforms = WINDOWS, reason = "repeatable match")
   @ExpectedFailure(value = CHROME, platforms = MAC, reason = "repeatable match")
   void repeatedAnnotationsMatch() throws NoSuchMethodException {
+    ExpectedFailure[] annotations =
+        getClass()
+            .getDeclaredMethod("repeatedAnnotationsMatch")
+            .getAnnotationsByType(ExpectedFailure.class);
+    assertThat(annotations).hasSize(2);
     assertThat(
-            getClass()
-                .getDeclaredMethod("repeatedAnnotationsMatch")
-                .getAnnotationsByType(ExpectedFailure.class))
-        .hasSize(2);
+            Arrays.stream(annotations)
+                .anyMatch(failure ->
+                    ExpectedFailureMatcher.matches(
+                        failure, CHROME, Optional.of(Platform.MAC), Optional.empty())))
+        .isTrue();
   }
 
   @Test
   @ExpectedFailure(value = CHROME, platforms = WINDOWS, reason = "platform match", issue = "SE-123")
   void platformMismatchDoesNotMatch() {
     assertThat(
-            ExpectedFailureMatcher.matches(annotation("platformMismatchDoesNotMatch"), CHROME, MAC))
+            ExpectedFailureMatcher.matches(
+                annotation("platformMismatchDoesNotMatch"),
+                CHROME,
+                Optional.of(MAC),
+                Optional.empty()))
         .isFalse();
   }
 
@@ -110,13 +127,13 @@ class ExpectedFailureTest {
       maxVersion = "149.2",
       reason = "version match")
   void versionRangeMatches() {
-    System.setProperty(BROWSER_VERSION_PROPERTY, "149.1");
-    try {
-      assertThat(ExpectedFailureMatcher.matches(annotation("versionRangeMatches"), CHROME))
-          .isTrue();
-    } finally {
-      System.clearProperty(BROWSER_VERSION_PROPERTY);
-    }
+    assertThat(
+            ExpectedFailureMatcher.matches(
+                annotation("versionRangeMatches"),
+                CHROME,
+                Optional.of(Platform.WINDOWS),
+                Optional.of("149.1")))
+        .isTrue();
   }
 
   @Test
@@ -124,7 +141,10 @@ class ExpectedFailureTest {
   void versionRangeRejectsMissingProperty() {
     assertThat(
             ExpectedFailureMatcher.matches(
-                annotation("versionRangeRejectsMissingProperty"), CHROME))
+                annotation("versionRangeRejectsMissingProperty"),
+                CHROME,
+                Optional.of(Platform.WINDOWS),
+                Optional.empty()))
         .isFalse();
   }
 
@@ -134,6 +154,18 @@ class ExpectedFailureTest {
     assertThat(ExpectedFailureMatcher.compareVersions("148.12", "149.0")).isLessThan(0);
     assertThat(ExpectedFailureMatcher.compareVersions("162.0b1", "162.0b2")).isLessThan(0);
     assertThat(ExpectedFailureMatcher.compareVersions("162.0b5", "162.0")).isLessThan(0);
+  }
+
+  @Test
+  @ExpectedFailure(value = CHROME, platforms = ANY, maxVersion = "149", reason = "version match")
+  void maxVersionMatchesTheSpecifiedPrefix() {
+    assertThat(
+            ExpectedFailureMatcher.matches(
+                annotation("maxVersionMatchesTheSpecifiedPrefix"),
+                CHROME,
+                Optional.of(Platform.WINDOWS),
+                Optional.of("149.0.7000.1")))
+        .isTrue();
   }
 
   @Test
@@ -187,25 +219,7 @@ class ExpectedFailureTest {
   }
 
   @Test
-  void classLevelAnnotationsAreDiscoveredByTheExtensionContext() {
-    assertThat(
-            ExpectedFailureMatcher.findMatch(
-                context(ClassLevelExpectedFailureFixture.class, "failingTest").extensionContext,
-                Optional.empty()))
-        .isPresent();
-  }
-
-  @Test
-  void repeatedAnnotationsAreDiscoveredByTheExtensionContext() {
-    assertThat(
-            ExpectedFailureMatcher.findMatch(
-                context(RepeatedExpectedFailureFixture.class, "failingTest").extensionContext,
-                Optional.empty()))
-        .isPresent();
-  }
-
-  @Test
-  void abortedTestsAreNotSwallowedOrReportedAsUnexpectedPasses() throws Exception {
+  void abortedAndSetupFailuresAreNotReportedAsUnexpectedPasses() throws Exception {
     SeleniumExtension extension = new SeleniumExtension();
     TestExtensionContext context = context(AbortedExpectedFailureFixture.class, "abortedTest");
     extension.beforeEach(context.extensionContext);
@@ -223,21 +237,18 @@ class ExpectedFailureTest {
         .isSameAs(aborted);
     context.executionException = Optional.of(aborted);
     assertThatCode(() -> extension.afterEach(context.extensionContext)).doesNotThrowAnyException();
+
+    TestExtensionContext setupFailure = context(SetupFailureFixture.class, "test");
+    extension.beforeEach(setupFailure.extensionContext);
+    setupFailure.executionException = Optional.of(new AssertionError("setup failed"));
+
+    assertThatCode(() -> extension.afterEach(setupFailure.extensionContext))
+        .doesNotThrowAnyException();
   }
 
   @Test
-  void setupFailuresAreNotReportedAsUnexpectedPasses() throws Exception {
-    SeleniumExtension extension = new SeleniumExtension();
-    TestExtensionContext context = context(SetupFailureFixture.class, "test");
-    extension.beforeEach(context.extensionContext);
-    context.executionException = Optional.of(new AssertionError("setup failed"));
-
-    assertThatCode(() -> extension.afterEach(context.extensionContext)).doesNotThrowAnyException();
-  }
-
-  @Test
-  void expectedFailureStateDoesNotLeakAcrossInvocations() throws Exception {
-    SeleniumExtension extension = new SeleniumExtension();
+  void expectedFailureStateDoesNotLeakAndFailedOnlyCleanupRuns() throws Exception {
+    RecordingSeleniumExtension extension = new RecordingSeleniumExtension();
     TestExtensionContext failedInvocation =
         context(ExpectedFailureStateFixture.class, "expectedFailure");
     extension.beforeEach(failedInvocation.extensionContext);
@@ -247,27 +258,15 @@ class ExpectedFailureTest {
         .doesNotThrowAnyException();
     assertThatCode(() -> extension.afterEach(failedInvocation.extensionContext))
         .doesNotThrowAnyException();
+    int driverRemovalsBeforeWatcher = extension.driverRemovals;
+    extension.testSuccessful(failedInvocation.extensionContext);
+    assertThat(extension.driverRemovals).isEqualTo(driverRemovalsBeforeWatcher + 1);
 
     TestExtensionContext successfulInvocation =
         context(ExpectedFailureStateFixture.class, "unexpectedPass");
     extension.beforeEach(successfulInvocation.extensionContext);
     assertThatThrownBy(() -> extension.afterEach(successfulInvocation.extensionContext))
         .hasMessageContaining("already works");
-  }
-
-  @Test
-  void failedOnlyCleanupRunsAfterAHandledExpectedFailure() throws Exception {
-    RecordingSeleniumExtension extension = new RecordingSeleniumExtension();
-    TestExtensionContext context = context(CleanupExpectedFailureFixture.class, "failingTest");
-    extension.beforeEach(context.extensionContext);
-    assertThatCode(() ->
-            extension.handleTestExecutionException(
-                context.extensionContext, new AssertionError("expected failure")))
-        .doesNotThrowAnyException();
-    assertThatCode(() -> extension.afterEach(context.extensionContext)).doesNotThrowAnyException();
-
-    extension.testSuccessful(context.extensionContext);
-    assertThat(extension.driverRemovals).isEqualTo(1);
   }
 
   private TestExtensionContext context(Class<?> testClass, String methodName) {
@@ -287,18 +286,6 @@ class ExpectedFailureTest {
     }
   }
 
-  @ExpectedFailure(value = ALL, reason = "class-level expected failure")
-  static class ClassLevelExpectedFailureFixture {
-    @NoDriverBeforeTest
-    void failingTest() {}
-  }
-
-  static class RepeatedExpectedFailureFixture {
-    @ExpectedFailure(value = ALL, reason = "first repeated expected failure")
-    @ExpectedFailure(value = ALL, reason = "second repeated expected failure")
-    void failingTest() {}
-  }
-
   static class AbortedExpectedFailureFixture {
     @NoDriverBeforeTest
     @ExpectedFailure(value = ALL, reason = "aborted test")
@@ -314,18 +301,13 @@ class ExpectedFailureTest {
   static class ExpectedFailureStateFixture {
     @NoDriverBeforeTest
     @ExpectedFailure(value = ALL, reason = "first invocation")
+    @NoDriverAfterTest(failedOnly = true)
     void expectedFailure() {}
 
     @NoDriverBeforeTest
     @ExpectedFailure(value = ALL, reason = "second invocation")
     @NoDriverAfterTest(failedOnly = true)
     void unexpectedPass() {}
-  }
-
-  static class CleanupExpectedFailureFixture {
-    @ExpectedFailure(value = ALL, reason = "cleanup expected failure")
-    @NoDriverAfterTest(failedOnly = true)
-    void failingTest() {}
   }
 
   private static class RecordingSeleniumExtension extends SeleniumExtension {

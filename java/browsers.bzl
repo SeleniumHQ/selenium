@@ -1,5 +1,3 @@
-load("//common:browser_versions.bzl", "CHROME_BETA_VERSION", "CHROME_VERSION", "EDGE_VERSION", "FIREFOX_BETA_VERSION", "FIREFOX_VERSION")
-
 headless_jvm_flags = select({
     "@selenium//common:use_headless_browser": [
         "-Dwebdriver.headless=true",
@@ -29,11 +27,11 @@ chromedriver_beta_jvm_flags = select({
 
 chrome_pinned_jvm_flags = select({
     "@selenium//common:use_pinned_linux_chrome": [
-        "-Dselenium.browser.version=" + CHROME_VERSION,
+        "-Dselenium.browser.version=157.0.8103.50",
         "-Dwebdriver.chrome.binary=$(location @linux_chrome//:chrome-linux64/chrome)",
     ],
     "@selenium//common:use_pinned_macos_chrome": [
-        "-Dselenium.browser.version=" + CHROME_VERSION,
+        "-Dselenium.browser.version=157.0.8103.50",
         "-Dwebdriver.chrome.binary=$(location @mac_chrome//:Chrome.app)/Contents/MacOS/Chrome",
     ],
     "@selenium//common:use_local_chromedriver": [],
@@ -44,11 +42,11 @@ chrome_jvm_flags = chrome_pinned_jvm_flags + headless_jvm_flags
 
 chrome_beta_pinned_jvm_flags = select({
     "@selenium//common:use_pinned_linux_chrome": [
-        "-Dselenium.browser.version=" + CHROME_BETA_VERSION,
+        "-Dselenium.browser.version=158.0.8127.18",
         "-Dwebdriver.chrome.binary=$(location @linux_beta_chrome//:chrome-linux64/chrome)",
     ],
     "@selenium//common:use_pinned_macos_chrome": [
-        "-Dselenium.browser.version=" + CHROME_BETA_VERSION,
+        "-Dselenium.browser.version=158.0.8127.18",
         "-Dwebdriver.chrome.binary=$(location @mac_beta_chrome//:Chrome.app)/Contents/MacOS/Chrome",
     ],
     "@selenium//common:use_local_chromedriver": [],
@@ -69,11 +67,11 @@ edgedriver_jvm_flags = select({
 
 edge_pinned_jvm_flags = select({
     "@selenium//common:use_pinned_linux_edge": [
-        "-Dselenium.browser.version=" + EDGE_VERSION,
+        "-Dselenium.browser.version=157.0.4341.46",
         "-Dwebdriver.edge.binary=$(location @linux_edge//:opt/microsoft/msedge/microsoft-edge)",
     ],
     "@selenium//common:use_pinned_macos_edge": [
-        "-Dselenium.browser.version=" + EDGE_VERSION,
+        "-Dselenium.browser.version=157.0.4341.46",
         "-Dwebdriver.edge.binary=\"$(location @mac_edge//:Edge.app)/Contents/MacOS/Microsoft Edge\"",
     ],
     "@selenium//common:use_local_msedgedriver": [],
@@ -94,11 +92,11 @@ geckodriver_jvm_flags = select({
 
 firefox_pinned_jvm_flags = select({
     "@selenium//common:use_pinned_linux_firefox": [
-        "-Dselenium.browser.version=" + FIREFOX_VERSION,
+        "-Dselenium.browser.version=160.0",
         "-Dwebdriver.firefox.bin=$(location @linux_firefox//:firefox/firefox)",
     ],
     "@selenium//common:use_pinned_macos_firefox": [
-        "-Dselenium.browser.version=" + FIREFOX_VERSION,
+        "-Dselenium.browser.version=160.0",
         "-Dwebdriver.firefox.bin=$(location @mac_firefox//:Firefox.app)/Contents/MacOS/firefox",
     ],
     "@selenium//common:use_local_geckodriver": [],
@@ -109,11 +107,11 @@ firefox_jvm_flags = firefox_pinned_jvm_flags + headless_jvm_flags
 
 firefox_beta_pinned_jvm_flags = select({
     "@selenium//common:use_pinned_linux_firefox": [
-        "-Dselenium.browser.version=" + FIREFOX_BETA_VERSION,
+        "-Dselenium.browser.version=161.0b1",
         "-Dwebdriver.firefox.bin=$(location @linux_beta_firefox//:firefox/firefox)",
     ],
     "@selenium//common:use_pinned_macos_firefox": [
-        "-Dselenium.browser.version=" + FIREFOX_BETA_VERSION,
+        "-Dselenium.browser.version=161.0b1",
         "-Dwebdriver.firefox.bin=$(location @mac_beta_firefox//:Firefox.app)/Contents/MacOS/firefox",
     ],
     "@selenium//common:use_local_geckodriver": [],

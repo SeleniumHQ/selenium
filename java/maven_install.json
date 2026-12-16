@@ -69,6 +69,7 @@
     "org.junit.platform:junit-platform-reporting": 1896713402,
     "org.junit:junit-bom": 934130879,
     "org.mockito:mockito-core": 2031228378,
+    "org.opentest4j:opentest4j": 1345016098,
     "org.redisson:redisson": -362652470,
     "org.seleniumhq.selenium:selenium-api": 1359790425,
     "org.seleniumhq.selenium:selenium-remote-driver": -1144232444,

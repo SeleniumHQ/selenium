@@ -36,14 +36,6 @@ final class ExpectedFailureMatcher {
 
   private ExpectedFailureMatcher() {}
 
-  static boolean matches(ExtensionContext context) {
-    return matches(context, Optional.empty());
-  }
-
-  static Optional<ExpectedFailure> findMatch(ExtensionContext context) {
-    return findMatch(context, Optional.empty());
-  }
-
   static boolean matches(ExtensionContext context, Optional<Capabilities> capabilities) {
     return findMatch(context, capabilities).isPresent();
   }
@@ -75,40 +67,11 @@ final class ExpectedFailureMatcher {
             .map(Capabilities::getBrowserVersion)
             .filter(version -> version != null && !version.isBlank());
 
-    if (TestUtilities.isLocal()) {
-      if (currentPlatform.isEmpty()) {
-        currentPlatform = Optional.of(Platform.getCurrent());
-      }
-      if (currentVersion.isEmpty()) {
-        currentVersion =
-            Optional.ofNullable(System.getProperty("selenium.browser.version"))
-                .map(String::trim)
-                .filter(version -> !version.isEmpty());
-      }
-    }
-
     Optional<Platform> matchingPlatform = currentPlatform;
     Optional<String> matchingVersion = currentVersion;
     return annotations.stream()
         .filter(failure -> matches(failure, currentBrowser, matchingPlatform, matchingVersion))
         .findFirst();
-  }
-
-  static boolean matches(ExpectedFailure failure, Browser currentBrowser) {
-    return matches(
-        failure,
-        currentBrowser,
-        Optional.of(Platform.getCurrent()),
-        Optional.ofNullable(System.getProperty("selenium.browser.version")));
-  }
-
-  static boolean matches(
-      ExpectedFailure failure, Browser currentBrowser, Platform currentPlatform) {
-    return matches(
-        failure,
-        currentBrowser,
-        Optional.of(currentPlatform),
-        Optional.ofNullable(System.getProperty("selenium.browser.version")));
   }
 
   static boolean matches(
@@ -153,7 +116,7 @@ final class ExpectedFailureMatcher {
         return false;
       }
       if (maxVersion.isPresent()
-          && compareVersions(parsedCurrentVersion.get(), maxVersion.get()) > 0) {
+          && compareVersionsToMaximum(parsedCurrentVersion.get(), maxVersion.get()) > 0) {
         return false;
       }
     }
@@ -190,6 +153,25 @@ final class ExpectedFailureMatcher {
         return result;
       }
     }
+    return compareVersionQualifiers(left, right);
+  }
+
+  private static int compareVersionsToMaximum(ParsedVersion current, ParsedVersion maximum) {
+    for (int i = 0; i < maximum.parts.length; i++) {
+      int currentPart = i < current.parts.length ? current.parts[i] : 0;
+      int maximumPart = maximum.parts[i];
+      int result = Integer.compare(currentPart, maximumPart);
+      if (result != 0) {
+        return result;
+      }
+    }
+    if (current.parts.length > maximum.parts.length) {
+      return 0;
+    }
+    return compareVersionQualifiers(current, maximum);
+  }
+
+  private static int compareVersionQualifiers(ParsedVersion left, ParsedVersion right) {
     if (left.beta == null) {
       return right.beta == null ? 0 : 1;
     }

@@ -61,6 +61,7 @@ import org.openqa.selenium.support.ui.Wait;
 import org.openqa.selenium.support.ui.WebDriverWait;
 import org.openqa.selenium.testing.drivers.Browser;
 import org.openqa.selenium.testing.drivers.WebDriverBuilder;
+import org.opentest4j.TestAbortedException;
 
 public class SeleniumExtension
     implements BeforeEachCallback,
@@ -101,7 +102,6 @@ public class SeleniumExtension
     captureLoggingRule.startLogCapture();
     nullDriver = false;
     testName.set(displayName(context));
-    context.getStore(EXPECTED_FAILURE_NAMESPACE).put(EXPECTED_FAILURE_KEY, false);
 
     // ManageDriverRule.starting
     Browser current = Objects.requireNonNull(Browser.detect());
@@ -264,24 +264,10 @@ public class SeleniumExtension
     return ConditionEvaluationResult.enabled("Test enabled");
   }
 
-  private static boolean isAbortedExecution(Throwable throwable) {
-    Throwable cause = throwable;
-    while (cause != null) {
-      String className = cause.getClass().getName();
-      if (className.equals("org.opentest4j.TestAbortedException")
-          || className.equals("org.junit.AssumptionViolatedException")
-          || className.equals("org.junit.jupiter.api.extension.TestAbortedException")) {
-        return true;
-      }
-      cause = cause.getCause();
-    }
-    return false;
-  }
-
   @Override
   public void handleTestExecutionException(ExtensionContext context, Throwable throwable)
       throws Throwable {
-    if (isAbortedExecution(throwable)) {
+    if (throwable instanceof TestAbortedException) {
       throw throwable;
     }
 
