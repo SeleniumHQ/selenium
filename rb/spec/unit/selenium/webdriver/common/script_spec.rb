@@ -31,6 +31,22 @@ module Selenium
             @sent = []
             @replies = {}
             @ids = Hash.new(0)
+            @reply_limit = WebSocketConnection::RESPONSE_WAIT_TIMEOUT
+          end
+
+          def reply_within(seconds)
+            previous = @reply_limit
+            @reply_limit = seconds
+            yield
+          ensure
+            @reply_limit = previous
+          end
+
+          # A reply that takes this long, without the wait
+          def reply_after(seconds, reply)
+            raise Error::TimeoutError if @reply_limit && seconds > @reply_limit
+
+            reply
           end
 
           def send_cmd(method:, params:)
@@ -200,10 +216,7 @@ module Selenium
         end
 
         def reply_after(seconds)
-          lambda do |_|
-            sleep seconds
-            cloned('type' => 'number', 'value' => 1)
-          end
+          ->(_) { connection.reply_after(seconds, cloned('type' => 'number', 'value' => 1)) }
         end
 
         it 'raises a script timeout when the result does not arrive within the session script timeout' do
@@ -216,7 +229,14 @@ module Selenium
 
         it 'waits indefinitely when the session script timeout is null' do
           bridge.script_timeout = nil
-          connection.replies['script.callFunction'] = reply_after(0.3)
+          connection.replies['script.callFunction'] = reply_after(3600)
+
+          expect(script.execute('() => 1')).to eq(1)
+        end
+
+        it 'waits past the usual limit for a reply when the session script timeout is longer' do
+          bridge.script_timeout = WebSocketConnection::RESPONSE_WAIT_TIMEOUT * 2
+          connection.replies['script.callFunction'] = reply_after(WebSocketConnection::RESPONSE_WAIT_TIMEOUT + 1)
 
           expect(script.execute('() => 1')).to eq(1)
         end

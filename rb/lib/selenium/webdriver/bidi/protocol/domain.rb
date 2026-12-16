@@ -36,6 +36,11 @@ module Selenium
             @transport.remove_listener(id)
           end
 
+          # Replaces how long the commands sent in the block wait for a reply, in seconds; nil waits indefinitely.
+          def reply_within(seconds, &block)
+            @transport.reply_within(seconds, &block)
+          end
+
           private
 
           # The connection this domain runs over, so a generated vendor accessor can build its

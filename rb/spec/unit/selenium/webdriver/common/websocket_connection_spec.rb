@@ -123,6 +123,42 @@ module Selenium
           expect(pending_state).to eq([{}, {}])
         end
 
+        it 'waits for the reply as long as #reply_within allows, and then as long as before' do
+          stub_const("#{described_class}::RESPONSE_WAIT_TIMEOUT", 0.05)
+          allow(WebSocket::Frame::Outgoing::Client).to receive(:new) { |data:, **| data }
+          allow(socket).to receive(:write) do |data|
+            id = JSON.parse(data)['id']
+            Thread.new do
+              sleep 0.2
+              connection.send(:process_frame, %({"id":#{id},"result":{}}))
+            end
+          end
+
+          expect(connection.reply_within(5) { connection.send_cmd(method: 'foo') }).to include('result' => {})
+          expect(connection.reply_within(nil) { connection.send_cmd(method: 'foo') }).to include('result' => {})
+          expect { connection.send_cmd(method: 'foo') }.to raise_error(Error::TimeoutError, /after 0.05 seconds/)
+        end
+
+        it 'stops waiting sooner when #reply_within allows less' do
+          expect { connection.reply_within(0.05) { connection.send_cmd(method: 'foo') } }
+            .to raise_error(Error::TimeoutError, /after 0.05 seconds/)
+          expect(pending_state).to eq([{}, {}])
+        end
+
+        it 'keeps the usual wait for commands other threads send during #reply_within' do
+          stub_const("#{described_class}::RESPONSE_WAIT_TIMEOUT", 0.05)
+
+          connection.reply_within(nil) do
+            other = Thread.new do
+              connection.send_cmd(method: 'foo')
+            rescue Error::TimeoutError => e
+              e
+            end
+
+            expect(other.join(5)&.value).to be_a(Error::TimeoutError)
+          end
+        end
+
         it 'stops waiting when the connection is closed' do
           allow(socket).to receive(:write) do
             Thread.new do

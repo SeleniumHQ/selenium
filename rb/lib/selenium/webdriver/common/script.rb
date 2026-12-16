@@ -19,7 +19,6 @@
 
 require 'json'
 require 'securerandom'
-require 'timeout'
 require_relative 'script/values'
 require_relative 'script/pinned_script'
 require_relative 'script/legacy_entry'
@@ -237,17 +236,18 @@ module Selenium
         target = BiDi::Protocol::Script::ContextTarget.new(context: context, sandbox: sandbox || unset)
         arguments = @values.arguments(args)
         timeout ||= @bridge.script_timeout
-        # BiDi has no script timeout, so the binding stops waiting for the result. Timeout.timeout does not limit 0,
-        # so then a promise is left unawaited and times out, as in Driver#execute_script
+        # BiDi has no script timeout, so the binding stops waiting for the reply. No reply arrives within 0 seconds,
+        # so then a result is still waited for, and only a promise times out, as in Driver#execute_script
         wait = !timeout&.zero?
-        result = Timeout.timeout(timeout) do
+        command = lambda do
           @script.call_function(function_declaration: declaration, await_promise: wait, target: target,
                                 arguments: arguments)
         end
-        raise Timeout::Error if !wait && promise?(result)
+        result = wait ? @script.reply_within(timeout, &command) : command.call
+        raise Error::TimeoutError if !wait && promise?(result)
 
         result
-      rescue Timeout::Error
+      rescue Error::TimeoutError
         raise Error::ScriptTimeoutError, "script did not return a result within #{timeout} seconds"
       end
 

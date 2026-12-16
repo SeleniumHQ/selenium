@@ -118,6 +118,13 @@ module Selenium
             .to raise_error(Error::ScriptTimeoutError)
         end
 
+        it 'waits longer for a script than for other commands when the timeout allows it' do
+          stub_const("#{WebSocketConnection}::RESPONSE_WAIT_TIMEOUT", 0.5)
+          slow = '() => new Promise((resolve) => setTimeout(() => resolve(7), 1000))'
+
+          expect(driver.script.execute(slow, timeout: 10)).to eq(7)
+        end
+
         it 'returns a result, but times out a promise, when the timeout is 0' do
           expect(driver.script.execute('() => 1', timeout: 0)).to eq(1)
           expect { driver.script.execute('async () => 1', timeout: 0) }.to raise_error(Error::ScriptTimeoutError)

@@ -57,6 +57,10 @@ module Selenium
           dispatcher.remove_listener(id)
         end
 
+        def reply_within(seconds, &block)
+          @connection.reply_within(seconds, &block)
+        end
+
         private
 
         def dispatcher

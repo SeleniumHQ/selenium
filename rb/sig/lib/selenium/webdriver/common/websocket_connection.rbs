@@ -79,6 +79,8 @@ module Selenium
 
       attr_reader before_send: Array[^(Hash[Symbol, untyped]) -> void]
 
+      def reply_within: [T] (Numeric? seconds) { () -> T } -> T
+
       def send_cmd: (**untyped payload) -> untyped
 
       private
