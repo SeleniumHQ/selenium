@@ -31,7 +31,7 @@ for row in "${rows[@]}"; do
   if (( DELETE )); then
     if out=$(gh cache delete "$id" 2>&1); then
       echo "deleted id=$id key=$key"
-    elif printf '%s' "$out" | grep -qi 'not found\|HTTP 404'; then
+    elif grep -qi 'not found\|HTTP 404' <<<"$out"; then
       echo "already gone id=$id key=$key"
     else
       echo "::warning::failed to delete id=$id: $out"

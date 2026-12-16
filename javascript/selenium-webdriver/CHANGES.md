@@ -1,3 +1,40 @@
+## 4.55.0
+
+- Support CDP versions: v157, v158, v159
+- [bidi] Throw WebDriverError from generated BiDi modules (#18360)
+- [build] accept the -1 response status Chrome sends on network.authRequired (#18390)
+- give the new window test as long to see the window as the other waits (#18403)
+- [build] accept the empty session.subscribe result Safari sends so subscribing stops failing Safari BiDi sessions (#18410)
+- [bidi] Add tuple types for map entries to the schema (#18362)
+- [build] Automated Dependency Update (#18416)
+- Reject BiDi map entries that are not a [key, value] pair (#18418)
+- Run Edge tests on Grid (#18417)
+- [build] Automated Browser Version Update (major) with CDP (#18439)
+
+## 4.54.0
+
+- Support CDP versions: v156, v157, v158
+- [bidi] Keep received node attributes in the generated BiDi modules (#18336)
+- [bidi] Type vendor-declared BiDi fields instead of making extended types extensible (#18335)
+- [bidi] Type vendor fields on extensible session capabilities (#18337)
+- [build] Automated Browser Version Update (major) with CDP (#18338)
+- Honor the --headless bazel flag in Chrome, Edge and Firefox tests (#18350)
+- [build] ensure Selenium Manager browser versions match pinned browser versions in our tests (#18352)
+- Let Firefox choose the BiDi websocket port (#18351)
+- Start test Grids with only the browser under test (#18355)
+- Add internal tag to generated BiDi modules (#18359)
+
+## 4.53.0
+
+- Support CDP versions: v155, v156, v157
+- [build] Automated Dependency Update (#18242)
+- hold BiDi numbers to their declared ranges (#18272)
+- add the accessibility snapshot atom and the binding methods (#18232)
+- [build] Automated Dependency Update (#18288)
+- [build] Automated Browser Version Update (major) with CDP (#18278)
+- Snapshot accessibility in Classic sessions too (#18308)
+- [build] Automated Dependency Update (#18320)
+
 ## 4.52.0
 
 - Support CDP versions: v154, v155, v156

@@ -18,61 +18,81 @@
 const BiDi = require('../bidi')
 
 /**
- * One BiDi connection per driver, kept outside the WebDriver class itself so
+ * One BiDi connection per session, kept outside the WebDriver class itself so
  * it isn't a discoverable method on it — see
  * docs/decisions/17670-bidi-implementation-boundaries.md. Not re-exported from
  * the package's public entry point.
  *
+ * Keyed by Session because Builder#build() and the driver it resolves to are
+ * separate WebDriver objects for the same session.
+ *
  * Stores the in-flight promise, not the resolved connection, so a second
- * concurrent call for the same driver awaits the same creation instead of
+ * concurrent call for the same session awaits the same creation instead of
  * racing its own and leaking whichever connection loses.
  * @type {WeakMap<object, Promise<BiDi>>}
  */
 const connections = new WeakMap()
 
-/**
- * Returns the BiDi connection for `driver`, creating it on first access.
- * @param {object} driver The WebDriver instance to obtain a BiDi connection for.
- * @returns {Promise<BiDi>} A promise resolving to `driver`'s BiDi connection, shared
- *     with any other in-flight or already-resolved call for the same driver.
- */
-function getBidiConnection(driver) {
-  if (!connections.has(driver)) {
-    connections.set(driver, createConnection(driver))
+// A failed connection only warns, so that classic commands keep working.
+async function openBidiConnection(session) {
+  if (!session.getCapabilities().get('webSocketUrl')) {
+    return
   }
-  return connections.get(driver)
+  try {
+    await connectionFor(session)
+  } catch (err) {
+    process.emitWarning(`Could not open the BiDi connection: ${err.message}`, 'BiDiConnectionWarning')
+  }
 }
 
 /**
+ * Returns the BiDi connection for the driver's session, opening it if needed.
  * @param {object} driver
  * @returns {Promise<BiDi>}
  */
-async function createConnection(driver) {
-  const caps = await driver.getCapabilities()
-  const webSocketUrl = caps['map_'].get('webSocketUrl')
+async function getBidiConnection(driver) {
+  return connectionFor(await driver.getSession())
+}
+
+function connectionFor(session) {
+  if (!connections.has(session)) {
+    connections.set(session, createConnection(session))
+  }
+  return connections.get(session)
+}
+
+async function createConnection(session) {
+  const webSocketUrl = session.getCapabilities().get('webSocketUrl')
   if (!webSocketUrl) {
     throw new Error('WebDriver instance must support BiDi protocol')
   }
-  return new BiDi(webSocketUrl.replace('localhost', '127.0.0.1'))
+  // A browser without BiDi support can echo back the requested `true` instead of a URL.
+  // The value is left out of the message because a URL can contain credentials.
+  if (!/^wss?:\/\//i.test(webSocketUrl) || !URL.canParse(webSocketUrl)) {
+    throw new Error('the remote end did not return a valid webSocketUrl')
+  }
+  const bidi = new BiDi(webSocketUrl.replace('localhost', '127.0.0.1'))
+  await bidi.waitForConnection()
+  return bidi
 }
 
 /**
- * Closes `driver`'s BiDi connection, if one was ever opened. A no-op
+ * Closes `session`'s BiDi connection, if one was ever opened. A no-op
  * otherwise — must not lazily create a connection just to close it.
  *
  * Callers (e.g. quit()) invoke this fire-and-forget, so it must never reject:
  * if the original connection attempt itself had failed, `pending` is already
  * rejected and there is nothing live to close.
- * @param {object} driver The WebDriver instance whose BiDi connection should be closed.
+ * @param {./session.Session} session The session whose BiDi connection should be closed.
  * @returns {Promise<void>} A promise that always resolves, once any open connection
  *     has been closed (or immediately, if none was ever opened).
  */
-async function closeBidiConnection(driver) {
-  const pending = connections.get(driver)
+async function closeBidiConnection(session) {
+  const pending = connections.get(session)
   if (pending === undefined) {
     return
   }
-  connections.delete(driver)
+  connections.delete(session)
   try {
     const connection = await pending
     await connection.close()
@@ -81,4 +101,4 @@ async function closeBidiConnection(driver) {
   }
 }
 
-module.exports = { getBidiConnection, closeBidiConnection }
+module.exports = { openBidiConnection, getBidiConnection, closeBidiConnection }

@@ -21,6 +21,14 @@ module Selenium
     class WebSocketConnection
       include WebSocket
 
+      @event_receiver: BiDi::Dispatcher?
+
+      @event_receiver_mtx: Thread::Mutex
+
+      @write_mtx: Thread::Mutex
+
+      @before_send: Array[^(Hash[Symbol, untyped]) -> void]
+
       @callback_threads: untyped
 
       @protocol: Symbol?
@@ -53,9 +61,13 @@ module Selenium
 
       MAX_LOG_MESSAGE_SIZE: Integer
 
+      MAX_JSON_NESTING: Integer
+
       MAX_FRAME_SIZE: Integer
 
       def initialize: (url: String) -> void
+
+      def event_receiver: () ?{ () -> BiDi::Dispatcher } -> BiDi::Dispatcher?
 
       def add_callback: (untyped event) { () -> void } -> Integer
 
@@ -64,6 +76,8 @@ module Selenium
       def callbacks: () -> untyped
 
       def remove_callback: (untyped event, untyped id) -> untyped
+
+      attr_reader before_send: Array[^(Hash[Symbol, untyped]) -> void]
 
       def send_cmd: (**untyped payload) -> untyped
 
@@ -76,6 +90,8 @@ module Selenium
       def messages: () -> untyped
 
       def pending_responses: () -> Hash[Integer, Thread::ConditionVariable]
+
+      def write_frame: (String data) -> void
 
       def await_response: (Integer id) -> untyped
 

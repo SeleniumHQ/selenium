@@ -137,13 +137,16 @@ public class BiDiGenerator {
           + "// This file is generated. Do not edit — regenerate via BiDiGenerator.\n\n";
 
   public static void main(String[] args) throws IOException {
-    if (args.length != 2) {
-      System.err.println("Usage: BiDiGenerator <schema.json> <output.srcjar>");
+    // The error classes are their own srcjar because Connection, which throws them, sits below
+    // the generated modules in the build graph.
+    boolean errorsOnly = args.length == 3 && "--errors".equals(args[0]);
+    if (args.length != 2 && !errorsOnly) {
+      System.err.println("Usage: BiDiGenerator [--errors] <schema.json> <output.srcjar>");
       System.exit(1);
     }
 
-    Path schemaFile = Paths.get(args[0]);
-    Path outputJar = Paths.get(args[1]).toAbsolutePath();
+    Path schemaFile = Paths.get(args[args.length - 2]);
+    Path outputJar = Paths.get(args[args.length - 1]).toAbsolutePath();
 
     String schemaText = new String(Files.readAllBytes(schemaFile), UTF_8);
     @SuppressWarnings("unchecked")
@@ -151,10 +154,179 @@ public class BiDiGenerator {
 
     Path tempDir = Files.createTempDirectory("bidi-generated");
     try {
-      new Generator(schema).generateAll(tempDir);
+      if (errorsOnly) {
+        ErrorsGenerator.generate(schema, tempDir);
+      } else {
+        new Generator(schema).generateAll(tempDir);
+      }
       packToJar(tempDir, outputJar);
     } finally {
       deleteRecursive(tempDir);
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // Error types
+  // ═══════════════════════════════════════════════════════════════
+
+  static final class ErrorsGenerator {
+
+    private static final String PACKAGE = "org.openqa.selenium.bidi.protocol.errors";
+
+    // The classic exception for each code WebDriver classic defines, as ErrorCodec maps it.
+    // ErrorCodec itself is out of reach: it lives above the BiDi connection in the build graph.
+    // "unable to capture screen" is left out because its ScreenshotException is too, and
+    // "unknown error" because a BiDi error with no more specific code stays a BiDiException.
+    private static final Map<String, String> CLASSIC =
+        Map.ofEntries(
+            Map.entry("detached shadow root", "org.openqa.selenium.DetachedShadowRootException"),
+            Map.entry(
+                "element click intercepted",
+                "org.openqa.selenium.ElementClickInterceptedException"),
+            Map.entry(
+                "element not interactable", "org.openqa.selenium.ElementNotInteractableException"),
+            Map.entry("insecure certificate", "org.openqa.selenium.InsecureCertificateException"),
+            Map.entry("invalid argument", "org.openqa.selenium.InvalidArgumentException"),
+            Map.entry("invalid cookie domain", "org.openqa.selenium.InvalidCookieDomainException"),
+            Map.entry("invalid element state", "org.openqa.selenium.InvalidElementStateException"),
+            Map.entry("invalid selector", "org.openqa.selenium.InvalidSelectorException"),
+            Map.entry("invalid session id", "org.openqa.selenium.NoSuchSessionException"),
+            Map.entry("javascript error", "org.openqa.selenium.JavascriptException"),
+            Map.entry(
+                "move target out of bounds",
+                "org.openqa.selenium.interactions.MoveTargetOutOfBoundsException"),
+            Map.entry("no such alert", "org.openqa.selenium.NoAlertPresentException"),
+            Map.entry("no such cookie", "org.openqa.selenium.NoSuchCookieException"),
+            Map.entry("no such element", "org.openqa.selenium.NoSuchElementException"),
+            Map.entry("no such frame", "org.openqa.selenium.NoSuchFrameException"),
+            Map.entry("no such shadow root", "org.openqa.selenium.NoSuchShadowRootException"),
+            Map.entry("no such window", "org.openqa.selenium.NoSuchWindowException"),
+            Map.entry("script timeout", "org.openqa.selenium.ScriptTimeoutException"),
+            Map.entry("session not created", "org.openqa.selenium.SessionNotCreatedException"),
+            Map.entry(
+                "stale element reference", "org.openqa.selenium.StaleElementReferenceException"),
+            Map.entry("timeout", "org.openqa.selenium.TimeoutException"),
+            Map.entry("unable to set cookie", "org.openqa.selenium.UnableToSetCookieException"),
+            Map.entry("unexpected alert open", "org.openqa.selenium.UnhandledAlertException"),
+            Map.entry("unknown command", "org.openqa.selenium.UnsupportedCommandException"),
+            Map.entry("unknown method", "org.openqa.selenium.UnsupportedCommandException"),
+            Map.entry("unsupported operation", "org.openqa.selenium.UnsupportedCommandException"));
+
+    private static final String UNKNOWN_ERROR = "unknown error";
+
+    private ErrorsGenerator() {}
+
+    static void generate(Map<String, Object> schema, Path outDir) throws IOException {
+      List<String> codes = errorCodes(schema);
+      String dir = PACKAGE.replace('.', '/') + "/";
+      Map<String, String> typeByCode = new LinkedHashMap<>();
+      for (String code : codes) {
+        if (code.equals(UNKNOWN_ERROR)) {
+          continue;
+        }
+        String classic = CLASSIC.get(code);
+        if (classic != null) {
+          typeByCode.put(code, classic);
+        } else {
+          String cls = exceptionName(code);
+          typeByCode.put(code, cls);
+          writeFile(outDir, dir + cls + ".java", exceptionClass(code, cls));
+        }
+      }
+      writeFile(outDir, dir + "BiDiErrors.java", lookupClass(codes, typeByCode));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> errorCodes(Map<String, Object> schema) {
+      Map<String, Object> types = (Map<String, Object>) schema.get("types");
+      Map<String, Object> errorCode =
+          types == null ? null : (Map<String, Object>) types.get("ErrorCode");
+      if (errorCode == null || !(errorCode.get("values") instanceof List)) {
+        throw new IllegalStateException(
+            "schema has no ErrorCode enum to generate error types from");
+      }
+      return (List<String>) errorCode.get("values");
+    }
+
+    // "no such intercept" -> NoSuchInterceptException
+    static String exceptionName(String code) {
+      StringBuilder name = new StringBuilder();
+      for (String word : code.split("[^A-Za-z0-9]+")) {
+        if (!word.isEmpty()) {
+          name.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+        }
+      }
+      return name.append("Exception").toString();
+    }
+
+    private static String exceptionClass(String code, String cls) {
+      return LICENSE
+          + "package "
+          + PACKAGE
+          + ";\n\n"
+          + "import org.jetbrains.annotations.ApiStatus;\n"
+          + "import org.openqa.selenium.Beta;\n"
+          + "import org.openqa.selenium.WebDriverException;\n\n"
+          + API_JAVADOC.replace(
+              "/**\n * ", "/**\n * Thrown for the BiDi {@code \"" + code + "\"} error.\n *\n * <p>")
+          + "@Beta\n"
+          + "@ApiStatus.Internal\n"
+          + "public class "
+          + cls
+          + " extends WebDriverException {\n\n"
+          + "  public "
+          + cls
+          + "(String message) {\n"
+          + "    super(message);\n"
+          + "  }\n"
+          + "}\n";
+    }
+
+    private static String lookupClass(List<String> codes, Map<String, String> typeByCode) {
+      StringBuilder sb = new StringBuilder(LICENSE);
+      sb.append("package ").append(PACKAGE).append(";\n\n");
+      sb.append("import java.util.Set;\n");
+      sb.append("import org.jetbrains.annotations.ApiStatus;\n");
+      sb.append("import org.jspecify.annotations.Nullable;\n");
+      sb.append("import org.openqa.selenium.Beta;\n");
+      sb.append("import org.openqa.selenium.WebDriverException;\n\n");
+      sb.append(API_JAVADOC);
+      sb.append("@Beta\n");
+      sb.append("@ApiStatus.Internal\n");
+      sb.append("public final class BiDiErrors {\n\n");
+      sb.append("  private static final Set<String> CODES =\n      Set.of(");
+      for (int i = 0; i < codes.size(); i++) {
+        sb.append(i == 0 ? "" : ", ").append(literal(codes.get(i)));
+      }
+      sb.append(");\n\n");
+      sb.append("  private BiDiErrors() {}\n\n");
+      sb.append("  /** Every error code the BiDi specification defines. */\n");
+      sb.append("  public static Set<String> codes() {\n    return CODES;\n  }\n\n");
+      sb.append("  /**\n");
+      sb.append(
+          "   * The exception for a BiDi error code: the WebDriver classic exception for a code\n");
+      sb.append("   * the two protocols share, a dedicated exception for any other code the\n");
+      sb.append(
+          "   * specification defines, and {@code null} for \"unknown error\" or a code outside\n");
+      sb.append("   * the specification.\n");
+      sb.append("   */\n");
+      sb.append(
+          "  public static @Nullable WebDriverException fromCode(String code, String message) {\n");
+      sb.append("    switch (code) {\n");
+      for (Map.Entry<String, String> e : typeByCode.entrySet()) {
+        sb.append("      case ")
+            .append(literal(e.getKey()))
+            .append(":\n        return new ")
+            .append(e.getValue())
+            .append("(message);\n");
+      }
+      sb.append("      default:\n        return null;\n");
+      sb.append("    }\n  }\n}\n");
+      return sb.toString();
+    }
+
+    private static String literal(String value) {
+      return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
   }
 
@@ -1000,6 +1172,10 @@ public class BiDiGenerator {
         if (fields.isEmpty() && !needsExtrasSend) {
           sb.append(m).append("  return Collections.emptyMap();\n");
         } else {
+          // The caller still holds the entry lists, so check again what is about to be sent.
+          for (FieldInfo f : fields) {
+            appendTupleValidation(sb, f, domain, false, m + "  ");
+          }
           sb.append(m).append("  Map<String, Object> map = new LinkedHashMap<>();\n");
           for (FieldInfo f : required) {
             String serExpr = serializeExpr(f.name, f.typeRef, domain, f.wire);
@@ -1521,6 +1697,110 @@ public class BiDiGenerator {
       sb.append(bodyIndent).append("}\n");
     }
 
+    // A BiDi map is a list of fixed-length entries, which List<List<Object>> cannot express. The
+    // schema describes each position under "tuple".
+    @SuppressWarnings("unchecked")
+    private void appendTupleValidation(
+        StringBuilder sb, FieldInfo f, String domain, boolean mayBeNull, String bodyIndent) {
+      Map<String, Object> type = f.typeRef;
+      while (type != null && type.containsKey("ref")) {
+        Map<String, Object> named = types.get(str(type, "ref"));
+        type = named != null && "alias".equals(str(named, "kind")) ? mapField(named, "type") : null;
+      }
+      if (type == null || !type.containsKey("list")) return;
+      List<Map<String, Object>> tuple =
+          (List<Map<String, Object>>) mapField(type, "list").get("tuple");
+      if (tuple == null) return;
+
+      String value = f.required ? f.name : f.name + ".get()";
+      // Guarding a field already known to be non-null fails SpotBugs.
+      List<String> guards = new ArrayList<>();
+      if (mayBeNull) guards.add(f.name + " != null");
+      if (!f.required) guards.add(f.name + ".isPresent()");
+      String in = bodyIndent + "    ";
+      if (!guards.isEmpty()) {
+        sb.append(bodyIndent).append("if (").append(String.join(" && ", guards)).append(") ");
+      } else {
+        sb.append(bodyIndent);
+      }
+      sb.append("{\n");
+      sb.append(bodyIndent)
+          .append("  for (java.util.List<Object> entry : ")
+          .append(value)
+          .append(") {\n");
+      sb.append(in)
+          .append("if (entry == null || entry.size() != ")
+          .append(tuple.size())
+          .append(") {\n");
+      sb.append(in)
+          .append("  throw new BiDiException(\"")
+          .append(f.wire)
+          .append(" entries must have ")
+          .append(tuple.size())
+          .append(" items, got: \" + entry);\n");
+      sb.append(in).append("}\n");
+      for (int i = 0; i < tuple.size(); i++) {
+        Set<String> classes = new LinkedHashSet<>();
+        Set<String> refs = new LinkedHashSet<>();
+        collectTupleClasses(tuple.get(i), domain, classes, refs);
+        if (refs.size() > 1) {
+          throw new IllegalStateException("Cannot tell which of " + refs + " a map is: " + f.wire);
+        }
+        String item = "entry.get(" + i + ")";
+        String instanceOfAny =
+            classes.stream()
+                .map(cls -> item + " instanceof " + cls)
+                .collect(Collectors.joining(" || "));
+        String reject =
+            "throw new BiDiException(\""
+                + f.wire
+                + " entry item "
+                + i
+                + " must be one of its declared types, got: \" + "
+                + item;
+        // A ref arrives off the wire as a plain Map, which has to decode as that type.
+        for (String ref : refs) {
+          sb.append(in).append("if (").append(item).append(" instanceof java.util.Map) {\n");
+          sb.append(in).append("  try {\n");
+          sb.append(in)
+              .append("    org.openqa.selenium.bidi.ConverterFunctions.JSON.convert(")
+              .append(item)
+              .append(", ")
+              .append(ref)
+              .append(".class);\n");
+          sb.append(in).append("  } catch (RuntimeException e) {\n");
+          sb.append(in).append("    ").append(reject).append(", e);\n");
+          sb.append(in).append("  }\n");
+          sb.append(in).append("} else ");
+        }
+        if (refs.isEmpty()) {
+          sb.append(in);
+        }
+        sb.append("if (!(").append(instanceOfAny).append(")) {\n");
+        sb.append(in).append("  ").append(reject).append(");\n");
+        sb.append(in).append("}\n");
+      }
+      sb.append(bodyIndent).append("  }\n");
+      sb.append(bodyIndent).append("}\n");
+    }
+
+    // The Java classes one position of an entry may hold, and which of them are refs.
+    @SuppressWarnings("unchecked")
+    private void collectTupleClasses(
+        Map<String, Object> type, String domain, Set<String> classes, Set<String> refs) {
+      if (type.containsKey("union")) {
+        for (Map<String, Object> arm : (List<Map<String, Object>>) type.get("union")) {
+          collectTupleClasses(arm, domain, classes, refs);
+        }
+      } else if (type.containsKey("ref")) {
+        String cls = resolveRefToJavaClass(str(type, "ref"), domain);
+        classes.add(cls);
+        refs.add(cls);
+      } else {
+        classes.add(primitiveToJava(str(type, "primitive"), true));
+      }
+    }
+
     private void appendRangeValidation(
         StringBuilder sb, FieldInfo f, String varName, boolean nullGuard, String bodyIndent) {
       appendRangeValidation(sb, f, varName, nullGuard ? varName + " != null" : null, bodyIndent);
@@ -1597,6 +1877,7 @@ public class BiDiGenerator {
         // only checks the value's shape when one is actually present, so a missing/null value
         // still gets that check's own, more specific message instead of this one's.
         appendInlineUnionValidation(sb, f, f.name, domain, true, bodyIndent);
+        appendTupleValidation(sb, f, domain, true, bodyIndent);
         String copyExpr = isReceivable ? immutableCopyExpr(f.name, f.typeRef) : null;
         if (isPrimitive(f.typeRef) || nullable) {
           sb.append(bodyIndent)
@@ -1632,6 +1913,7 @@ public class BiDiGenerator {
             f.name + ".get()",
             f.name + " != null && " + f.name + ".isPresent()",
             bodyIndent);
+        appendTupleValidation(sb, f, domain, true, bodyIndent);
         String copyExpr = isReceivable ? immutableCopyExpr("v", f.typeRef) : null;
         if (copyExpr != null) {
           // A plain (a != null ? a : Optional.empty()).map(...) infers fine on its own, but once

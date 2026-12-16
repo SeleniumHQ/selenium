@@ -2,22 +2,11 @@ name: CI - .NET
 
 on:
   workflow_call:
-    inputs:
-      compile-manager:
-        description: Build Selenium Manager from source instead of downloading the pinned binary
-        required: false
-        type: boolean
-        default: false
   workflow_dispatch:
-    inputs:
-      compile-manager:
-        description: Build Selenium Manager from source instead of downloading the pinned binary
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   lint:
@@ -27,6 +16,24 @@ jobs:
       name: Lint
       os: windows
       run: ./go dotnet:lint
+
+  # Separate from the Windows lint job, which formatting would lengthen by over a minute.
+  format:
+    name: Format
+    uses: ./.github/workflows/bazel.yml
+    with:
+      name: Format
+      run: |
+        ./go dotnet:format
+        ./scripts/github-actions/check-format-diff.sh
+
+  docs:
+    name: Docs
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/bazel.yml
+    with:
+      name: Docs
+      run: ./go dotnet:docs_generate
 
   unit-tests:
     name: Unit Tests
@@ -44,8 +51,9 @@ jobs:
       os: windows
       needs-display: true
       rerun-with-debug: true
+      remote-cache: true
       run: |
-        bazel test --local_resources=browser=1 ${{ inputs.compile-manager && '--manager=host' || '' }} //dotnet/test/webdriver:ElementFindingTests-firefox //dotnet/test/webdriver:ElementFindingTests-chrome
+        bazel test --local_resources=browser=1 --manager=host //dotnet/test/webdriver:ElementFindingTests-firefox //dotnet/test/webdriver:ElementFindingTests-chrome
 
   remote-tests:
     name: Remote Tests
@@ -55,5 +63,6 @@ jobs:
       os: windows
       needs-display: true
       rerun-with-debug: true
+      remote-cache: true
       run: |
-        bazel test --local_resources=browser=1 ${{ inputs.compile-manager && '--manager=host' || '' }} //dotnet/test/remote --flaky_test_attempts=3
+        bazel test --local_resources=browser=1 --manager=host //dotnet/test/remote --flaky_test_attempts=3

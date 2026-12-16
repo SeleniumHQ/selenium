@@ -30,6 +30,66 @@ module Selenium
       SOCKET_LOCK_TIMEOUT = 45
       STOP_TIMEOUT = 20
 
+      @running = []
+      @running_mutex = Mutex.new
+      @exit_hook_pid = nil
+
+      class << self
+        #
+        # Stops every service still running in this process.
+        #
+        # @api private
+        #
+
+        def stop_running
+          managers = @running_mutex.synchronize do
+            claim_for_this_process
+            @running.dup
+          end
+          to_raise = []
+          managers.each do |manager|
+            manager.stop
+          rescue StandardError => e
+            next to_raise << e if to_raise.empty?
+
+            WebDriver.logger.error("Failed to stop #{manager.uri}: #{e.full_message(highlight: false)}",
+                                   id: :driver_service)
+          end
+          raise to_raise.first unless to_raise.empty?
+        end
+
+        #
+        # Tracks a started service so it can be stopped at exit. One exit hook covers
+        # all of them, so a service that has been stopped is not held onto.
+        #
+        # @api private
+        #
+
+        def track(manager)
+          @running_mutex.synchronize do
+            claim_for_this_process
+            @running << manager
+          end
+        end
+
+        # @api private
+        def untrack(manager)
+          @running_mutex.synchronize { @running.delete(manager) }
+        end
+
+        private
+
+        # Services tracked before a fork belong to the parent, which stops them itself.
+        # The exit hook is armed here rather than at load so a child gets one of its own.
+        def claim_for_this_process
+          return if @exit_hook_pid == Process.pid
+
+          @running.clear
+          Platform.exit_hook { stop_running }
+          @exit_hook_pid = Process.pid
+        end
+      end
+
       #
       # End users should use a class method for the desired driver, rather than using this directly.
       #
@@ -51,12 +111,14 @@ module Selenium
       def start
         raise "already started: #{uri.inspect} #{@executable_path.inspect}" if process_running?
 
-        Platform.exit_hook { stop } # make sure we don't leave the server running
-
         socket_lock.locked do
           find_free_port
           start_process
           connect_until_stable
+        rescue StandardError
+          stop_process
+          self.class.untrack(self)
+          raise
         end
       end
 
@@ -66,10 +128,12 @@ module Selenium
 
         stop_server
         @process.poll_for_exit STOP_TIMEOUT
-      rescue ChildProcess::TimeoutError, Errno::ECONNREFUSED
+      rescue ChildProcess::TimeoutError, Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::EPIPE,
+             Net::OpenTimeout, Net::ReadTimeout, EOFError
         nil # noop
       ensure
         stop_process
+        self.class.untrack(self)
       end
 
       def uri
@@ -88,6 +152,8 @@ module Selenium
                                   id: :se_debug)
           end
           @io = WebDriver.logger.io
+        elsif WebDriver.logger.debug?
+          @io ||= WebDriver.logger.io
         end
         @process.io = @io if @io
 
@@ -108,6 +174,7 @@ module Selenium
       end
 
       def start_process
+        self.class.track(self) # make sure we don't leave the server running
         @process = build_process(@executable_path, "--port=#{@port}", *@extra_args)
         @process.start
       end
@@ -120,7 +187,7 @@ module Selenium
 
       def stop_server
         connect_to_server do |http|
-          headers = WebDriver::Remote::Http::Common::DEFAULT_HEADERS.dup
+          headers = Remote::Http::Common::DEFAULT_HEADERS.merge('User-Agent' => ClientConfig.default_user_agent)
           WebDriver.logger.debug('Sending shutdown request to server', id: :driver_service)
           http.get('/shutdown', headers)
         end
@@ -138,6 +205,11 @@ module Selenium
         deadline = current_time + START_TIMEOUT
 
         loop do
+          if process_exited?
+            raise Error::WebDriverError,
+                  "#{cannot_connect_error_text}: process exited (#{@process.status || 'status unknown'})"
+          end
+
           error = check_connection_error
           return unless error
 
@@ -149,7 +221,7 @@ module Selenium
 
       def check_connection_error
         response = Net::HTTP.start(@host, @port, open_timeout: 0.5, read_timeout: 1) do |http|
-          http.get('/status', {'Connection' => 'close'})
+          http.get('/status', {'Connection' => 'close', 'User-Agent' => ClientConfig.default_user_agent})
         end
 
         return "status returned #{response.code}\n#{response.body}" unless response.is_a?(Net::HTTPSuccess)
@@ -158,7 +230,7 @@ module Selenium
         ready = status['ready'] || status.dig('value', 'ready')
         "driver not ready: #{response.body}" unless ready
       rescue Errno::ECONNREFUSED, Errno::ECONNRESET, Errno::EPIPE, Errno::ETIMEDOUT,
-             Errno::EADDRNOTAVAIL, Errno::EHOSTUNREACH, Net::OpenTimeout, Net::ReadTimeout,
+             Errno::EADDRINUSE, Errno::EADDRNOTAVAIL, Errno::EHOSTUNREACH, Net::OpenTimeout, Net::ReadTimeout,
              EOFError, SocketError, Net::HTTPBadResponse, JSON::ParserError => e
         "#{e.class}: #{e.message}"
       end

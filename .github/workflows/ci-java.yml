@@ -2,25 +2,32 @@ name: CI - Java
 
 on:
   workflow_call:
-    inputs:
-      compile-manager:
-        description: Build Selenium Manager from source instead of downloading the pinned binary
-        required: false
-        type: boolean
-        default: false
   workflow_dispatch:
-    inputs:
-      compile-manager:
-        description: Build Selenium Manager from source instead of downloading the pinned binary
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
   packages: read
 
 jobs:
+  lint:
+    name: Lint
+    uses: ./.github/workflows/bazel.yml
+    with:
+      name: Lint
+      run: |
+        ./go java:lint
+        ./scripts/github-actions/check-format-diff.sh
+
+  docs:
+    name: Docs
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/bazel.yml
+    with:
+      name: Docs
+      # Javadoc compiles all of Java, so reuse what trunk builds cached
+      remote-cache: true
+      run: ./go java:docs_generate
+
   smoke:
     name: Smoke Tests
     uses: ./.github/workflows/bazel.yml
@@ -29,9 +36,6 @@ jobs:
       matrix:
         os: [windows, macos]
         tag_filters: ["unit,os-sensitive,se-manager,skip-rbe"]
-        # macOS runners are scarce, so only use for PRs and nightly runs
-        exclude:
-          - os: ${{ github.event_name == 'push' && 'macos' || '' }}
         include:
           # Edge has no linux-arm64 build
           - os: ubuntu-24.04-arm
@@ -42,11 +46,8 @@ jobs:
       needs-display: true
       rerun-with-debug: true
       remote-cache: true
-      download-artifact-name: targets
       run: >
-        [ -s bazel-targets-java.txt ] || echo //java/... > bazel-targets-java.txt;
         ./scripts/github-actions/bazel-test-if-targets.sh
         --config=gh-browser
-        ${{ inputs.compile-manager && '--manager=host' || '' }}
-        --test_tag_filters=${{ matrix.tag_filters }}${{ matrix.os == 'macos' && github.event_name == 'pull_request' && ',-edge' || '' }}
-        --target_pattern_file=bazel-targets-java.txt
+        --test_tag_filters=${{ matrix.tag_filters }}${{ matrix.os == 'macos' && (github.event_name == 'pull_request' || github.event_name == 'push') && ',-edge' || '' }}
+        //java/...

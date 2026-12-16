@@ -581,8 +581,15 @@ module Selenium
             end
 
             it 'rejects a value outside the range of the alias it names on receipt' do
-              expect { Network::ResponseData.from_json(response_wire(-1)) }
-                .to raise_error(Error::SerializationError, /ResponseData#status expected >= 0, got -1/)
+              expect { Network::ResponseContent.from_json('size' => -1) }
+                .to raise_error(Error::SerializationError, /ResponseContent#size expected >= 0, got -1/)
+            end
+
+            # https://issues.chromium.org/issues/582770639
+            it 'accepts the -1 status Chrome sends before it has recorded a response, and nothing lower' do
+              expect(Network::ResponseData.from_json(response_wire(-1)).status).to eq(-1)
+              expect { Network::ResponseData.from_json(response_wire(-2)) }
+                .to raise_error(Error::SerializationError, /ResponseData#status expected >= -1, got -2/)
             end
 
             it 'rejects a value outside a field-declared range on receipt' do
@@ -975,6 +982,59 @@ module Selenium
             it 'rejects a wrong-typed map value at construction' do
               expect { Script::NodeProperties.new(node_type: 1, child_node_count: 0, attributes: {'id' => 1}) }
                 .to raise_error(ArgumentError, /NodeProperties#attributes\["id"\] expected string, got 1/)
+            end
+          end
+
+          # One received payload is handed to every listener of an event, each on its own thread, so
+          # no listener may change what the others see.
+          describe 'inbound collections' do
+            it 'freezes a primitive list' do
+              expect(Session::SubscribeParameters.from_json('events' => %w[log.entryAdded]).events).to be_frozen
+            end
+
+            it 'freezes the extensions of an extensible type, nested containers included' do
+              parsed = Script::SharedReference.from_json('sharedId' => 's1', 'x-vendor' => {'list' => [1]})
+
+              expect(parsed.extensions).to be_frozen
+              expect(parsed.extensions['x-vendor']['list']).to be_frozen
+            end
+
+            it 'freezes every container inside an opaque field' do
+              parsed = MozDebugging::PausedParametersScope.from_json(
+                'type' => 'block', 'variables' => {'a' => [1, {'b' => 2}]}
+              )
+
+              expect(parsed.variables).to be_frozen
+              expect(parsed.variables['a']).to be_frozen
+              expect(parsed.variables['a'][1]).to be_frozen
+            end
+
+            it 'leaves the wire payload it read from unfrozen' do
+              variables = {'a' => [1]}
+              MozDebugging::PausedParametersScope.from_json('type' => 'block', 'variables' => variables)
+
+              expect(variables['a']).not_to be_frozen
+            end
+
+            it 'leaves a list passed to the outbound constructor as the caller passed it' do
+              events = %w[log.entryAdded]
+              params = Session::SubscribeParameters.new(events: events)
+
+              expect(params.events).to equal(events)
+              expect(events).not_to be_frozen
+            end
+
+            it 'accepts received frozen collections as outbound command arguments' do
+              phases = Network::AddInterceptParameters.from_json('phases' => %w[beforeRequestSent]).phases
+              filter = Storage::CookieFilter.from_json('name' => 'sid', 'x-vendor' => {'keep' => ['me']})
+              object = Script::LocalValue.from_json('type' => 'object', 'value' => [['k', {'type' => 'null'}]])
+
+              expect(Network::AddInterceptParameters.new(phases: phases).as_json)
+                .to eq('phases' => %w[beforeRequestSent])
+              expect(Storage::GetCookiesParameters.new(filter: filter).as_json)
+                .to eq('filter' => {'name' => 'sid', 'x-vendor' => {'keep' => ['me']}})
+              expect(Script::ObjectLocalValue.new(value: object.value).as_json)
+                .to eq('type' => 'object', 'value' => [['k', {'type' => 'null'}]])
             end
           end
         end

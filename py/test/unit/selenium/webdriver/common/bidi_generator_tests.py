@@ -41,17 +41,22 @@ from generate_bidi_protocol import (
     _NO_FIXED,
     CommandIR,
     EnumIR,
+    EventIR,
     FieldIR,
+    ModuleIR,
     ParamIR,
     RecordIR,
     Schema,
     UnionIR,
     VariantIR,
     _emit_command,
+    _emit_domain_class,
     _emit_enum,
+    _emit_event_listener,
     _emit_field,
     _emit_record,
     _emit_union,
+    _imports,
     camel_to_snake,
     enum_member,
     frozenset_lit,
@@ -264,10 +269,19 @@ def test_a_nullable_field_records_nullability_on_the_wire_metadata():
 
 
 def test_a_list_field_records_its_cardinality():
-    emitted = _emit_field(_field("contexts", is_list=True, py_type="list[str]"), optional_default=True)
+    emitted = _emit_field(_field("contexts", is_list=True, py_type="Sequence[str]"), optional_default=True)
 
     assert "is_list=True" in emitted
-    assert emitted.startswith("    contexts: list[str] | UnsetType")
+    assert emitted.startswith("    contexts: Sequence[str] | UnsetType")
+
+
+def test_a_list_is_annotated_as_a_sequence():
+    schema = Schema(
+        {"types": {"x.Ids": {"kind": "alias", "type": {"list": {"primitive": "string"}}}}, "commands": [], "events": []}
+    )
+
+    assert schema.py_type({"list": {"primitive": "string"}})[0] == "Sequence[str]"
+    assert schema.py_type({"ref": "x.Ids"})[0] == "Sequence[str]"
 
 
 def test_a_reference_field_records_the_schema_name_it_resolves_to():
@@ -351,7 +365,8 @@ def test_an_extensible_record_carries_both_the_flag_and_the_extras_map():
     emitted = _emit_record(record)
 
     assert "    _EXTENSIBLE = True" in emitted
-    assert '    extensions: dict[str, Any] | UnsetType = field(default=UNSET, metadata=meta("extensions"))' in emitted
+    extensions = '    extensions: Mapping[str, Any] | UnsetType = field(default=UNSET, metadata=meta("extensions"))'
+    assert extensions in emitted
 
 
 def test_a_non_extensible_record_has_no_extras_map():
@@ -629,6 +644,102 @@ def test_a_command_with_union_parameters_dispatches_through_build():
     )
 
     assert "        params = DoThingParameters.build(value=value)" in _emit_command(command)
+
+
+# --------------------------------------------------------------------------- #
+# Event emission
+# --------------------------------------------------------------------------- #
+
+
+def test_an_event_emits_a_listener_method_typed_by_its_payload_that_returns_an_id():
+    event = EventIR(wire="x.thingHappened", name="thing_happened", payload_class="ThingHappenedParameters")
+
+    lines = _emit_event_listener(event)
+
+    assert lines[0] == (
+        "    def add_thing_happened_listener(self, listener: Callable[[ThingHappenedParameters], Any]) -> str:"
+    )
+    assert lines[-1] == '        return self._add_listener("x.thingHappened", listener)'
+
+
+def test_a_domain_maps_each_event_to_its_payload_class_rather_than_its_name():
+    module = ModuleIR(
+        domain="x",
+        class_name="X",
+        filename="x",
+        enums=[],
+        records=[],
+        unions=[],
+        commands=[],
+        events=[
+            EventIR(wire="x.thingHappened", name="thing_happened", payload_class="ThingHappenedParameters"),
+            EventIR(wire="x.bare", name="bare", payload_class=None),
+        ],
+        imports={},
+    )
+
+    emitted = _emit_domain_class(module)
+
+    assert '        "thing_happened": "x.thingHappened",' in emitted
+    assert '        "x.thingHappened": ThingHappenedParameters,' in emitted
+    assert '        "x.bare": None,' in emitted
+    assert "    def add_thing_happened_listener(" in emitted
+    assert "    def add_bare_listener(" in emitted
+
+
+# --------------------------------------------------------------------------- #
+# Module imports
+# --------------------------------------------------------------------------- #
+
+
+def _module(**overrides):
+    attrs = {
+        "domain": "x",
+        "class_name": "X",
+        "filename": "x",
+        "enums": [],
+        "records": [],
+        "unions": [],
+        "commands": [],
+        "events": [],
+        "imports": {},
+    }
+    attrs.update(overrides)
+    return ModuleIR(**attrs)
+
+
+def test_a_module_imports_sequence_only_when_an_annotation_uses_it():
+    listed = RecordIR(
+        class_name="Sample",
+        schema_name="x.Sample",
+        fields=[_field("ids", required=True, is_list=True, py_type="Sequence[str]")],
+        discriminator=None,
+        extensible=False,
+    )
+    unlisted = RecordIR(
+        class_name="Sample",
+        schema_name="x.Sample",
+        fields=[_field("declared", required=True)],
+        discriminator=None,
+        extensible=False,
+    )
+    event = EventIR(wire="x.thingHappened", name="thing_happened", payload_class=None)
+
+    assert "from collections.abc import Callable, Sequence" in _imports(_module(records=[listed], events=[event]))
+    assert "from collections.abc import Sequence" in _imports(_module(records=[listed]))
+    assert not any("collections.abc" in line for line in _imports(_module(records=[unlisted])))
+
+
+def test_a_module_with_an_extensible_record_imports_mapping():
+    record = RecordIR(
+        class_name="Sample",
+        schema_name="x.Sample",
+        fields=[_field("declared", required=True)],
+        discriminator=None,
+        extensible=True,
+    )
+
+    assert "from collections.abc import Mapping" in _imports(_module(records=[record]))
 
 
 # --- vendor overlays ------------------------------------------------------------------------

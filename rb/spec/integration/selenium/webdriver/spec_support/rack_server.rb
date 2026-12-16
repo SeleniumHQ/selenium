@@ -89,12 +89,25 @@ module Selenium
               [200, {'Content-Type' => 'text/html'}, ["Slept for #{time}"]]
             when '/basicAuth'
               authorize(env)
+            when '/basicAuthRedirect'
+              redirect_to_other_host(env)
             else
-              @static.call env
+              navigation_page(env) || @static.call(env)
             end
           end
 
           private
+
+          def navigation_page(env)
+            case env['PATH_INFO']
+            when '/slowImage'
+              time = Integer(Rack::Request.new(env).params['time'])
+              [200, {'Content-Type' => 'text/html'}, ["<html><body><img src=\"sleep?time=#{time}\"></body></html>"]]
+            when '/attachment'
+              [200, {'Content-Type' => 'text/plain', 'Content-Disposition' => 'attachment; filename="file.txt"'},
+               ['file']]
+            end
+          end
 
           def authorize(env)
             if authorized?(env)
@@ -108,6 +121,17 @@ module Selenium
             end
 
             [status, header, [body]]
+          end
+
+          # Another host, so the browser has no credentials for where it is sent and is challenged again
+          def redirect_to_other_host(env)
+            unless authorized?(env)
+              return [401, {'WWW-Authenticate' => 'Basic realm="basic-auth-redirect"'}, ['Login please']]
+            end
+
+            req = Rack::Request.new(env)
+            other = req.host == 'localhost' ? '127.0.0.1' : 'localhost'
+            [302, {'Location' => "http://#{other}:#{req.port}/basicAuth"}, []]
           end
 
           def authorized?(env)

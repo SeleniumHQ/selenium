@@ -25,8 +25,6 @@ module Selenium
     class BiDi
       module Protocol
         describe Session, skip_unless: {bidi: true, reason: 'only executed when bidi is enabled'} do
-          after { |example| reset_driver!(example: example) }
-
           let(:session) { described_class.new(driver) }
 
           describe '#status' do
@@ -39,9 +37,9 @@ module Selenium
             end
           end
 
-          describe '#subscribe',
-                   pending_if: {browser_family: :safari,
-                                reason: 'Safari session.subscribe result fails strict deserialization'} do
+          # Keep common/bidi/session-subscribe-result.cddl until stable Safari also returns a
+          # subscription id; Safari Technology Preview 258 does, stable Safari still sends {}.
+          describe '#subscribe' do
             it 'subscribes to an event globally' do
               result = session.subscribe(events: ['browsingContext.load'])
 
@@ -60,13 +58,11 @@ module Selenium
 
               expect(result.subscription).to be_a(String)
             ensure
-              session.unsubscribe(subscriptions: [result.subscription]) if result&.subscription
+              session.unsubscribe(subscriptions: [result.subscription]) if result&.subscription.is_a?(String)
             end
           end
 
-          describe '#unsubscribe',
-                   pending_if: {browser_family: :safari,
-                                reason: 'Safari session.unsubscribe result fails strict deserialization'} do
+          describe '#unsubscribe' do
             it 'unsubscribes by event name' do
               session.subscribe(events: ['browsingContext.load'])
 
@@ -100,6 +96,7 @@ module Selenium
                                 reason: 'Firefox returns unsupported operation for session.end on Classic sessions'} do
             it 'ends the active BiDi session' do
               expect(session.end_).to be_empty
+              quit_driver
             end
           end
         end

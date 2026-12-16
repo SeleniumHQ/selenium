@@ -5,6 +5,9 @@ java_test_suite(
     name = "SmallTests",
     size = "small",
     srcs = glob(["*Test.java"]),
+    runtime_deps = [
+        "//java/src/org/openqa/selenium/chrome",
+    ],
     deps = [
         "//java/src/org/openqa/selenium/events",
         "//java/src/org/openqa/selenium/events/local",

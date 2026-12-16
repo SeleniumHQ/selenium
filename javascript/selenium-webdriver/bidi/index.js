@@ -17,6 +17,7 @@
 
 const { EventEmitter } = require('node:events')
 const WebSocket = require('ws')
+const { errorFromResponse } = require('./error')
 
 const RESPONSE_TIMEOUT = 1000 * 30
 
@@ -40,7 +41,8 @@ class Index extends EventEmitter {
     // name and the exact handler function too, so this holds what it needs to
     // detach the right listener without the caller having to keep them around.
     this._callbacks = new Map()
-    this._ws = new WebSocket(_webSocketUrl)
+    // Without a timeout, ws waits indefinitely for an endpoint that never responds.
+    this._ws = new WebSocket(_webSocketUrl, { handshakeTimeout: RESPONSE_TIMEOUT })
     this._ws.on('open', () => {
       // The handshake can complete after close()/_failPending() has already
       // marked the connection closed. Don't flip connected back to true and
@@ -407,11 +409,11 @@ class Index extends EventEmitter {
         params: { events: [method] },
       })
       // send() resolves with the raw reply on any response, including a
-      // wire-level error — check for one explicitly and surface it plainly,
-      // rather than letting it fall through to the generic "no subscription
-      // id" message below (matching how Domain#send() reports the same shape).
+      // wire-level error — check for one explicitly and surface it as the
+      // same typed error Domain#send() throws, rather than letting it fall
+      // through to the generic "no subscription id" message below.
       if (response?.error !== undefined) {
-        throw new Error(`${response.error}: ${response.message}`)
+        throw errorFromResponse(response)
       }
       const subscriptionId = response?.result?.subscription
       if (typeof subscriptionId !== 'string' || subscriptionId === '') {
@@ -471,7 +473,7 @@ class Index extends EventEmitter {
           params: { subscriptions: [subscriptionId] },
         })
         if (response?.error !== undefined) {
-          throw new Error(`${response.error}: ${response.message}`)
+          throw errorFromResponse(response)
         }
         this._callbacks.delete(subscriptionId)
         this.off(entry.method, entry.handler)
