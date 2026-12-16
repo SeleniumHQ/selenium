@@ -71,7 +71,6 @@ java_library(
         artifact("com.google.guava:guava"),
         artifact("org.junit.jupiter:junit-jupiter-api"),
         artifact("org.junit.platform:junit-platform-commons"),
-        artifact("org.opentest4j:opentest4j"),
         artifact("org.eclipse.mylyn.github:org.eclipse.egit.github.core"),
         artifact("org.assertj:assertj-core"),
         artifact("org.jspecify:jspecify"),

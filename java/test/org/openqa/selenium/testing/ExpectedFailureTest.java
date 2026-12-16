@@ -138,10 +138,10 @@ class ExpectedFailureTest {
 
   @Test
   @ExpectedFailure(value = CHROME, platforms = ANY, minVersion = "149.0", reason = "version match")
-  void versionRangeRejectsMissingProperty() {
+  void versionRangeRejectsUnknownVersion() {
     assertThat(
             ExpectedFailureMatcher.matches(
-                annotation("versionRangeRejectsMissingProperty"),
+                annotation("versionRangeRejectsUnknownVersion"),
                 CHROME,
                 Optional.of(Platform.WINDOWS),
                 Optional.empty()))

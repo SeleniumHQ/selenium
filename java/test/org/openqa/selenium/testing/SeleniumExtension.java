@@ -61,7 +61,6 @@ import org.openqa.selenium.support.ui.Wait;
 import org.openqa.selenium.support.ui.WebDriverWait;
 import org.openqa.selenium.testing.drivers.Browser;
 import org.openqa.selenium.testing.drivers.WebDriverBuilder;
-import org.opentest4j.TestAbortedException;
 
 public class SeleniumExtension
     implements BeforeEachCallback,
@@ -267,7 +266,7 @@ public class SeleniumExtension
   @Override
   public void handleTestExecutionException(ExtensionContext context, Throwable throwable)
       throws Throwable {
-    if (throwable instanceof TestAbortedException) {
+    if ("org.opentest4j.TestAbortedException".equals(throwable.getClass().getName())) {
       throw throwable;
     }
 
