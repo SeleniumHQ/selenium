@@ -327,11 +327,14 @@ describe('WebDriver', function () {
       message: /session has ended because WebDriver\.quit\(\) was called/,
     }
 
-    function driversFor(session) {
+    function driversFor(session, quitError = undefined) {
       const sent = []
       const executor = {
         async execute(cmd) {
           sent.push(cmd.getName())
+          if (quitError !== undefined && cmd.getName() === CName.QUIT) {
+            throw quitError
+          }
           return null
         },
       }
@@ -359,6 +362,26 @@ describe('WebDriver', function () {
       await assert.rejects(second.getTitle(), usedAfterQuit)
       await assert.rejects(second.getSession(), usedAfterQuit)
       await assert.rejects(second.getCapabilities(), usedAfterQuit)
+      assert.deepStrictEqual(sent, [CName.QUIT])
+    })
+
+    it('leaves the other driver usable when the quit command fails', async function () {
+      const { sent, first, second } = driversFor(new Session(SESSION_ID, {}), new Error('ECONNRESET'))
+
+      await assert.rejects(first.quit(), /ECONNRESET/)
+
+      await assert.rejects(first.getTitle(), usedAfterQuit)
+      await assert.doesNotReject(second.getTitle())
+      assert.deepStrictEqual(sent, [CName.QUIT, CName.GET_TITLE])
+    })
+
+    it('rejects commands on the other driver when the session was already gone', async function () {
+      const gone = new error.NoSuchSessionError('invalid session id')
+      const { sent, first, second } = driversFor(new Session(SESSION_ID, {}), gone)
+
+      await assert.rejects(first.quit(), gone)
+
+      await assert.rejects(second.getTitle(), usedAfterQuit)
       assert.deepStrictEqual(sent, [CName.QUIT])
     })
 

@@ -803,7 +803,17 @@ class WebDriver {
   /** @override */
   quit() {
     const session = this.session_
-    let result = this.execute(new command.Command(command.Name.QUIT))
+    // If the command fails the session may still be open, so other drivers can keep using it.
+    let ended = false
+    let result = this.execute(new command.Command(command.Name.QUIT)).then(
+      () => {
+        ended = true
+      },
+      (err) => {
+        ended = err instanceof error.NoSuchSessionError
+        throw err
+      },
+    )
     // Delete our session ID when the quit command finishes; this will allow us
     // to throw an error when attempting to use a driver post-quit.
     return promise.finally(result, () => {
@@ -818,7 +828,7 @@ class WebDriver {
       session.then(
         (s) => {
           // A driver can also be created from a bare session ID, which a WeakSet rejects.
-          if (isObject(s)) {
+          if (ended && isObject(s)) {
             endedSessions.add(s)
           }
           return closeBidiConnection(s)
