@@ -1,3 +1,8 @@
+v4.55.0
+======
+* Support CDP versions: v157, v158, v159
+* [build] Automated Browser Version Update (major) with CDP (#18439)
+
 v4.54.0
 ======
 * Support CDP versions: v156, v157, v158

@@ -34,6 +34,7 @@
  */
 
 const path = require('node:path')
+const { errorFromResponse } = require('../bidi/error')
 const { getBidiConnection } = require('./bidi_connection')
 const error = require('./error')
 const logging = require('./logging')
@@ -353,8 +354,8 @@ class AccessibilitySnapshotter {
   async send_(method, params) {
     const bidi = await getBidiConnection(this.driver_)
     const response = await bidi.send({ method, params })
-    if (response.error) {
-      throw new Error(`${response.error}: ${response.message}`)
+    if (response.error !== undefined) {
+      throw errorFromResponse(response)
     }
     return response.result
   }

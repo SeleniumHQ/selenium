@@ -52,6 +52,14 @@ module Selenium
           expect(result.url).to eq('https://x')
         end
 
+        it 'raises a serialization error for a reply nested too deeply to read' do
+          value = 5000.times.reduce({'type' => 'undefined'}) { |inner, _| {'type' => 'array', 'value' => [inner]} }
+          stub_result('type' => 'success', 'realm' => 'r', 'result' => value)
+
+          expect { transport.execute(cmd: 'script.evaluate', result: Protocol::Script::EvaluationResult) }
+            .to raise_error(Error::SerializationError, /script\.evaluate reply is nested too deeply to read/)
+        end
+
         it 'sends an empty payload when there are no params' do
           stub_result
           transport.execute(cmd: 'browser.close')

@@ -68,8 +68,10 @@ module Selenium
 
           describe '#perform_actions' do
             it 'clicks an element with pointer actions',
-               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                            reason: 'Safari script.evaluate result fails deserialization in input setup'} do
+               pending_if: {browser_family: :safari,
+                            exception: {class: Error::UnsupportedOperationError,
+                                        message: /Element origin is not supported/},
+                            reason: 'Safari does not support element origins in pointer actions'} do
               driver.navigate.to url_for('javascriptPage.html')
               element = shared_reference('#clickField')
 
@@ -138,8 +140,10 @@ module Selenium
 
           describe '#release_actions' do
             it 'releases a pressed pointer button',
-               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                            reason: 'Safari script.evaluate result fails deserialization in input setup'} do
+               pending_if: {browser_family: :safari,
+                            exception: {class: Error::UnsupportedOperationError,
+                                        message: /Element origin is not supported/},
+                            reason: 'Safari does not support element origins in pointer actions'} do
               driver.navigate.to url_for('javascriptPage.html')
               element = shared_reference('#clickField')
 
@@ -183,8 +187,9 @@ module Selenium
           end
 
           describe '#set_files',
-                   pending_if: [{browser_family: :safari, exception: {class: Error::SerializationError},
-                                 reason: 'Safari script.evaluate result fails deserialization in input setup'},
+                   pending_if: [{browser_family: :safari,
+                                 exception: {class: Error::UnsupportedOperationError, message: /NotImplemented/},
+                                 reason: 'Safari does not implement input.setFiles'},
                                 {browser: :firefox, platform: :windows,
                                  exception: {class: Error::UnsupportedOperationError,
                                              message: /(?:Unrecognized path|Failed to add file)/},

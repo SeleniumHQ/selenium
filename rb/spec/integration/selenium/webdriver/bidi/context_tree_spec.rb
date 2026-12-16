@@ -24,9 +24,6 @@ module Selenium
   module WebDriver
     class BiDi
       describe ContextTree,
-               pending_if: {browser_family: :safari,
-                            exception: {class: Error::TimeoutError, message: /was announced/},
-                            reason: 'Safari sends no BiDi events, so no new context is announced'},
                skip_unless: {bidi: true, reason: 'only executed when bidi is enabled'} do
         let(:tree) { driver.send(:bridge).context_tree }
         let!(:window) { driver.window_handle }
@@ -60,7 +57,10 @@ module Selenium
           expect(frames.map { |frame| tree.top_level(frame) }).to all(eq(window))
         end
 
-        it 'knows a window opened after the session started' do
+        it 'knows a window opened after the session started',
+           pending_if: {browser_family: :safari,
+                        exception: {class: Error::TimeoutError, message: /was announced/},
+                        reason: 'Safari does not announce windows opened after the session started'} do
           driver.switch_to.new_window(:tab)
           tab = driver.window_handle
 

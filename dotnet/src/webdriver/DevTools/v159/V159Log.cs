@@ -1,4 +1,4 @@
-// <copyright file="V156Log.cs" company="Selenium Committers">
+// <copyright file="V159Log.cs" company="Selenium Committers">
 // Licensed to the Software Freedom Conservancy (SFC) under one
 // or more contributor license agreements.  See the NOTICE file
 // distributed with this work for additional information
@@ -17,23 +17,23 @@
 // under the License.
 // </copyright>
 
-using OpenQA.Selenium.DevTools.V156.Log;
+using OpenQA.Selenium.DevTools.V159.Log;
 
-namespace OpenQA.Selenium.DevTools.V156;
+namespace OpenQA.Selenium.DevTools.V159;
 
 /// <summary>
-/// Class containing the browser's log as referenced by version 156 of the DevTools Protocol.
+/// Class containing the browser's log as referenced by version 159 of the DevTools Protocol.
 /// </summary>
-public class V156Log : DevTools.Log
+public class V159Log : DevTools.Log
 {
     private readonly LogAdapter adapter;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="V156Log"/> class.
+    /// Initializes a new instance of the <see cref="V159Log"/> class.
     /// </summary>
     /// <param name="adapter">The adapter for the Log domain.</param>
     /// <exception cref="ArgumentNullException">If <paramref name="adapter"/> is <see langword="null"/>.</exception>
-    public V156Log(LogAdapter adapter)
+    public V159Log(LogAdapter adapter)
     {
         ArgumentNullException.ThrowIfNull(adapter);
         this.adapter = adapter;

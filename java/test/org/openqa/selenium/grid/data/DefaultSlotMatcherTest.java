@@ -332,6 +332,32 @@ class DefaultSlotMatcherTest {
   }
 
   @Test
+  void bidiRequestDoesNotMatchSlotWithBiDiDisabled() {
+    Capabilities stereotype =
+        new ImmutableCapabilities(CapabilityType.BROWSER_NAME, "chrome", "se:bidiEnabled", false);
+    Capabilities capabilities =
+        new ImmutableCapabilities(CapabilityType.BROWSER_NAME, "chrome", "webSocketUrl", true);
+    assertThat(slotMatcher.matches(stereotype, capabilities)).isFalse();
+  }
+
+  @Test
+  void bidiRequestMatchesSlotThatDoesNotAdvertiseBiDi() {
+    Capabilities stereotype = new ImmutableCapabilities(CapabilityType.BROWSER_NAME, "chrome");
+    Capabilities capabilities =
+        new ImmutableCapabilities(CapabilityType.BROWSER_NAME, "chrome", "webSocketUrl", true);
+    assertThat(slotMatcher.matches(stereotype, capabilities)).isTrue();
+  }
+
+  @Test
+  void classicRequestMatchesSlotWithBiDiDisabled() {
+    Capabilities stereotype =
+        new ImmutableCapabilities(CapabilityType.BROWSER_NAME, "chrome", "se:bidiEnabled", false);
+    Capabilities capabilities =
+        new ImmutableCapabilities(CapabilityType.BROWSER_NAME, "chrome", "webSocketUrl", false);
+    assertThat(slotMatcher.matches(stereotype, capabilities)).isTrue();
+  }
+
+  @Test
   void matchesEmptyBrowser() {
     Capabilities stereotype =
         new ImmutableCapabilities(

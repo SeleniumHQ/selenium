@@ -47,5 +47,7 @@ public abstract class AssemblyFixtureBase
         {
             await EnvironmentManager.Instance.RemoteServer.StopAsync();
         }
+
+        DriverFactory.DeleteDownloadDirectory();
     }
 }
