@@ -171,7 +171,42 @@ module Selenium
             def self.denied(**) = Browser::DownloadBehavior::Denied.new(**)
           end
 
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#cddl-type-browsersetfiledialogbehaviorparameters
+          SetFileDialogBehaviorParameters = Serialization::Record.define(
+            file_dialog_behavior: {wire_key: 'fileDialogBehavior', nullable: true, ref: 'Browser::FileDialogBehavior'},
+            user_contexts: {wire_key: 'userContexts', required: false, list: true, primitive: 'string'}
+          )
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#cddl-type-browserfiledialogbehavior
+          class FileDialogBehavior < Serialization::Union
+            discriminator 'type', {accept: 'accept', dismiss: 'dismiss'}
+            variants(
+              accept: 'Browser::FileDialogBehavior::Accept',
+              dismiss: 'Browser::FileDialogBehavior::Dismiss'
+            )
+            object_only
+
+            # @api private
+            # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+            Accept = Serialization::Record.define(
+              type: {fixed: 'accept'},
+              paths: {wire_key: 'paths', list: true, primitive: 'string'}
+            )
+
+            # @api private
+            # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+            Dismiss = Serialization::Record.define(type: {fixed: 'dismiss'})
+
+            def self.accept(**) = Browser::FileDialogBehavior::Accept.new(**)
+            def self.dismiss(**) = Browser::FileDialogBehavior::Dismiss.new(**)
+          end
+
           def download_behavior = DownloadBehavior
+          def file_dialog_behavior = FileDialogBehavior
 
           # @api private
           # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
@@ -254,6 +289,17 @@ module Selenium
               user_contexts: user_contexts
             )
             execute(cmd: 'browser.setDownloadBehavior', params: params)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#command-browser-setFileDialogBehavior
+          def set_file_dialog_behavior(file_dialog_behavior:, user_contexts: Serialization::UNSET)
+            params = SetFileDialogBehaviorParameters.new(
+              file_dialog_behavior: file_dialog_behavior,
+              user_contexts: user_contexts
+            )
+            execute(cmd: 'browser.setFileDialogBehavior', params: params)
           end
         end # Browser
       end # Protocol
