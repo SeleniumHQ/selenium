@@ -11,14 +11,6 @@ mutations. The bindings diverge across all of it: which capabilities exist, what
 a handler returns, and what event data reaches the user. This record fixes the whole surface and its
 behavior so the bindings converge.
 
-| Binding    | Current BiDi `script` surface |
-|------------|-------------------------------|
-| Java       | `pin` registers a preload script (auto-runs); `execute` runs a source string; `unpin`. Console and JavaScript-error handlers as two subscriptions returning a `long` id; DOM-mutation (attributes only). No run-by-handle pin. |
-| JavaScript | As Java, entirely async. |
-| Python     | `pin` returns a typed handle and `execute` takes source *or* that handle; no `preload`. Console and error over one filtered subscription (`int` id), in two payload shapes; DOM-mutation over attribute, child-list, and character-data. |
-| Ruby       | Console and JavaScript-error handlers only (one filtered subscription, `int` id); no `execute` / `pin` / `preload`, no DOM-mutation. |
-| .NET       | No high-level surface — only the raw low-level module. |
-
 ## Decision
 
 The API covers two things, both on one accessor, `driver.script`: **running scripts** (decisions
@@ -26,39 +18,30 @@ The API covers two things, both on one accessor, `driver.script`: **running scri
 event a page-side script defines (decisions 3–7); decision 8 scopes each by window handle, and
 decision 9 can isolate a script in a sandbox. The accessor is protocol-neutral — nothing
 below returns a BiDi type — and hosts the console and error events itself, not a separate `log`. Each
-decision states what every binding provides; call shapes are per-language idiom.
+decision states what every binding must provide; a binding may choose the call shapes that fit its
+language.
 
-Every script this API takes as source — for `execute`, `pin`, and `add_event_handler` — is a
-**JavaScript function expression**, such as `"(a, b) => a + b"` or `"function (el) { … }"`. Its
-arguments are the function's parameters, not an `arguments` array, and its result is the function's
-return value. This is the form the protocol runs natively, so bindings pass it through without
-wrapping, and it is the same form in every binding. It differs from `execute_script`, which takes a
-function body; that method is unchanged, and `execute` has an opt-in `body` option (decision 1) so
-an `execute_script` string moves over without rewriting.
+Every script this API takes, for `execute`, `pin`, and `add_event_handler`, must be a **JavaScript
+function expression**, such as `"(a, b) => a + b"`: its arguments are the function's parameters and
+its result is the return value. `execute_script`, which takes a function body, is unchanged.
 
 **Running scripts**
 
-1. **`execute(script, *args)` runs a script and returns its result — there is no `execute_async`.**
-   `script` is a function expression or a handle from `pin`. A returned promise is awaited, so one method
-   covers both sync and async, and async-versus-sync is a per-language return-type detail, not a
-   second method. Passing a handle invokes the pinned script without resending its source — the
-   original point of pinning — so a large atom travels once and each call carries only the invocation.
-   **Arguments and results convert as `execute_script` converts them**: an element passed in reaches
-   the script as its DOM node, and a DOM node returned comes back as an element, with the same
-   handling of collections, numbers, and `null`.
-   **An optional `body` flag, off by default, takes the script as a function body instead**, wrapped
-   by the binding so `return` and `arguments` behave exactly as in `execute_script`; it exists so an
-   `execute_script` snippet moves to `execute` unchanged. It applies to a source string only, not to
-   a pinned handle, and `pin` and `add_event_handler` have no such option. The function form stays the
-   default because its failure is loud: a body sent as a function is a syntax error, while a function
-   sent as a body silently returns `null`.
-   Bindings must stop listening for the result of a pending `execute` command once they have waited
-   longer than the session's script timeout value, and then raise the same script timeout error as
-   `execute_script`. The binding takes the session's value from the capabilities it sent and from its
-   own timeouts calls; if neither set one, it uses the 30-second default and does not query the
-   remote end. A binding may also accept an
-   optional `timeout` argument on `execute`, which replaces the session's script timeout for that
-   call only.
+1. **`execute(script, *args)` must run a script and return its result, and there must not be an
+   `execute_async`.** `script` is a function expression or a handle from `pin`. `execute` must wait
+   for a returned promise, so one method covers both sync and async; a binding may return the result
+   synchronously or asynchronously, as its language does.
+   **Arguments, results, and errors must be those of the WebDriver specification's Execute Script**:
+   an element passed in reaches the script as its DOM node, a DOM node returned comes back as an
+   element, and a script that throws raises the same error. Where a driver's `execute_script`
+   departs from the specification, `execute` must follow the specification.
+   **`execute` must accept an optional `body` flag that takes a source string as a function body
+   instead**, so an `execute_script` string moves to `execute` unchanged. `pin` and
+   `add_event_handler` must not accept it.
+   **Bindings must stop waiting for the result of `execute` once they have waited longer than the
+   session's script timeout**, and must then raise the same script timeout error as
+   `execute_script`. The binding must take the value from the session's capabilities and the
+   timeouts API.
 
 ```ruby
 driver.script.execute("() => document.title")
@@ -69,23 +52,22 @@ driver.script().execute("() => document.title");
 driver.script().execute("return document.title", ScriptOptions.body());
 ```
 
-2. **`pin(source)` registers a script the browser keeps on every future page** — run before the
+2. **`pin(source)` must register a script the browser keeps on every future page**, run before the
    page's own scripts on each navigation and in every new browsing context for the rest of the
-   session. It returns a handle: pass it to `execute` to invoke the pinned script without resending
-   the source, or to `unpin` to discard it.
+   session. It must return a handle that `execute` takes to invoke the pinned script without
+   resending the source, and that `unpin` takes to discard it.
    - **A pinned function that declares parameters is a callable; one that declares none runs
-     itself.** On each load the binding checks the function's `length` in the browser. If it is
-     non-zero, the function is the *pinned callable*: the binding keeps it on the page without
-     calling it, and `execute(handle, *args)` invokes it with `args`. If it is zero, the function is
-     self-running: it is called once on each load, and `execute(handle)` calls it again and returns
-     its result. The check is the language's own, made in the browser, so no binding parses the
-     source to classify it. `length` does not count rest or defaulted parameters, so a callable must
-     declare at least one plain leading parameter to be kept rather than run.
-   - **`pin` does not run on the already-loaded page**, because a pinned script's guarantee is that
-     it runs before the page's own scripts, and that moment has passed. Instead, when
-     `execute(handle)` reaches a page the pinned script has not run on, the binding runs the pinned
-     source there first and then invokes it. So `pin` followed by `execute(handle)` works on the
-     current page; only that first call on that page carries the source.
+     itself.** A callable must be kept on each page without being called, and
+     `execute(handle, *args)` must invoke it. A self-running function must be called once on each
+     load, and `execute(handle)` must call it again and return its result. Rest and defaulted
+     parameters do not count. `run_on_load: false` must keep a function that declares none from
+     being called on load.
+   - **`pin` must not run on the already-loaded page**, because a pinned script runs before the
+     page's own scripts, and that moment has passed. `execute(handle)` on a page the pinned script
+     has not reached, such as one loaded before `pin` or a tab outside its window handle (decision
+     8), must raise.
+   - **`pin` must raise when the source does not compile**, such as a function body that uses
+     `return`, since the browser would not report it until a later page load.
 
 ```ruby
 displayed = driver.script.pin("(el) => el.offsetParent !== null")  # the atom rides on every future page
@@ -94,20 +76,23 @@ driver.script.execute(displayed, driver.find_element(id: "menu")) # invoked by h
 driver.script.unpin(displayed)
 
 driver.script.pin("() => { window.__seleniumStart = performance.now() }")  # self-running on each load
+links = driver.script.pin("() => document.links.length", run_on_load: false)  # runs only when called
 ```
 ```java
 PinnedScript displayed = driver.script().pin("(el) => el.offsetParent !== null");
 driver.get("https://example.com");
 driver.script().execute(displayed, driver.findElement(By.id("menu")));
 driver.script().unpin(displayed);
+
+PinnedScript links = driver.script().pin("() => document.links.length", ScriptOptions.runOnLoad(false));
 ```
 
 **Subscribing to events**
 
-3. **Console messages and JavaScript errors are separate handlers**, even though one `log` event
-   feeds both — a console subscriber receives console output, not the page's uncaught errors.
-   **DOM-mutation handlers select which changes to observe** — attribute, child-list,
-   character-data, or any combination; with none named, all are observed.
+3. **Console messages and JavaScript errors must be separate handlers**, even though one `log` event
+   feeds both: a console subscriber must receive console output, not the page's uncaught errors.
+   **DOM-mutation handlers must let the user select which changes to observe**: attribute,
+   child-list, character-data, or any combination. With none named, all must be observed.
 
 ```ruby
 driver.script.add_console_message_handler { |m| log(m.text) }
@@ -120,34 +105,35 @@ driver.script().addJavaScriptErrorHandler(e -> log(e.getStacktrace()));
 driver.script().addDomMutationHandler(m -> log(m.getAttributeName()), MutationType.ATTRIBUTES);
 ```
 
-4. **`add_event_handler(script)` subscribes to events a page-side script defines.** The script is
-   called with an `emit` callback; each value it emits reaches the handler deserialized the same way
-   as an `execute` result (a DOM node becomes an element), not as a shaped payload — though the
-   handler still reports which window handle the emission came from, so one watching every tab can
-   tell them apart. There is no event name: the returned registration identifies the subscription. This is the general mechanism
-   the DOM-mutation handler is a specialization of, exposed for events no binding pre-defines. The handler runs the script now and
-   by default re-arms it on every future load in the same window so it survives navigation; an option
-   confines it to the current document. `remove_event_handler` detaches the subscription and stops
-   future loads.
+4. **`add_event_handler(script)` must subscribe to events a page-side script defines.** The script
+   is called with an `emit` callback. Each value it emits must reach the handler converted the same
+   way as an `execute` result (a DOM node becomes an element), not as a shaped payload, together
+   with the window handle it was emitted in, so a handler watching every tab can tell them apart.
+   There must not be an event name: the returned registration identifies the subscription. This is
+   the general mechanism the DOM-mutation handler is a specialization of, exposed for events no
+   binding pre-defines. The handler must run the script now and re-arm it on every future load, in
+   every window, including ones opened later, unless a window handle narrows it to one (decision 8),
+   as network handlers do ([18279](18279-network-handler-behavior.md)). An option must confine it to
+   the documents already loaded. `remove_event_handler` must detach the subscription and stop future
+   loads.
 
 ```ruby
 h = driver.script.add_event_handler(
-      "(emit) => new PerformanceObserver(l => emit(l.getEntries())).observe({type: 'paint'})") do |entries|
-  log(entries)
+      "(emit) => new PerformanceObserver(l => emit(l.getEntries())).observe({type: 'paint'})") do |entries, window_handle|
+  log(window_handle, entries)
 end
 driver.script.remove_event_handler(h)
 ```
 ```java
 Registration h = driver.script().addEventHandler(
     "(emit) => new PerformanceObserver(l => emit(l.getEntries())).observe({type: 'paint'})",
-    entries -> log(entries));
+    (entries, windowHandle) -> log(windowHandle, entries));
 driver.script().removeEventHandler(h);
 ```
 
-5. **Registering returns an object, not a bare id.** `pin` and each `add_*` handler return an object,
-   so a registration can carry more than an identifier; the object is passed back to its remover —
-   `unpin`, `remove_*_handler` — to detach it, and `pin`'s object is also what `execute` takes to run
-   the pinned script.
+5. **Registering must return an object, not a bare id.** `pin` and each `add_*` handler must return
+   an object, so a registration can carry more than an identifier. The object is passed back to its
+   remover (`unpin`, `remove_*_handler`) to detach it.
 
 ```ruby
 handler = driver.script.add_console_message_handler { |m| log(m.text) }
@@ -158,15 +144,15 @@ Registration handler = driver.script().addConsoleMessageHandler(m -> log(m.getTe
 driver.script().removeConsoleMessageHandler(handler);
 ```
 
-6. **Each event the API defines carries a shaped payload — not the raw protocol entry — and every
-   payload names the window handle it came from.** An event raised in an iframe reports the handle
-   of the top-level window that contains it, since iframes have no window handle. A console message carries level, text, type, and
-   arguments; a JavaScript error carries its message and stack trace; a DOM mutation carries the
-   target element, the mutation kind, and the fields for that kind — an attribute name with its old
-   and new value, the old and new character data, or the added and removed nodes. A field the mutation
-   has no counterpart for — the old value of a newly added attribute — is absent, not a sentinel. Only
-   the JavaScript error carries a stack trace; a console message does not. `add_event_handler` is the
-   exception to the shaping: it delivers whatever its script emits, unshaped (decision 4).
+6. **Each event the API defines must carry a shaped payload, not the raw protocol entry, and every
+   payload must name the window handle it came from.** An event raised in an iframe must report the
+   handle of the top-level window that contains it, since iframes have no window handle. A console
+   message must carry level, text, type, and arguments. A JavaScript error must carry its message
+   and stack trace. A DOM mutation must carry the target element, the mutation kind, and the fields
+   for that kind: an attribute name with its old and new value, the old and new character data, or
+   the added and removed elements. A field the mutation has no counterpart for, such as the old
+   value of a newly added attribute, must be absent, not a sentinel. A console message must not
+   carry a stack trace.
 
 ```ruby
 driver.script.add_console_message_handler { |m| log(m.level, m.text, m.window_handle) }
@@ -177,31 +163,19 @@ driver.script().addConsoleMessageHandler(m -> log(m.getLevel(), m.getText(), m.g
 driver.script().addJavaScriptErrorHandler(e -> log(e.getMessage(), e.getStacktrace()));
 ```
 
-7. **An uncaught exception in a handler is logged, not raised** — a passive monitor must not fail the
-   session or stall the page.
-
-```ruby
-driver.script.add_console_message_handler { |m| raise "boom" }   # logged; the session continues
-```
-```java
-driver.script().addConsoleMessageHandler(m -> { throw new RuntimeException("boom"); }); // logged
-```
+7. **An uncaught exception in a handler must be logged, not raised**: a passive monitor must not
+   fail the session or stall the page.
 
 **Scoping**
 
-8. **A window handle narrows an operation to one tab; without it each takes its natural scope.** Pass
-   a **window handle** and a handler watches just that tab, `execute` runs in it, or a pinned script
-   arms only that tab's future loads. Omit it and `pin` and the handlers apply to every tab, present
-   and future — a pinned atom belongs on every page and a subscription on every context — while
-   `execute`, which returns a single result, runs in the current context. So applying a pinned script
-   everywhere is the default and the window handle is the narrowing, not the other way round. The
-   handle must never be passed as a bare string alongside a script's args, where a binding could not
-   tell `execute(script, "abc")` apart from a call targeting window `"abc"`. Languages with named
-   arguments take it as a named argument. Languages without them (Java, .NET) take it, together with
-   the sandbox (decision 9) and `execute`'s `body` flag, in a dedicated options type. The handle survives navigation, so a scope
-   the user holds stays valid. Reaching a worker or
-   worklet, which has no window handle, and how window handles relate to user contexts, are left to a
-   separate record.
+8. **A window handle must narrow an operation to one tab; without it each takes its natural scope.**
+   Given a **window handle**, a handler must watch just that tab, `execute` must run in it, and a
+   pinned script must arm only that tab's future loads. Without one, `pin` and the handlers must
+   apply to every tab, present and future, since a pinned atom belongs on every page and a
+   subscription on every context, while `execute`, which returns a single result, must run in the
+   driver's current browsing context: the top-level document, or the frame the driver has switched
+   into. The handle is a named argument, distinct from a script's positional args so a binding never
+   mistakes it for one, and it survives navigation so a scope the user holds stays valid.
 
 ```ruby
 driver.script.pin("(el) => el.offsetParent !== null")                      # every tab, present and future
@@ -216,13 +190,14 @@ driver.script().pin("(el) => el.offsetParent !== null",
 
 **Sandbox**
 
-9. **`execute`, `pin`, and `add_event_handler` accept an optional sandbox — an isolated world.** A
-   sandbox shares the page's DOM but keeps its own globals, so an injected script neither reads the
-   page's own scripts nor collides with their names. Naming one creates it on first use; it has no
-   separate lifecycle and goes away with its context, so the user passes only its name — there is no
-   sandbox object to create or close. `add_event_handler`, which leaves a script and an `emit`
-   callback on the page for the session, is the case that most wants it. Scripts a binding injects on
-   its own behalf, such as the DOM-mutation observer, must run in a sandbox.
+9. **`execute`, `pin`, and `add_event_handler` must accept an optional sandbox, an isolated world.**
+   A sandbox shares the page's DOM but keeps its own globals, so an injected script neither reads
+   the page's own scripts nor collides with their names. Naming one creates it on first use; it has
+   no separate lifecycle and goes away with its context, so the user passes only its name, and there
+   must not be a sandbox object to create or close. `add_event_handler`, which leaves a script and
+   an `emit` callback on the page for the session, is the case that most wants it. Scripts a binding
+   injects on its own behalf must run in a sandbox when possible, so they do not collide with the
+   page's scripts or the user's.
 
 ```ruby
 driver.script.execute("() => window.__probe ??= performance.now()", sandbox: "selenium")
@@ -235,15 +210,21 @@ driver.script().pin(paintScript, ScriptOptions.sandbox("selenium"));
 ## Considered options
 
 - **Script source as a function body, as `execute_script` takes it.**
-  - It is the form every Selenium user already writes (`"return document.title"`, args in `arguments`), so `execute` would read the same as the method it overlaps. But `pin` and `add_event_handler` need a function value — something to keep and call, or something to hand `emit` to — so a body would have to be wrapped differently for each method. A function expression is the one form that fits all three and that the protocol runs without rewriting. `execute_script` keeps its body form, so no existing code changes, and the opt-in `body` flag on `execute` covers copying a snippet across.
+  - It is the form every Selenium user already writes. But `pin` and `add_event_handler` need a function value, something to keep and call or to hand `emit` to, so a body would have to be wrapped differently for each method. A function expression fits all three and is what the protocol runs. The function form is also the safer default: a body sent as a function is a syntax error, while a function sent as a body silently returns `null`.
 - **Detecting a body sent as a function and retrying it as a body.**
-  - It would let `execute` take either form with no flag. But the failure is not a clean pre-check: the browser evaluates the source as an expression before finding it is not callable, so a body without `return` has already run once, with whatever side effects it has, before the retry runs it again. An explicit flag runs the script exactly once.
-- **Deciding pinned-callable versus self-running by parsing the source.**
-  - Treating "the source has parameters" as the signal for a callable is what a reader expects. But every binding would need a JavaScript parser to agree on edge cases (parenthesized expressions, `async` functions, comments), and they would drift. Reading the function's `length` in the browser gets the same answer with no parser, decided once, the same way for every binding.
-- **Deciding pinned-callable by calling the function and checking whether it returns a function.**
-  - It needs no rule about parameters and lets a zero-argument callable be pinned. But every callable is then written as a function returning a function (`"() => (el) => …"`), a cost every user pays in every example, and it misclassifies a self-running script whose last expression happens to be a function, such as `() => window.helper = function () { … }`. A zero-argument callable gains nothing from the distinction anyway, because `execute(handle)` on a self-running script calls it again and returns its result.
+  - It would let `execute` take either form with no flag. But the browser evaluates the source before finding it is not callable, so a body without `return` has already run once before the retry runs it again.
+- **Deciding pinned-callable versus self-running by parsing the source, or by whether the function returns a function.**
+  - Parsing needs a JavaScript parser in every binding, and they would drift. Returning a function makes every callable a function returning a function (`"() => (el) => …"`) and misclassifies a self-running script whose result happens to be a function. The function's `length`, read in the browser, needs neither.
+- **The parameter count as the only signal, with no `run_on_load` option.**
+  - It is one rule with no flag. But a function that declares no parameters and is meant only to be called, such as one that reads the page, would run on every load, where reading the DOM fails because the document has not been parsed.
 - **Having `pin` also run on the already-loaded page.**
-  - It would make `pin` then `execute(handle)` work on the current page with no special case. But a pinned script promises to run before the page's own scripts; running it late on the current page would quietly break that promise for self-running scripts, such as an instrumentation hook that has to see the page's first network request. Running the source from `execute(handle)` gets the same result for callables and touches the current page only when the user asks it to.
+  - It would make `pin` then `execute(handle)` work on the current page. But a pinned script promises to run before the page's own scripts, and running it late would quietly break that promise for self-running scripts.
+- **Sending the pinned source when `execute(handle)` reaches a page without it.**
+  - It would also make `pin` then `execute(handle)` work on the current page. But every binding would have to keep every pinned source to resend it, and a pin narrowed to one tab would still run in any other.
+- **Converting results as a driver's `execute_script` does.**
+  - It would keep that driver's results unchanged. But Chrome and Firefox disagree with each other, so either choice changes results on the other. The specification is the one reference every binding can match.
+- **Reporting every added and removed node, not only elements.**
+  - Nothing would be lost. But text and comment nodes have no WebDriver reference, so they could only be reported as descriptions that no other API accepts.
 - **A separate `log` accessor for the console and error events.**
   - These come from the BiDi `log` domain, so a `log` accessor mirrors the protocol and reads naturally to someone thinking in spec terms. But it splits console and error away from the DOM-mutation event and the scripts they are used alongside, spreading one workflow over two objects; and `log` already means browser logs in Selenium (`manage().logs()`, log levels), so `driver.log` would be read as that. Keeping everything on `script` avoids both.
 - **A separate `preload` command alongside `pin`.**
@@ -257,43 +238,33 @@ driver.script().pin(paintScript, ScriptOptions.sandbox("selenium"));
 - **Exposing the raw protocol entry as the payload.**
   - A direct passthrough — no shaping code, and it tracks the spec automatically. But the raw entry differs field by field across the `log` and `script` domains and leaves the consumer to resolve the origin and the fields these events are read for; a shaped payload gives the same fields in every binding and extracts them once.
 - **A separate script timeout setting for `execute`.**
-  - BiDi defines no script timeout, so a new one could be designed fresh for this API. But users already have one answer to "how long before a script gives up", and a second setting would need reconciling with it, more so if `execute` ever supersedes `execute_script`. A per-call `timeout` is not a second setting: it falls back to the session's value and changes nothing beyond its own call. Giving `execute` no timeout at all was not an option either: a promise that never settles would hang the test with nothing to report.
+  - BiDi defines no script timeout, so a new one could be designed fresh for this API. But users already have one answer to "how long before a script gives up", and a second setting would need reconciling with it, more so if `execute` ever supersedes `execute_script`. Giving `execute` no timeout at all was not an option either: a promise that never settles would hang the test with nothing to report.
 - **Targeting `execute` (and event origins) by realm.**
   - The protocol runs scripts against realms, so a `realm` argument mirrors it and can name a worker directly. But a realm id is a BiDi type, which this record's boundary keeps off the surface, and it is not durable: the remote end tears realms down on navigation, so a stored realm goes stale while a pinned script — the very thing you would run in it — survives. A window handle survives navigation and is something the user already holds, so it is the durable target. Workers, which have no handle, are left to a separate record rather than forced through the same argument, which also spares the payload an asymmetric "worker events carry only a realm" case.
 
 ## Consequences
 
-- Convergence is mostly reclassifying what exists: Java, JavaScript, and Python keep `pin` but return
-  a registration object instead of a bare id and settle on one behavior — a script the browser keeps
-  on every page, invoked through `execute` when it declares parameters. Java and JavaScript `pin`
-  take a function body today, so their users rewrite pinned scripts as function expressions; Python also drops its
-  second payload shape; Ruby adds `execute`, `pin`, and the DOM-mutation handler; .NET builds the
-  high-level surface it lacks.
 - `add_event_handler` is new surface every binding adds; the DOM-mutation handler becomes its first
   built-in specialization (a pinned observer plus payload shaping) rather than a separate mechanism,
   and custom async events no longer force a drop to the low-level module.
-- `execute` overlaps the existing `execute_script`. Whether to deprecate `execute_script` is left to a
-  separate decision, under the normal deprecation policy. Until then, Selenium 5 documentation and
-  examples use `driver.script.execute` for new code, and `execute_script` remains supported. Users
-  carrying an existing `execute_script` string across pass `body`; new examples use the function form.
-- `execute` converting arguments and results as `execute_script` does matches Python today. Java's
-  `execute` returns a `RemoteValue` and JavaScript's returns the raw protocol result, so both change
-  what `execute` returns, through the deprecation policy since the current return types are public.
-- Bindings need to store the value of the script timeout when a user sets it in either the
-  capabilities or through the timeouts API. When the binding stops waiting, the script keeps
-  running in the browser; the client has no way to stop it.
+- `execute` overlaps the existing `execute_script`. Selenium 5 documentation and examples use
+  `driver.script.execute` for new code, and `execute_script` remains supported. Users carrying an
+  existing `execute_script` string across pass `body`; new examples use the function form.
+- A binding whose `execute` returns protocol values today changes what it returns, through the
+  deprecation policy since the current return types are public. For the types where a driver
+  departs from the specification, `execute` and that driver's `execute_script` can return different
+  values.
+- When the binding stops waiting for `execute`, the script keeps running in the browser; the client
+  has no way to stop it.
 - Scoping adds a window-handle parameter to handlers, `execute`, and `pin`, where most bindings expose
-  only the current context today. Reaching workers and the fuller window-handle/user-context model are
-  out of scope here. Python already exposes a realm id on `ScriptResult` and `PinnedScript`; keeping
-  realm off the surface means walking those back under the deprecation policy before parity work
-  copies them into Java and Ruby.
+  only the current context today. A binding that exposes a realm id on this surface walks it back
+  under the deprecation policy.
 - Sandbox is additive: bindings pass an optional sandbox name to `execute`, `pin`, and
-  `add_event_handler`, and run their own injected scripts in one so instrumentation stays out of the
-  page's own world.
+  `add_event_handler`.
 - Bindings wrap each pinned source in a small preload that reads its `length` and either stores or
-  calls it, need a per-page key to keep stored callables under (in the sandbox
-  where one is used), and need to keep each pinned source so `execute(handle)` can run it on a page
-  the pinned script has not reached.
+  calls it, and need a per-page key to keep stored callables under (in the sandbox where one is
+  used). `execute(handle)` looks the function up under that key and raises when it is missing, so a
+  binding keeps the handle, not the source.
 - Preload removal is future-only: `unpin` (and detaching a handler) stops the script from arming
   later loads but does not undo what already ran — an observer injected into the current page keeps
   running until navigation. A handler that must stop cleanly on the live page has to build teardown
