@@ -19,8 +19,12 @@
 
 const assert = require('node:assert')
 const http = require('node:http')
+const net = require('node:net')
 const url = require('node:url')
+const { once } = require('node:events')
+const sinon = require('sinon')
 
+const { TimeoutError } = require('selenium-webdriver/lib/error')
 const HttpClient = require('selenium-webdriver/http').HttpClient
 const HttpRequest = require('selenium-webdriver/lib/http').Request
 const Server = require('../../lib/test/httpserver').Server
@@ -223,6 +227,208 @@ describe('HttpClient', function () {
     const client = new HttpClient(server.url())
     return client.send(request).then(assert.fail, function (err) {
       assert.ok(/Failed to parse "Location"/.test(err.message), 'Not the expected error: ' + err.message)
+    })
+  })
+
+  describe('timeouts', function () {
+    this.timeout(2000)
+
+    let timeoutServer
+    let sockets
+    let requests
+    let onRequest
+
+    beforeEach(async function () {
+      sockets = []
+      requests = []
+      onRequest = () => {}
+      timeoutServer = http.createServer((req, res) => {
+        requests.push(req.url)
+        onRequest(req, res)
+      })
+      timeoutServer.on('connection', (socket) => sockets.push(socket))
+      timeoutServer.listen(0, '127.0.0.1')
+      await once(timeoutServer, 'listening')
+    })
+
+    afterEach(async function () {
+      sockets.forEach((socket) => socket.destroy())
+      await new Promise((resolve) => timeoutServer.close(resolve))
+    })
+
+    function timeoutServerUrl() {
+      return `http://127.0.0.1:${timeoutServer.address().port}`
+    }
+
+    function rejectsWithTimeout(promise, message) {
+      return assert.rejects(promise, (err) => {
+        assert.ok(err instanceof TimeoutError, `unexpected error: ${err}`)
+        assert.match(err.message, message)
+        return true
+      })
+    }
+
+    // Longer than the delay before a retry.
+    function waitForRetry() {
+      return new Promise((resolve) => setTimeout(resolve, 60))
+    }
+
+    it('waits indefinitely by default', async function () {
+      const received = new Promise((resolve) => (onRequest = (req, res) => resolve(res)))
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const response = new HttpClient(timeoutServerUrl()).send(new HttpRequest('GET', '/slow'))
+        const res = await received
+        await clock.tickAsync(24 * 60 * 60 * 1000)
+        res.end('done')
+        assert.strictEqual((await response).body, 'done')
+      } finally {
+        clock.restore()
+      }
+    })
+
+    it('readTimeout rejects without a retry when the server never answers', async function () {
+      const client = new HttpClient(timeoutServerUrl(), null, null, { readTimeout: 60 })
+
+      await rejectsWithTimeout(
+        client.send(new HttpRequest('POST', '/session', {})),
+        /POST \/session.*readTimeout of 60ms/,
+      )
+      await waitForRetry()
+      assert.deepStrictEqual(requests, ['/session'])
+    })
+
+    it('readTimeout rejects without a retry when the response stalls partway', async function () {
+      onRequest = (req, res) => {
+        res.writeHead(200)
+        res.write('partial')
+      }
+      const client = new HttpClient(timeoutServerUrl(), null, null, { readTimeout: 60 })
+
+      await rejectsWithTimeout(client.send(new HttpRequest('GET', '/stall')), /readTimeout of 60ms/)
+      await waitForRetry()
+      assert.deepStrictEqual(requests, ['/stall'])
+    })
+
+    it('readTimeout applies after a redirect', async function () {
+      onRequest = (req, res) => {
+        if (req.url === '/redirect') {
+          res.writeHead(303, { Location: '/target' })
+          res.end()
+        }
+      }
+      const client = new HttpClient(timeoutServerUrl(), null, null, { readTimeout: 60 })
+
+      await rejectsWithTimeout(client.send(new HttpRequest('GET', '/redirect')), /readTimeout of 60ms/)
+      assert.deepStrictEqual(requests, ['/redirect', '/target'])
+    })
+
+    it('readTimeout applies through a proxy and does not report credentials', async function () {
+      const client = new HttpClient('http://user:secret@another.server.com', null, timeoutServerUrl(), {
+        readTimeout: 60,
+      })
+
+      await assert.rejects(client.send(new HttpRequest('GET', '/status')), (err) => {
+        assert.ok(err instanceof TimeoutError, `unexpected error: ${err}`)
+        assert.doesNotMatch(err.message, /secret/)
+        return true
+      })
+    })
+
+    it('does not leave timers running after a response', async function () {
+      onRequest = (req, res) => res.end('done')
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const client = new HttpClient(timeoutServerUrl(), null, null, { connectionTimeout: 5000, readTimeout: 5000 })
+        await client.send(new HttpRequest('GET', '/'))
+        assert.strictEqual(clock.countTimers(), 0)
+      } finally {
+        clock.restore()
+      }
+    })
+
+    it('connectionTimeout rejects without a retry when connecting stalls', async function () {
+      let lookups = 0
+      const agent = new http.Agent({ lookup: () => lookups++ })
+      const client = new HttpClient('http://selenium.test:4444', agent, null, { connectionTimeout: 60 })
+
+      await rejectsWithTimeout(
+        client.send(new HttpRequest('GET', '/status')),
+        /selenium\.test:4444.*connectionTimeout of 60ms/,
+      )
+      await waitForRetry()
+      assert.strictEqual(lookups, 1)
+    })
+
+    it('connectionTimeout covers a stalled TLS handshake', async function () {
+      const stalled = []
+      const stallingServer = net.createServer((socket) => stalled.push(socket))
+      stallingServer.listen(0, '127.0.0.1')
+      await once(stallingServer, 'listening')
+      try {
+        const client = new HttpClient(`https://127.0.0.1:${stallingServer.address().port}`, null, null, {
+          connectionTimeout: 60,
+        })
+        await rejectsWithTimeout(client.send(new HttpRequest('GET', '/status')), /connectionTimeout of 60ms/)
+        await waitForRetry()
+        assert.strictEqual(stalled.length, 1)
+      } finally {
+        stalled.forEach((socket) => socket.destroy())
+        await new Promise((resolve) => stallingServer.close(resolve))
+      }
+    })
+
+    it('connectionTimeout covers an agent that connects asynchronously', async function () {
+      const agent = new http.Agent()
+      agent.createConnection = () => undefined
+      const client = new HttpClient(timeoutServerUrl(), agent, null, { connectionTimeout: 60 })
+
+      await rejectsWithTimeout(client.send(new HttpRequest('GET', '/status')), /connectionTimeout of 60ms/)
+    })
+
+    it('connectionTimeout is shared between retries', async function () {
+      let lookups = 0
+      const agent = new http.Agent({
+        lookup: (hostname, options, callback) => {
+          lookups++
+          setTimeout(() => callback(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' })), 100)
+        },
+      })
+      const client = new HttpClient('http://selenium.test:4444', agent, null, { connectionTimeout: 150 })
+
+      await rejectsWithTimeout(client.send(new HttpRequest('GET', '/status')), /connectionTimeout of 150ms/)
+      assert.strictEqual(lookups, 2)
+    })
+
+    it('connectionTimeout does not fire while waiting for a response', async function () {
+      onRequest = (req, res) => setTimeout(() => res.end('done'), 150)
+      const agent = new http.Agent({ keepAlive: true })
+      const client = new HttpClient(timeoutServerUrl(), agent, null, { connectionTimeout: 60 })
+
+      try {
+        // The second request reuses the first one's socket, which never emits 'connect' again.
+        for (let i = 0; i < 2; i++) {
+          assert.strictEqual((await client.send(new HttpRequest('GET', '/slow'))).body, 'done')
+        }
+        assert.strictEqual(sockets.length, 1, 'the socket should have been reused')
+      } finally {
+        agent.destroy()
+      }
+    })
+
+    it('connectionTimeout does not fire while queued for a busy agent', async function () {
+      onRequest = (req, res) => setTimeout(() => res.end('done'), 150)
+      const agent = new http.Agent({ maxSockets: 1 })
+      const client = new HttpClient(timeoutServerUrl(), agent, null, { connectionTimeout: 60 })
+
+      const responses = await Promise.all([
+        client.send(new HttpRequest('GET', '/first')),
+        client.send(new HttpRequest('GET', '/second')),
+      ])
+      assert.deepStrictEqual(
+        responses.map((response) => response.body),
+        ['done', 'done'],
+      )
     })
   })
 

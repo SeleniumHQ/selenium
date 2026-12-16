@@ -27,6 +27,7 @@ const https = require('node:https')
 const url = require('node:url')
 
 const httpLib = require('../lib/http')
+const { TimeoutError } = require('../lib/error')
 
 /**
  * @typedef {{protocol: (?string|undefined),
@@ -77,7 +78,9 @@ class HttpClient {
    *     Defaults to `http.globalAgent`.
    * @param {?string=} opt_proxy The proxy to use for the connection to the
    *     server. Default is to use no proxy.
-   * @param {?Object.<string,Object>} client_options
+   * @param {?Object.<string,Object>} client_options Supports `keep-alive`,
+   *     `user-agent`, and `connectionTimeout` and `readTimeout` in milliseconds.
+   *     There is no timeout by default.
    */
   constructor(serverUrl, opt_agent, opt_proxy, client_options = {}) {
     /** @private {http.Agent} */
@@ -90,7 +93,7 @@ class HttpClient {
     this.options_ = getRequestOptions(serverUrl)
 
     /**
-     * client options, header overrides
+     * client options, header overrides, timeouts
      */
     this.client_options = client_options
 
@@ -160,9 +163,96 @@ class HttpClient {
       headers,
     }
 
+    const { connectionTimeout, readTimeout } = this.client_options
     return new Promise((fulfill, reject) => {
-      sendRequest(options, fulfill, reject, data, this.proxyOptions_)
+      sendRequest(options, fulfill, reject, data, this.proxyOptions_, undefined, { connectionTimeout, readTimeout })
     })
+  }
+}
+
+/**
+ * Limits how long a request may take to connect and to receive its response.
+ */
+class RequestTimeouts {
+  /**
+   * @param {!http.ClientRequest} request
+   * @param {{connectionTimeout: (number|undefined),
+   *          readTimeout: (number|undefined),
+   *          timeSpentConnecting: (number|undefined)}} timeouts
+   * @param {string} server The server being connected to, for error messages.
+   * @param {string} description The request, for error messages.
+   * @param {function(!TimeoutError)} onTimeout
+   */
+  constructor(request, timeouts, server, description, onTimeout) {
+    this.request_ = request
+    this.timeouts_ = timeouts
+    this.server_ = server
+    this.description_ = description
+    this.onTimeout_ = onTimeout
+    this.timer_ = undefined
+    this.connectingSince_ = undefined
+    this.timeSpentConnecting = timeouts.timeSpentConnecting || 0
+    this.expired = false
+
+    if (timeouts.connectionTimeout === undefined && timeouts.readTimeout === undefined) {
+      return
+    }
+
+    // An agent may connect before it assigns the socket, but a request queued
+    // behind others for a free socket is not connecting yet.
+    const queues = Object.values(request.agent?.requests ?? {})
+    if (!queues.some((queue) => queue.includes(request))) {
+      this.startConnecting_()
+    }
+
+    request.once('socket', (socket) => {
+      // A reused socket is already connected and never emits 'connect'.
+      if (socket.connecting || socket.secureConnecting) {
+        this.startConnecting_()
+        socket.once(socket.encrypted ? 'secureConnect' : 'connect', () => this.startReading_())
+      } else {
+        this.startReading_()
+      }
+    })
+  }
+
+  stop() {
+    clearTimeout(this.timer_)
+    if (this.connectingSince_ !== undefined) {
+      this.timeSpentConnecting += performance.now() - this.connectingSince_
+      this.connectingSince_ = undefined
+    }
+  }
+
+  /** @private */
+  startConnecting_() {
+    if (this.connectingSince_ !== undefined) {
+      return
+    }
+    this.connectingSince_ = performance.now()
+    this.start_('connectionTimeout', this.timeSpentConnecting, `Could not connect to ${this.server_}`)
+  }
+
+  /** @private */
+  startReading_() {
+    if (this.request_.destroyed) {
+      return
+    }
+    this.stop()
+    this.start_('readTimeout', 0, `No complete response to ${this.description_}`)
+  }
+
+  /** @private */
+  start_(name, elapsed, message) {
+    const timeout = this.timeouts_[name]
+    if (timeout === undefined) {
+      return
+    }
+    this.timer_ = setTimeout(() => {
+      this.expired = true
+      this.request_.destroy()
+      this.onTimeout_(new TimeoutError(`${message} within the ${name} of ${timeout}ms`))
+    }, timeout - elapsed)
   }
 }
 
@@ -175,8 +265,12 @@ class HttpClient {
  * @param {?string=} opt_data The data to send with the request.
  * @param {?RequestOptions=} opt_proxy The proxy server to use for the request.
  * @param {number=} opt_retries The current number of retries.
+ * @param {{connectionTimeout: (number|undefined),
+ *          readTimeout: (number|undefined),
+ *          timeSpentConnecting: (number|undefined)}=} timeouts The timeouts, and
+ *     how much of `connectionTimeout` earlier attempts have used.
  */
-function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries) {
+function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries, timeouts = {}) {
   var hostname = options.hostname
   var port = options.port
 
@@ -238,6 +332,7 @@ function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries) {
         location.auth = options.auth
       }
 
+      requestTimeouts.stop()
       request.destroy()
       sendRequest(
         {
@@ -259,6 +354,8 @@ function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries) {
         onError,
         undefined,
         opt_proxy,
+        undefined,
+        { ...timeouts, timeSpentConnecting: 0 },
       )
       return
     }
@@ -266,6 +363,7 @@ function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries) {
     const body = []
     response.on('data', body.push.bind(body))
     response.on('end', function () {
+      requestTimeouts.stop()
       const resp = new httpLib.Response(
         /** @type {number} */ (response.statusCode),
         /** @type {!Object<string>} */ (response.headers),
@@ -275,7 +373,22 @@ function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries) {
     })
   })
 
+  // The pathname is used because the path of a proxied request can contain credentials.
+  const requestTimeouts = new RequestTimeouts(
+    request,
+    timeouts,
+    options.port ? `${options.hostname}:${options.port}` : options.hostname,
+    `${options.method} ${options.pathname}`,
+    onError,
+  )
+
   request.on('error', function (e) {
+    // Retrying could run a command twice.
+    if (requestTimeouts.expired) {
+      return
+    }
+    requestTimeouts.stop()
+
     if (typeof opt_retries === 'undefined') {
       opt_retries = 0
     }
@@ -283,7 +396,10 @@ function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries) {
     if (shouldRetryRequest(opt_retries, e)) {
       opt_retries += 1
       setTimeout(function () {
-        sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries)
+        sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries, {
+          ...timeouts,
+          timeSpentConnecting: requestTimeouts.timeSpentConnecting,
+        })
       }, 15)
     } else {
       let message = e.message

@@ -19,7 +19,7 @@ const { EventEmitter } = require('node:events')
 const WebSocket = require('ws')
 const { errorFromResponse } = require('./error')
 
-const RESPONSE_TIMEOUT = 1000 * 30
+const DEFAULT_TIMEOUT = 1000 * 30
 
 class Index extends EventEmitter {
   id = 0
@@ -30,9 +30,13 @@ class Index extends EventEmitter {
   /**
    * Create a new websocket connection
    * @param _webSocketUrl
+   * @param {{connectionTimeout: (number|undefined),
+   *          webSocketTimeout: (number|undefined)}=} timeouts How long to wait, in
+   *     milliseconds, for the connection to open and for each command response.
    */
-  constructor(_webSocketUrl) {
+  constructor(_webSocketUrl, { connectionTimeout = DEFAULT_TIMEOUT, webSocketTimeout = DEFAULT_TIMEOUT } = {}) {
     super()
+    this._responseTimeout = webSocketTimeout
     this.connected = false
     this._closed = false
     this._pending = new Map()
@@ -42,7 +46,7 @@ class Index extends EventEmitter {
     // detach the right listener without the caller having to keep them around.
     this._callbacks = new Map()
     // Without a timeout, ws waits indefinitely for an endpoint that never responds.
-    this._ws = new WebSocket(_webSocketUrl, { handshakeTimeout: RESPONSE_TIMEOUT })
+    this._ws = new WebSocket(_webSocketUrl, { handshakeTimeout: connectionTimeout })
     this._ws.on('open', () => {
       // The handshake can complete after close()/_failPending() has already
       // marked the connection closed. Don't flip connected back to true and
@@ -133,7 +137,7 @@ class Index extends EventEmitter {
       entry.resolve(payload)
     })
     // Fail any in-flight send() calls promptly when the peer disconnects
-    // or the socket errors, instead of waiting for RESPONSE_TIMEOUT.
+    // or the socket errors, instead of waiting for the response timeout.
     this._ws.on('close', () => {
       this._failPending(new Error('BiDi connection closed unexpectedly'))
     })
@@ -272,7 +276,7 @@ class Index extends EventEmitter {
       const timeoutId = setTimeout(() => {
         this._pending.delete(id)
         reject(new Error(`Request with id ${id} timed out`))
-      }, RESPONSE_TIMEOUT)
+      }, this._responseTimeout)
 
       this._pending.set(id, { resolve, reject, timeoutId })
     })
