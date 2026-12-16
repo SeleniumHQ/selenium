@@ -60,6 +60,16 @@ module Selenium
       end
 
       # @api private
+      # Raises the errors of Driver#execute_script for a window, or the page of an element, that is gone
+      def self.classic_errors
+        yield
+      rescue Error::NoSuchFrameError => e
+        raise Error::NoSuchWindowError, e.message
+      rescue Error::NoSuchNodeError => e
+        raise Error::StaleElementReferenceError, e.message
+      end
+
+      # @api private
       def initialize(bridge)
         @bridge = bridge
         @script = bridge.bidi_script
@@ -82,6 +92,8 @@ module Selenium
       # @param body [Boolean] takes the script as a function body, as Driver#execute_script does
       # @param timeout [Numeric] seconds to wait for the result, instead of the session's script timeout
       # @raise [Error::JavascriptError] if the script throws
+      # @raise [Error::StaleElementReferenceError] if an element given is no longer on the page; the script does not run
+      # @raise [Error::NoSuchWindowError] if the window is closed, or one given as an argument is out of the page's reach
       # @raise [Error::ScriptTimeoutError] if the result does not arrive in time; the script keeps running
       # @raise [Error::InvalidArgumentError] if the page has no such pinned script, such as one loaded before #pin
       # @return [Object]
@@ -234,7 +246,7 @@ module Selenium
 
       def call(declaration, args, context, sandbox, timeout)
         target = BiDi::Protocol::Script::ContextTarget.new(context: context, sandbox: sandbox || unset)
-        arguments = @values.arguments(args)
+        arguments = @values.arguments(args, target)
         timeout ||= @bridge.script_timeout
         # BiDi has no script timeout, so the binding stops waiting for the reply. No reply arrives within 0 seconds,
         # so then a result is still waited for, and only a promise times out, as in Driver#execute_script
@@ -243,7 +255,7 @@ module Selenium
           @script.call_function(function_declaration: declaration, await_promise: wait, target: target,
                                 arguments: arguments)
         end
-        result = wait ? @script.reply_within(timeout, &command) : command.call
+        result = Script.classic_errors { wait ? @script.reply_within(timeout, &command) : command.call }
         raise Error::TimeoutError if !wait && promise?(result)
 
         result

@@ -32,6 +32,8 @@ module Selenium
 
         FRAME_KEY: String
 
+        REACHABLE_WINDOWS: String
+
 
         @bridge: untyped
 
@@ -39,7 +41,7 @@ module Selenium
 
         def initialize: (untyped bridge) -> void
 
-        def arguments: (Array[untyped] args) -> Array[untyped]
+        def arguments: (Array[untyped] args, untyped target) -> Array[untyped]
 
         def cloning: (String declaration) -> String
 
@@ -55,9 +57,13 @@ module Selenium
 
         def clone_atom: () -> String
 
-        def local_value: (untyped value) -> untyped
+        def local_value: (untyped value, untyped target) -> untyped
 
-        def object: (Hash[String, untyped] hash) -> untyped
+        def object: (Hash[String, untyped] hash, untyped target) -> untyped
+
+        def window_reference: (String context, untyped target, singleton(Error::WebDriverError) error) -> untyped
+
+        def in_page: (String declaration, untyped target, **untyped) -> Hash[String, untyped]
 
         def clone: (untyped remote, Array[String?] ancestors, Hash[String, Hash[String, untyped]] seen) -> untyped
 

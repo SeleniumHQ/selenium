@@ -95,6 +95,63 @@ module Selenium
             .to eq(driver.execute_script('return Array.from(arguments)', *arguments))
         end
 
+        it 'refuses an element that is no longer on the page without running the script' do
+          removed = driver.execute_script('const e = document.createElement("p"); document.body.append(e); return e')
+          driver.execute_script('arguments[0].remove()', removed)
+
+          [removed, [1, {a: removed}]].each do |argument|
+            expect { driver.execute_script('window.ran = true', argument) }
+              .to raise_error(Error::StaleElementReferenceError)
+            expect { driver.script.execute('() => { window.ran = true }', argument) }
+              .to raise_error(Error::StaleElementReferenceError)
+          end
+          expect(driver.script.execute('() => window.ran')).to be_nil
+        end
+
+        it 'refuses an element of a page that is gone' do
+          element = driver.find_element(id: 'consoleLog')
+
+          [-> { driver.navigate.refresh }, -> { driver.navigate.to url_for('formPage.html') }].each do |leave|
+            leave.call
+            expect { driver.script.execute('(el) => el', element) }.to raise_error(Error::StaleElementReferenceError)
+          end
+        end
+
+        it 'passes the windows a script can reach as execute_script does' do
+          driver.navigate.to url_for('iframes.html')
+          window, frame = driver.script.execute('() => [window, window.frames[0]]')
+
+          expect(driver.script.execute('(w, o) => w === window && o.f === window.frames[0]', window, {f: frame}))
+            .to be(true)
+          expect(driver.script.execute('(w) => w.window === w', window, sandbox: 'isolated')).to be(true)
+
+          driver.switch_to.frame('iframe1')
+          expect(driver.script.execute('(w) => w === window.parent', window)).to be(true)
+        ensure
+          driver.switch_to.default_content
+        end
+
+        it 'raises for a window a script cannot reach, as execute_script does' do
+          original = driver.window_handle
+          window = driver.script.execute('() => window')
+          driver.switch_to.new_window(:tab)
+
+          expect { driver.execute_script('return 1', window) }.to raise_error(Error::NoSuchWindowError)
+          expect { driver.script.execute('() => 1', window) }.to raise_error(Error::NoSuchWindowError)
+        ensure
+          close_other_windows(original)
+        end
+
+        it 'raises for a window that is closed' do
+          original = driver.window_handle
+          driver.switch_to.new_window(:tab)
+          driver.close
+
+          expect { driver.script.execute('() => 1') }.to raise_error(Error::NoSuchWindowError)
+        ensure
+          driver.switch_to.window(original)
+        end
+
         it 'awaits a promise' do
           expect(driver.script.execute('() => new Promise((resolve) => setTimeout(() => resolve(7), 10))')).to eq(7)
         end
@@ -143,7 +200,7 @@ module Selenium
           close_other_windows(original)
         end
 
-        it 'runs in a cross-origin frame switched to' do
+        it 'runs in a cross-origin frame switched to, and takes the window of a page that has one' do
           driver.navigate.to url_for('blank.html')
           other = url_for('formPage.html').sub('localhost', '127.0.0.1')
           driver.execute_script(<<~JS, other)
@@ -156,6 +213,10 @@ module Selenium
           driver.switch_to.frame('other')
           wait.until { driver.script.execute('() => document.readyState') == 'complete' }
           expect(driver.script.execute('() => location.href')).to eq(other)
+
+          driver.switch_to.default_content
+          window = driver.script.execute('() => window')
+          expect(driver.script.execute('(w) => w === window', window)).to be(true)
         ensure
           driver.switch_to.default_content
         end

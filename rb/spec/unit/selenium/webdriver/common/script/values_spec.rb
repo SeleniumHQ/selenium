@@ -29,7 +29,7 @@ module Selenium
         let(:element_key) { Element::ELEMENT_KEY }
 
         def local(*args)
-          values.arguments(args).map(&:as_json)
+          values.arguments(args, nil).map(&:as_json)
         end
 
         def remote(type, value = nil, **extra)
@@ -79,11 +79,6 @@ module Selenium
         it 'passes elements and shadow roots by reference' do
           expect(local(Element.new(bridge, 'el-1'), ShadowRoot.new(bridge, 'root-1')))
             .to eq([{'sharedId' => 'el-1'}, {'sharedId' => 'root-1'}])
-        end
-
-        it 'refuses a window, which BiDi cannot pass' do
-          expect { local(described_class::WINDOW_KEY => 'win-1') }.to raise_error(ArgumentError, /window/)
-          expect { local(described_class::FRAME_KEY => 'frame-1') }.to raise_error(ArgumentError, /window/)
         end
 
         it 'returns primitives as execute_script does' do

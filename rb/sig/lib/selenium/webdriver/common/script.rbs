@@ -38,6 +38,8 @@ module Selenium
 
       def self.check: (untyped result) -> untyped
 
+      def self.classic_errors: () { () -> untyped } -> untyped
+
       def initialize: (untyped bridge) -> void
 
       def execute: (String | PinnedScript script, *untyped args, ?window_handle: String?, ?sandbox: String?,

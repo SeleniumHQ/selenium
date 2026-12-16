@@ -37,23 +37,36 @@ module Selenium
         DOCUMENT_FRAGMENT_NODE = 11
         WINDOW_KEY = 'window-fcc6-11e5-b4f8-330a88ab9d7f'
         FRAME_KEY = 'frame-075b-4da1-b6ba-e579c2d3230a'
+        # Every window a page can reach, read in ways a cross-origin window allows. Each is listed once, since BiDi
+        # names the context of a repeated value only the first time.
+        REACHABLE_WINDOWS = <<~JS
+          [...new Set([window, opener, ...(function tree(w) {
+            return [w, ...Array.from({length: w.length}, (_, i) => tree(w[i])).flat()];
+          })(top)])].filter((w) => w)
+        JS
+        private_constant :REACHABLE_WINDOWS
+
         def initialize(bridge)
           @bridge = bridge
         end
 
         # @param args [Array] serialized as Driver#execute_script serializes them
+        # @param target [BiDi::Protocol::Script::ContextTarget] where the script they are for runs
         # @return [Array<BiDi::Protocol::Script::local_value>]
-        def arguments(args)
-          JSON.parse(JSON.generate(args)).map { |arg| local_value(arg) }
+        def arguments(args, target)
+          JSON.parse(JSON.generate(args)).map { |arg| local_value(arg, target) }
         end
 
         # Awaits a thenable, as a Classic driver does, and leaves any other result unawaited, so a timeout of 0 lets it
-        # return
+        # return. The arguments are cloned only to refuse what a Classic driver refuses before running the script, such as
+        # an element no longer on the page.
         # @return [String] the declaration, returning its result cloned in the page
         def cloning(declaration)
           <<~JS
             function () {
               return ((declaration, clone, self, args) => {
+                const checked = clone(args);
+                if (checked[0] !== 'success') return checked;
                 const result = declaration.apply(self, args);
                 return typeof result?.then === 'function' ? Promise.resolve(result).then(clone) : clone(result);
               })(
@@ -104,24 +117,44 @@ module Selenium
         # attached, call a toJSON, or read the properties of a typed array
         def clone_atom = @clone_atom ||= Atoms.read(:jsonClone).strip
 
-        def local_value(value)
+        def local_value(value, target)
           script = BiDi::Protocol::Script
           case value
           when nil then script::NullValue.new
           when true, false then script::BooleanValue.new(value: value)
           when Numeric then script::NumberValue.new(value: value)
           when String then script::StringValue.new(value: value)
-          when Array then script::ArrayLocalValue.new(value: value.map { |item| local_value(item) })
-          else object(value)
+          when Array then script::ArrayLocalValue.new(value: value.map { |item| local_value(item, target) })
+          else object(value, target)
           end
         end
 
-        def object(hash)
+        def object(hash, target)
           reference = hash[Element::ELEMENT_KEY] || hash[ShadowRoot::ROOT_KEY]
           return BiDi::Protocol::Script::SharedReference.new(shared_id: reference) if reference
-          raise ArgumentError, 'BiDi cannot pass a window to a script' if hash.key?(WINDOW_KEY) || hash.key?(FRAME_KEY)
+          return window_reference(hash[WINDOW_KEY], target, Error::NoSuchWindowError) if hash.key?(WINDOW_KEY)
+          return window_reference(hash[FRAME_KEY], target, Error::NoSuchFrameError) if hash.key?(FRAME_KEY)
 
-          BiDi::Protocol::Script::ObjectLocalValue.new(value: hash.map { |key, item| [key, local_value(item)] })
+          BiDi::Protocol::Script::ObjectLocalValue.new(value: hash.map { |key, item| [key, local_value(item, target)] })
+        end
+
+        # BiDi takes a window only by the handle of one a script returned in the same realm, and gives a handle only to
+        # the whole result, so the window is found first and then returned alone
+        def window_reference(context, target, error)
+          windows = in_page("() => #{REACHABLE_WINDOWS}", target)['value']
+          index = windows.index { |window| window.dig('value', 'context') == context }
+          raise error, "a script on this page cannot reach window #{context}" unless index
+
+          handle = in_page("() => #{REACHABLE_WINDOWS}[#{index}]", target, result_ownership: :root)['handle']
+          BiDi::Protocol::Script::RemoteObjectReference.new(handle: handle)
+        end
+
+        def in_page(declaration, target, **)
+          reply = Script.classic_errors do
+            @bridge.bidi_script.call_function(function_declaration: declaration, await_promise: false,
+                                              target: target, **)
+          end
+          BiDi::Serialization::Record::Serializable.as_json(Script.check(reply).result)
         end
 
         # The JSON clone of the WebDriver spec
