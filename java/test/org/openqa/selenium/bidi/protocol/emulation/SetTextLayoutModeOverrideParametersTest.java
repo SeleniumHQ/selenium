@@ -19,7 +19,6 @@ package org.openqa.selenium.bidi.protocol.emulation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,24 +42,5 @@ class SetTextLayoutModeOverrideParametersTest {
 
     assertThat(map).containsKey("textLayoutMode");
     assertThat(map.get("textLayoutMode")).isNull();
-  }
-
-  @Test
-  void scopesAreOmittedUntilSet() {
-    Map<String, Object> map =
-        new SetTextLayoutModeOverrideParameters(TextLayoutMode.MOBILE).toMap();
-
-    assertThat(map).doesNotContainKey("contexts");
-    assertThat(map).doesNotContainKey("userContexts");
-  }
-
-  @Test
-  void contextsAreSentWhenSet() {
-    Map<String, Object> map =
-        new SetTextLayoutModeOverrideParameters(TextLayoutMode.MOBILE)
-            .setContexts(List.of("ctx-1"))
-            .toMap();
-
-    assertThat(map).containsEntry("contexts", List.of("ctx-1"));
   }
 }

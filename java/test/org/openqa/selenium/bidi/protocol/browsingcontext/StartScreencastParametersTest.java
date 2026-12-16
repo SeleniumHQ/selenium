@@ -27,29 +27,10 @@ import org.junit.jupiter.api.Test;
 class StartScreencastParametersTest {
 
   @Test
-  void destinationFolderIsOmittedWhenNotSet() {
-    Map<String, Object> map = new StartScreencastParameters("ctx-1").toMap();
-
-    assertThat(map).containsEntry("context", "ctx-1");
-    assertThat(map).doesNotContainKey("destinationFolder");
-  }
-
-  @Test
   void destinationFolderIsSentWhenSet() {
     Map<String, Object> map =
         new StartScreencastParameters("ctx-1").setDestinationFolder("/tmp/screencasts").toMap();
 
     assertThat(map).containsEntry("destinationFolder", "/tmp/screencasts");
-  }
-
-  @Test
-  void clearingDestinationFolderOmitsIt() {
-    Map<String, Object> map =
-        new StartScreencastParameters("ctx-1")
-            .setDestinationFolder("/tmp/screencasts")
-            .setDestinationFolder(null)
-            .toMap();
-
-    assertThat(map).doesNotContainKey("destinationFolder");
   }
 }

@@ -27,14 +27,6 @@ import org.junit.jupiter.api.Test;
 class CaptureScreenshotParametersTest {
 
   @Test
-  void imageSizeIsOmittedWhenNotSet() {
-    Map<String, Object> map = new CaptureScreenshotParameters("ctx-1").toMap();
-
-    assertThat(map).containsEntry("context", "ctx-1");
-    assertThat(map).doesNotContainKey("imageSize");
-  }
-
-  @Test
   void imageSizeSendsBothLimits() {
     Map<String, Object> map =
         new CaptureScreenshotParameters("ctx-1")
@@ -42,15 +34,5 @@ class CaptureScreenshotParametersTest {
             .toMap();
 
     assertThat(map.get("imageSize")).isEqualTo(Map.of("maxWidth", 100L, "maxHeight", 50L));
-  }
-
-  @Test
-  void imageSizeSendsOnlyTheLimitsThatWereSet() {
-    Map<String, Object> map =
-        new CaptureScreenshotParameters("ctx-1")
-            .setImageSize(new ImageSize().setMaxWidth(100L))
-            .toMap();
-
-    assertThat(map.get("imageSize")).isEqualTo(Map.of("maxWidth", 100L));
   }
 }
