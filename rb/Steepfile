@@ -12,6 +12,7 @@ target :lib do
     'lib/selenium/webdriver/bidi/browsing_context.rb',
     'lib/selenium/webdriver/bidi/network.rb',
     'lib/selenium/webdriver/bidi/session.rb',
+    'lib/selenium/webdriver/bidi/struct.rb',
     # The generator + its up-to-date checker are build tooling, not typed runtime code
     'lib/selenium/webdriver/bidi/support/**/*.rb',
     # Local development tooling; the Gem::BasicSpecification RBS lacks version and full_gem_path
