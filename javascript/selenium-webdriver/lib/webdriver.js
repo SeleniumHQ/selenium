@@ -653,6 +653,16 @@ function filterNonW3CCaps(capabilities) {
   return newCaps
 }
 
+// Shared because Builder#build() and the driver it resolves to are separate
+// WebDriver objects for the same session, and quitting either ends it for both.
+const endedSessions = new WeakSet()
+
+function sessionEndedError() {
+  return new error.NoSuchSessionError(
+    'This session has ended because WebDriver.quit() was called, so this driver can no longer be used.',
+  )
+}
+
 /**
  * Each WebDriver instance provides automated control over a browser session.
  *
@@ -754,7 +764,7 @@ class WebDriver {
 
   /** @override */
   async execute(command) {
-    command.setParameter('sessionId', this.session_)
+    command.setParameter('sessionId', this.getSession())
 
     let parameters = await toWireValue(command.getParameters())
     command.setParameters(parameters)
@@ -774,12 +784,20 @@ class WebDriver {
 
   /** @override */
   getSession() {
-    return this.session_
+    const session = this.session_.then((s) => {
+      if (endedSessions.has(s)) {
+        throw sessionEndedError()
+      }
+      return s
+    })
+    // Only want the session rejection to bubble if accessed.
+    session.catch(function () {})
+    return session
   }
 
   /** @override */
   getCapabilities() {
-    return this.session_.then((s) => s.getCapabilities())
+    return this.getSession().then((s) => s.getCapabilities())
   }
 
   /** @override */
@@ -789,12 +807,7 @@ class WebDriver {
     // Delete our session ID when the quit command finishes; this will allow us
     // to throw an error when attempting to use a driver post-quit.
     return promise.finally(result, () => {
-      this.session_ = Promise.reject(
-        new error.NoSuchSessionError(
-          'This driver instance does not have a valid session ID ' +
-            '(did you call WebDriver.quit()?) and may no longer be used.',
-        ),
-      )
+      this.session_ = Promise.reject(sessionEndedError())
 
       // Only want the session rejection to bubble if accessed.
       this.session_.catch(function () {})
@@ -802,7 +815,16 @@ class WebDriver {
       // Not awaited: the session is already torn down by this point, so
       // closing our end of the socket doesn't need to gate quit() completing.
       // Closed before onQuit_, whose early return would leave the socket open.
-      session.then(closeBidiConnection, () => {})
+      session.then(
+        (s) => {
+          // A driver can also be created from a bare session ID, which a WeakSet rejects.
+          if (isObject(s)) {
+            endedSessions.add(s)
+          }
+          return closeBidiConnection(s)
+        },
+        () => {},
+      )
 
       if (this.onQuit_) {
         return this.onQuit_.call(void 0)

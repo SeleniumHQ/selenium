@@ -311,8 +311,7 @@ describe('WebDriver', function () {
 
     let verifyError = expectedError(
       error.NoSuchSessionError,
-      'This driver instance does not have a valid session ID ' +
-        '(did you call WebDriver.quit()?) and may no longer be used.',
+      'This session has ended because WebDriver.quit() was called, so this driver can no longer be used.',
     )
 
     let driver = executor.createDriver()
@@ -320,6 +319,76 @@ describe('WebDriver', function () {
       .quit()
       .then((_) => driver.get('http://www.google.com'))
       .then(assert.fail, verifyError)
+  })
+
+  describe('quit() with a session shared by two drivers', function () {
+    const usedAfterQuit = {
+      name: 'NoSuchSessionError',
+      message: /session has ended because WebDriver\.quit\(\) was called/,
+    }
+
+    function driversFor(session) {
+      const sent = []
+      const executor = {
+        async execute(cmd) {
+          sent.push(cmd.getName())
+          return null
+        },
+      }
+      return { sent, first: new WebDriver(session, executor), second: new WebDriver(session, executor) }
+    }
+
+    async function unhandledRejectionsDuring(action) {
+      const unhandled = []
+      const listener = (reason) => unhandled.push(reason)
+      process.prependListener('unhandledRejection', listener)
+      try {
+        await action()
+        await new Promise((resolve) => setImmediate(resolve))
+      } finally {
+        process.removeListener('unhandledRejection', listener)
+      }
+      return unhandled
+    }
+
+    it('rejects commands on the other driver without sending them', async function () {
+      const { sent, first, second } = driversFor(new Session(SESSION_ID, {}))
+
+      await first.quit()
+
+      await assert.rejects(second.getTitle(), usedAfterQuit)
+      await assert.rejects(second.getSession(), usedAfterQuit)
+      await assert.rejects(second.getCapabilities(), usedAfterQuit)
+      assert.deepStrictEqual(sent, [CName.QUIT])
+    })
+
+    it('leaves a driver for a different session usable', async function () {
+      const { first } = driversFor(new Session(SESSION_ID, {}))
+      const { second: other } = driversFor(new Session(SESSION_ID, {}))
+
+      await first.quit()
+
+      await assert.doesNotReject(other.getTitle())
+    })
+
+    it('does not raise an unhandled rejection when the returned session is ignored', async function () {
+      const { first, second } = driversFor(new Session(SESSION_ID, {}))
+      await first.quit()
+
+      const unhandled = await unhandledRejectionsDuring(() => {
+        second.getSession()
+      })
+      assert.deepStrictEqual(unhandled, [])
+    })
+
+    it('still quits a driver created from a session ID string', async function () {
+      const { sent, first } = driversFor(SESSION_ID)
+
+      assert.deepStrictEqual(await unhandledRejectionsDuring(() => first.quit()), [])
+
+      await assert.rejects(first.getTitle(), usedAfterQuit)
+      assert.deepStrictEqual(sent, [CName.QUIT])
+    })
   })
 
   describe('returningAPromise', function () {
