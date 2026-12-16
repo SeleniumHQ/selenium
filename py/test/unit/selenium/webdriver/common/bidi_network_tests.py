@@ -17,16 +17,18 @@
 
 import pytest
 
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.bidi._network_handlers import glob_to_regex, glob_to_url_pattern, globs_to_url_patterns
 from selenium.webdriver.common.bidi.network import AuthenticationRequest, Network, Request, Response
 
 
 class FakeConnection:
-    def __init__(self, fail_methods=()):
+    def __init__(self, fail_methods=(), unknown_commands=()):
         self.commands = []
         self.added_callbacks = []
         self.removed_callbacks = []
         self.fail_methods = set(fail_methods)
+        self.unknown_commands = set(unknown_commands)
         self._next_callback_id = 1
         self._next_intercept_id = 1
 
@@ -45,6 +47,8 @@ class FakeConnection:
 
         if payload["method"] in self.fail_methods:
             raise RuntimeError(f"unsupported operation: {payload['method']}")
+        if payload["method"] in self.unknown_commands:
+            raise WebDriverException(f"unknown command: {payload['method']}")
 
         if payload["method"] == "network.addIntercept":
             response = {"intercept": f"intercept-{self._next_intercept_id}"}
@@ -1030,6 +1034,115 @@ def test_clear_request_handlers_preserves_extra_headers():
     sets = conn.commands_named("network.setExtraHeaders")
     assert len(sets) == 1
     assert sets[0]["params"]["headers"] == [{"name": "x-test", "value": {"type": "string", "value": "value"}}]
+
+
+def test_rejected_extra_headers_command_leaves_the_store_unchanged():
+    conn = FakeConnection()
+    network = Network(conn)
+    network.add_extra_header("x-one", "1")
+
+    conn.fail_methods.add("network.setExtraHeaders")
+    with pytest.raises(RuntimeError):
+        network.remove_extra_header("x-one")
+    with pytest.raises(RuntimeError):
+        network.clear_extra_headers()
+    with pytest.raises(RuntimeError):
+        network.add_extra_header("x-two", "2")
+
+    # The browser still has x-one, so removing it again has to work.
+    conn.fail_methods.clear()
+    network.remove_extra_header("x-one")
+    assert conn.commands_named("network.setExtraHeaders")[-1]["params"]["headers"] == []
+
+
+def test_session_wide_set_extra_headers_is_kept_when_adding():
+    conn = FakeConnection()
+    network = Network(conn)
+
+    network.set_extra_headers(headers=[{"name": "X-Low", "value": {"type": "string", "value": "low"}}])
+    network.add_extra_header("x-high", "high")
+
+    sets = conn.commands_named("network.setExtraHeaders")
+    assert sets[-1]["params"]["headers"] == [
+        {"name": "x-low", "value": {"type": "string", "value": "low"}},
+        {"name": "x-high", "value": {"type": "string", "value": "high"}},
+    ]
+
+    network.remove_extra_header("x-low")
+    sets = conn.commands_named("network.setExtraHeaders")
+    assert sets[-1]["params"]["headers"] == [{"name": "x-high", "value": {"type": "string", "value": "high"}}]
+
+
+def test_scoped_set_extra_headers_does_not_change_the_session_wide_store():
+    conn = FakeConnection()
+    network = Network(conn)
+
+    scoped = [{"name": "x-context", "value": {"type": "string", "value": "ctx"}}]
+    network.set_extra_headers(headers=scoped, contexts=["ctx-1"])
+    network.add_extra_header("x-high", "high")
+
+    sets = conn.commands_named("network.setExtraHeaders")
+    assert sets[0]["params"] == {"headers": scoped, "contexts": ["ctx-1"]}
+    assert sets[-1]["params"] == {"headers": [{"name": "x-high", "value": {"type": "string", "value": "high"}}]}
+
+
+def test_extra_headers_pause_requests_when_the_command_is_unknown():
+    conn = FakeConnection(unknown_commands=("network.setExtraHeaders",))
+    network = Network(conn)
+
+    network.add_extra_header("x-test", "value")
+    dispatch_event(conn, make_before_request_event())
+
+    assert conn.commands_named("network.addIntercept")[0]["params"] == {"phases": ["beforeRequestSent"]}
+    continues = conn.commands_named("network.continueRequest")
+    assert len(continues) == 1
+    assert continues[0]["params"]["headers"] == [
+        {"name": "accept", "value": {"type": "string", "value": "*/*"}},
+        {"name": "x-test", "value": {"type": "string", "value": "value"}},
+    ]
+
+    # The browser has said no once, so the command is not tried again.
+    network.add_extra_header("x-two", "2")
+    assert len(conn.commands_named("network.setExtraHeaders")) == 1
+    assert len(conn.commands_named("network.addIntercept")) == 1
+
+
+def test_extra_headers_fallback_removes_its_intercept_with_the_last_header():
+    conn = FakeConnection(unknown_commands=("network.setExtraHeaders",))
+    network = Network(conn)
+
+    network.add_extra_header("x-test", "value")
+    network.remove_extra_header("X-Test")
+
+    assert conn.commands_named("network.removeIntercept") == [
+        {"method": "network.removeIntercept", "params": {"intercept": "intercept-1"}}
+    ]
+    assert conn.commands_named("session.unsubscribe") == [
+        {"method": "session.unsubscribe", "params": {"subscriptions": ["subscription-1"]}}
+    ]
+    assert network.intercepts == []
+    with pytest.raises(ValueError, match=r"Extra header .* not found"):
+        network.remove_extra_header("x-test")
+
+
+def test_clear_request_handlers_preserves_the_extra_headers_fallback():
+    conn = FakeConnection(unknown_commands=("network.setExtraHeaders",))
+    network = Network(conn)
+
+    network.add_extra_header("x-test", "value")
+    network.add_request_handler(lambda request: None)
+    network.clear_request_handlers()
+
+    # The user handler's intercept is removed; the extra-headers one stays.
+    removed = {c["params"]["intercept"] for c in conn.commands_named("network.removeIntercept")}
+    assert removed == {"intercept-2"}
+
+    # The registry resubscribed after the event-handler sweep and still
+    # merges the extra headers into continued requests.
+    dispatch_event_to(conn, make_before_request_event(), "network.beforeRequestSent")
+    continues = conn.commands_named("network.continueRequest")
+    assert len(continues) == 1
+    assert {"name": "x-test", "value": {"type": "string", "value": "value"}} in continues[0]["params"]["headers"]
 
 
 def test_glob_to_regex_matching():

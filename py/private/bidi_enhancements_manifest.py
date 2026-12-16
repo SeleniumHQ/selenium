@@ -1246,8 +1246,10 @@ disownDataParameters = DisownDataParameters''',
         """
         self._request_handlers.clear()
         self.clear_event_handlers()
-        # After clear() the request registry owns no intercepts; the other
-        # registries' intercepts survive.
+        # After clear() the request registry's intercept_ids() only contains
+        # the extra-headers intercept, which exists when the browser lacks
+        # network.setExtraHeaders; it survives like the other registries'
+        # intercepts.
         preserved_intercepts = (
             self._request_handlers.intercept_ids()
             | self._response_handlers.intercept_ids()
@@ -1337,6 +1339,36 @@ disownDataParameters = DisownDataParameters''',
             '''    def clear_authentication_handlers(self):
         """Clear all authentication handlers and their intercepts."""
         self._auth_handlers.clear()''',
+            '''    def _set_extra_headers(self, headers, contexts=None, user_contexts=None):
+        """Send network.setExtraHeaders without touching the extra-headers store."""
+        from selenium.webdriver.common.bidi.common import command_builder as _cb
+
+        params = {"headers": headers, "contexts": contexts, "userContexts": user_contexts}
+        params = {k: v for k, v in params.items() if v is not None}
+        return self._conn.execute(_cb("network.setExtraHeaders", params))''',
+            '''    def set_extra_headers(
+        self,
+        headers: list[Any] | None = None,
+        contexts: list[Any] | None = None,
+        user_contexts: list[Any] | None = None,
+    ):
+        """Execute network.setExtraHeaders.
+
+        Without ``contexts`` or ``user_contexts`` this replaces the
+        session-wide list, the one ``add_extra_header`` adds to, so headers
+        set here are kept when a header is added or removed later.
+
+        Args:
+            headers: The complete list of headers for the given scope.
+            contexts: Browsing contexts to set the headers for.
+            user_contexts: User contexts to set the headers for.
+        """
+        if headers is None:
+            raise TypeError("set_extra_headers() missing required argument: 'headers'")
+        result = self._set_extra_headers(headers, contexts, user_contexts)
+        if contexts is None and user_contexts is None:
+            self._request_handlers.record_extra_headers(headers)
+        return result''',
             '''    def add_extra_header(self, name, value):
         """Add a header the browser sends with every subsequent request.
 
@@ -1346,8 +1378,12 @@ disownDataParameters = DisownDataParameters''',
 
         The headers are pushed to the browser with
         ``network.setExtraHeaders``, so the browser sends them itself and no
-        request is paused.  Header names are case-insensitive; adding a header
-        replaces any existing request header of the same name.
+        request is paused.  A browser without that command pauses every
+        request at the ``beforeRequestSent`` phase and continues it with the
+        merged headers instead, which adds a round trip per request.  Header
+        names are case-insensitive; adding a header replaces any existing
+        request header of the same name, and headers set session-wide with
+        ``set_extra_headers`` are kept.
 
         Args:
             name: The header name.
