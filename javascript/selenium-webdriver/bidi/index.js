@@ -41,7 +41,8 @@ class Index extends EventEmitter {
     // name and the exact handler function too, so this holds what it needs to
     // detach the right listener without the caller having to keep them around.
     this._callbacks = new Map()
-    this._ws = new WebSocket(_webSocketUrl)
+    // Without a timeout, ws waits indefinitely for an endpoint that never responds.
+    this._ws = new WebSocket(_webSocketUrl, { handshakeTimeout: RESPONSE_TIMEOUT })
     this._ws.on('open', () => {
       // The handshake can complete after close()/_failPending() has already
       // marked the connection closed. Don't flip connected back to true and
