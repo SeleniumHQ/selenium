@@ -29,6 +29,7 @@ module Selenium
 
           type set_client_window_state_parameters = ::Selenium::WebDriver::BiDi::Protocol::Browser::SetClientWindowStateParameters::ClientWindowRectState | ::Selenium::WebDriver::BiDi::Protocol::Browser::SetClientWindowStateParameters::ClientWindowNamedState
           type download_behavior = ::Selenium::WebDriver::BiDi::Protocol::Browser::DownloadBehavior::Allowed | ::Selenium::WebDriver::BiDi::Protocol::Browser::DownloadBehavior::Denied
+          type file_dialog_behavior = ::Selenium::WebDriver::BiDi::Protocol::Browser::FileDialogBehavior::Accept | ::Selenium::WebDriver::BiDi::Protocol::Browser::FileDialogBehavior::Dismiss
 
           class ClientWindowInfo < ::Selenium::WebDriver::BiDi::Serialization::Record
             attr_reader active: bool
@@ -106,7 +107,28 @@ module Selenium
             def self.denied: (?type: String) -> ::Selenium::WebDriver::BiDi::Protocol::Browser::DownloadBehavior::Denied
           end
 
+          class SetFileDialogBehaviorParameters < ::Selenium::WebDriver::BiDi::Serialization::Record
+            attr_reader file_dialog_behavior: ::Selenium::WebDriver::BiDi::Protocol::Browser::file_dialog_behavior?
+            attr_reader user_contexts: untyped
+            def self.new: (file_dialog_behavior: ::Selenium::WebDriver::BiDi::Protocol::Browser::file_dialog_behavior?, ?user_contexts: Array[String]) -> instance
+          end
+
+          class FileDialogBehavior < ::Selenium::WebDriver::BiDi::Serialization::Union
+            class Accept < ::Selenium::WebDriver::BiDi::Serialization::Record
+              attr_reader type: String
+              attr_reader paths: Array[String]
+              def self.new: (?type: String, paths: Array[String]) -> instance
+            end
+            class Dismiss < ::Selenium::WebDriver::BiDi::Serialization::Record
+              attr_reader type: String
+              def self.new: (?type: String) -> instance
+            end
+            def self.accept: (?type: String, paths: Array[String]) -> ::Selenium::WebDriver::BiDi::Protocol::Browser::FileDialogBehavior::Accept
+            def self.dismiss: (?type: String) -> ::Selenium::WebDriver::BiDi::Protocol::Browser::FileDialogBehavior::Dismiss
+          end
+
           def download_behavior: () -> singleton(DownloadBehavior)
+          def file_dialog_behavior: () -> singleton(FileDialogBehavior)
           def close: () -> untyped
           def create_user_context: (?accept_insecure_certs: bool, ?proxy: ::Selenium::WebDriver::BiDi::Protocol::Session::proxy_configuration, ?unhandled_prompt_behavior: ::Selenium::WebDriver::BiDi::Protocol::Session::UserPromptHandler) -> ::Selenium::WebDriver::BiDi::Protocol::Browser::UserContextInfo
           def get_client_windows: () -> ::Selenium::WebDriver::BiDi::Protocol::Browser::GetClientWindowsResult
@@ -114,6 +136,7 @@ module Selenium
           def remove_user_context: (user_context: String) -> untyped
           def set_client_window_state: (client_window: String, state: Symbol, ?width: Integer, ?height: Integer, ?x: Integer, ?y: Integer) -> ::Selenium::WebDriver::BiDi::Protocol::Browser::ClientWindowInfo
           def set_download_behavior: (download_behavior: ::Selenium::WebDriver::BiDi::Protocol::Browser::download_behavior?, ?user_contexts: Array[String]) -> untyped
+          def set_file_dialog_behavior: (file_dialog_behavior: ::Selenium::WebDriver::BiDi::Protocol::Browser::file_dialog_behavior?, ?user_contexts: Array[String]) -> untyped
         end
       end
     end
