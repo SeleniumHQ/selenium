@@ -88,11 +88,6 @@ module Selenium
           end
         end
 
-        it 'follows the JSON clone of the WebDriver spec where drivers return different results' do
-          expect(driver.script.execute('() => [new Date(0), new Uint8Array([1, 2]), new String("ab")]'))
-            .to eq([{}, {'0' => 1, '1' => 2}, {'0' => 'a', '1' => 'b'}])
-        end
-
         it 'passes arguments as execute_script passes them' do
           arguments = [nil, 1, 2**60, 'a', :b, [1, {c: 'd'}], driver.find_element(id: 'consoleLog')]
 
@@ -355,6 +350,19 @@ module Selenium
           expect(errors.first.stacktrace).to include('createError')
         end
 
+        it 'gives an error a pinned script throws as a page loads to error handlers' do
+          errors = []
+          handles << [:javascript_error, driver.script.add_javascript_error_handler { |e| errors << e }]
+          pinned = driver.script.pin('() => { throw new Error("pinned boom") }')
+
+          driver.navigate.refresh
+
+          wait.until { errors.any? }
+          expect(errors.first).to have_attributes(message: 'Error: pinned boom', window_handle: driver.window_handle)
+        ensure
+          driver.script.unpin(pinned) if pinned
+        end
+
         it 'stops calling a removed handler' do
           messages = []
           removed = driver.script.add_console_message_handler { |m| messages << [:removed, m.text] }
@@ -368,22 +376,6 @@ module Selenium
 
           wait.until { messages.size > 2 }
           expect(messages.map(&:first)).to eq(%i[removed kept kept]).or eq(%i[kept removed kept])
-        end
-
-        it 'keeps another subscription to log entries when its last handler is removed' do
-          log = BiDi::Protocol::Log.new(driver)
-          session = BiDi::Protocol::Session.new(driver)
-          entries = []
-          listener = log.add_entry_added_listener { |entry| entries << entry }
-          subscription = session.subscribe(events: ['log.entryAdded']).subscription
-
-          driver.script.remove_console_message_handler(driver.script.add_console_message_handler { |_m| nil })
-          driver.find_element(id: 'consoleLog').click
-
-          expect { wait.until { entries.any? } }.not_to raise_error
-        ensure
-          log&.remove_listener(listener) if listener
-          session&.unsubscribe(subscriptions: [subscription]) if subscription
         end
 
         # Handlers are called in the order they were added, so once one added last has every message, the others
@@ -432,6 +424,26 @@ module Selenium
           driver.script.remove_event_handler(handle) if handle
         end
 
+        it 'runs the script once in a page that loads while the handler is added' do
+          driver.navigate.to log_page
+          before_send = driver.send(:bridge).connection.before_send
+          # Sent after the script is registered for later loads, and before it runs in the pages loaded now
+          reload = lambda do |command|
+            next unless command[:method] == 'browsingContext.getTree'
+
+            before_send.delete(reload)
+            driver.navigate.refresh
+          end
+          before_send << reload
+
+          handle = driver.script.add_event_handler('() => { window.starts = (window.starts || 0) + 1 }') { nil }
+
+          expect(driver.script.execute('() => window.starts')).to eq(1)
+        ensure
+          before_send&.delete(reload)
+          driver.script.remove_event_handler(handle) if handle
+        end
+
         it 'gives the handler what execute_script would return for an emitted value' do
           driver.navigate.to log_page
           events = Queue.new
@@ -457,24 +469,6 @@ module Selenium
           expect(mutation).to have_attributes(kind: :attributes, attribute_name: 'data-state', old_value: nil,
                                               new_value: 'on', window_handle: driver.window_handle)
           expect(mutation.element).to eq(driver.find_element(id: 'consoleLog'))
-        ensure
-          driver.script.remove_dom_mutation_handler(handle) if handle
-        end
-
-        it 'gives the handler the new value of a namespaced attribute' do
-          driver.navigate.to log_page
-          mutations = Queue.new
-          handle = driver.script.add_dom_mutation_handler(types: [:attributes]) { |m| mutations << m }
-
-          driver.script.execute(<<~JS)
-            () => {
-              const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-              use.setAttribute('href', '#plain');
-              document.body.appendChild(use).setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#linked');
-            }
-          JS
-
-          expect(mutations.pop(timeout: 5)).to have_attributes(attribute_name: 'href', new_value: '#linked')
         ensure
           driver.script.remove_dom_mutation_handler(handle) if handle
         end

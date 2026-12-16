@@ -154,9 +154,9 @@ module Selenium
           it 'returns to the window after a navigation from a frame' do
             replies['script.callFunction'] = window_proxy('frame-1')
 
-            %i[go_back go_forward refresh].each do |navigation|
+            [[:get, 'about:blank'], :go_back, :go_forward, :refresh].each do |navigation|
               bridge.switch_to_frame(0)
-              bridge.public_send(navigation)
+              bridge.public_send(*navigation)
 
               expect(bridge.current_context).to eq('win-1')
             end
