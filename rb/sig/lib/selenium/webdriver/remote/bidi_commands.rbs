@@ -28,7 +28,7 @@ module Selenium
 
         @current_context: String?
 
-        @frame_parents: Array[String]
+        @frame_parents: Array[String?]
 
         @navigation_tracker: Navigation::Tracker?
 
@@ -66,11 +66,11 @@ module Selenium
 
         def seconds: (Integer? milliseconds) -> Float?
 
-        def frame_context: (Integer | Element frame) -> String
+        def frame_context: (Integer | Element frame) -> String?
 
         def frame_argument: (Integer | Element frame) -> untyped
 
-        def frame_parents: () -> Array[String]
+        def frame_parents: () -> Array[String?]
 
         def enter_window: (String window) -> void
 

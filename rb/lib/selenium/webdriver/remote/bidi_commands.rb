@@ -33,8 +33,11 @@ module Selenium
         FRAME_LOOKUP_SANDBOX = 'selenium'
 
         # @return [String] the browsing context commands act in: the window, or the frame switched to
+        # @raise [Error::UnsupportedOperationError] in a frame the browser could not identify
         def current_context
-          @current_context ||= window_handle
+          return @current_context ||= window_handle if frame_parents.empty?
+
+          @current_context || raise(Error::UnsupportedOperationError, 'the browser could not identify this frame')
         end
 
         def current_window
@@ -53,13 +56,13 @@ module Selenium
 
           super(frame).tap do
             context = frame_context(frame)
-            frame_parents << current_context
+            frame_parents << @current_context
             @current_context = context
           end
         end
 
         def switch_to_parent_frame
-          super.tap { @current_context = frame_parents.pop || current_context }
+          super.tap { @current_context = frame_parents.pop unless frame_parents.empty? }
         end
 
         def get(url)
@@ -121,6 +124,10 @@ module Selenium
           result = bidi_script.call_function(function_declaration: declaration, await_promise: false, target: target,
                                              arguments: [frame_argument(frame)])
           Script.check(result).result.value.context
+        rescue Error::WebDriverError => e
+          # The switch itself worked. Safari drops script arguments, so it cannot answer.
+          WebDriver.logger.info("Could not identify the frame over BiDi: #{e.message}", id: :script)
+          nil
         end
 
         def frame_argument(frame)

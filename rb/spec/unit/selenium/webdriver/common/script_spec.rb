@@ -199,6 +199,13 @@ module Selenium
           expect(commands).not_to include('script.addPreloadScript')
         end
 
+        it 'pins the script unchecked when the reply to the compile check cannot be read' do
+          connection.results['script.callFunction'] = success('type' => 'object', 'value' => nil)
+
+          expect { script.pin('(el) => el.id') }.to have_info(:script, /Could not tell/)
+          expect(sent('script.addPreloadScript').size).to eq(1)
+        end
+
         it 'limits it to a window and keeps it in a sandbox' do
           script.pin('() => 1', window_handle: 'win-2', sandbox: 'isolated')
 

@@ -127,6 +127,25 @@ module Selenium
             expect(sent('script.callFunction').first['arguments']).to eq([{'sharedId' => 'el-1'}])
           end
 
+          it 'switches to a frame the browser cannot identify, but has no context for it until switched back' do
+            replies['script.callFunction'] = {'type' => 'exception', 'realm' => 'realm-1',
+                                              'exceptionDetails' => {'text' => 'frame is undefined', 'lineNumber' => 0,
+                                                                     'columnNumber' => 0,
+                                                                     'exception' => {'type' => 'error'},
+                                                                     'stackTrace' => {'callFrames' => []}}}
+
+            expect { bridge.switch_to_frame(0) }.to have_info(:script, /frame is undefined/)
+            expect { bridge.current_context }.to raise_error(Error::UnsupportedOperationError, /frame/)
+            expect(bridge.current_window).to eq('win-1')
+
+            bridge.switch_to_frame(0)
+            bridge.switch_to_parent_frame
+            expect { bridge.current_context }.to raise_error(Error::UnsupportedOperationError)
+
+            bridge.switch_to_parent_frame
+            expect(bridge.current_context).to eq('win-1')
+          end
+
           it 'returns to the window when switched to the default content' do
             replies['script.callFunction'] = window_proxy('frame-1')
             bridge.switch_to_frame(0)

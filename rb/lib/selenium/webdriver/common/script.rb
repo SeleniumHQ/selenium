@@ -305,6 +305,8 @@ module Selenium
       # return keeps it from running
       def compile(source, context)
         Script.check(call("function () { return; (\n#{source}\n); }", [], context, SANDBOX, nil))
+      rescue Error::SerializationError => e
+        WebDriver.logger.info("Could not tell if the script compiles, so pinning it anyway: #{e.message}", id: :script)
       end
 
       def mutation_observer(types)
