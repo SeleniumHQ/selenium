@@ -100,6 +100,7 @@ import org.openqa.selenium.remote.http.ConnectionFailedException;
 import org.openqa.selenium.remote.http.Contents;
 import org.openqa.selenium.remote.http.HttpClient;
 import org.openqa.selenium.remote.http.jdk.ConnectionException;
+import org.openqa.selenium.remote.http.jdk.JdkHttpClient;
 import org.openqa.selenium.remote.tracing.TracedHttpClient;
 import org.openqa.selenium.remote.tracing.opentelemetry.OpenTelemetryTracer;
 import org.openqa.selenium.virtualauthenticator.Credential;
@@ -266,10 +267,17 @@ public class RemoteWebDriver
     try {
       startSession(capabilities);
     } catch (RuntimeException e) {
+      // A pending interrupt would cancel the request that ends the session, so it is cleared
+      // for the clean-up and restored afterwards
+      boolean interrupted = Thread.interrupted();
       try {
         quit();
       } catch (Exception ignored) {
         // Ignore the clean-up exception. We'll propagate the original failure.
+      } finally {
+        if (interrupted) {
+          Thread.currentThread().interrupt();
+        }
       }
 
       throw e;
@@ -535,12 +543,13 @@ public class RemoteWebDriver
     if (wsUri == null) {
       if (required) {
         throw new SessionNotCreatedException(
-            "BiDi was enabled, but the remote end did not return a valid webSocketUrl: " + rawUrl);
+            "BiDi was enabled, but the remote end did not return a valid webSocketUrl: "
+                + describeWebSocketUrl(rawUrl));
       }
       if (rawUrl != null && !Boolean.FALSE.equals(rawUrl)) {
         LOG.warning(
             "BiDi is not available because the remote end did not return a valid webSocketUrl: "
-                + rawUrl);
+                + describeWebSocketUrl(rawUrl));
       }
       return Optional.empty();
     }
@@ -550,35 +559,43 @@ public class RemoteWebDriver
       Connection biDiConnection = new Connection(wsClient, wsUri.toString());
       return Optional.of(new BiDi(biDiConnection, wsConfig.wsTimeout()));
     } catch (RuntimeException e) {
-      wsClient.close();
+      try {
+        wsClient.close();
+      } catch (RuntimeException closeFailure) {
+        e.addSuppressed(closeFailure);
+      }
+      // The URL is left out of the message: the cause already names it with credentials masked
       if (required) {
         throw new SessionNotCreatedException(
-            "BiDi was enabled, but the WebSocket connection to " + wsUri + " failed", e);
+            "BiDi was enabled, but the WebSocket connection failed", e);
       }
-      LOG.log(
-          Level.WARNING,
-          "BiDi is not available because the WebSocket connection to " + wsUri + " failed",
-          e);
+      LOG.log(Level.WARNING, "BiDi is not available because the WebSocket connection failed", e);
       return Optional.empty();
     }
   }
 
+  // Matched case-sensitively, as the HTTP clients only treat lowercase ws:// and wss:// URLs as
+  // absolute
   @Nullable
   private static URI toWebSocketUri(@Nullable Object rawUrl) {
     if (!(rawUrl instanceof String)) {
       return null;
     }
-    URI wsUri;
+    String url = ((String) rawUrl).trim();
+    if (!url.startsWith("ws://") && !url.startsWith("wss://")) {
+      return null;
+    }
     try {
-      wsUri = new URI(((String) rawUrl).trim());
+      return new URI(url);
     } catch (URISyntaxException e) {
       return null;
     }
-    String scheme = wsUri.getScheme();
-    if (scheme == null || (!scheme.equalsIgnoreCase("ws") && !scheme.equalsIgnoreCase("wss"))) {
-      return null;
-    }
-    return wsUri;
+  }
+
+  private static String describeWebSocketUrl(@Nullable Object rawUrl) {
+    return rawUrl instanceof String
+        ? JdkHttpClient.maskUrlCredentials((String) rawUrl)
+        : String.valueOf(rawUrl);
   }
 
   @Deprecated(since = "4.46", forRemoval = true)
@@ -644,7 +661,11 @@ public class RemoteWebDriver
 
     try {
       if (this instanceof HasDevTools) {
-        ((HasDevTools) this).maybeGetDevTools().ifPresent(DevTools::close);
+        // Null while a subclass constructor has not finished, e.g. when startSession fails
+        Optional<DevTools> devTools = ((HasDevTools) this).maybeGetDevTools();
+        if (devTools != null) {
+          devTools.ifPresent(DevTools::close);
+        }
       }
 
       biDi.ifPresent(BiDi::close);
