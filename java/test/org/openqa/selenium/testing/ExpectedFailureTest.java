@@ -108,6 +108,18 @@ class ExpectedFailureTest {
   }
 
   @Test
+  @ExpectedFailure(value = CHROME, platforms = WINDOWS, reason = "platform family match")
+  void platformFamilyMatchesASpecificVersion() {
+    assertThat(
+            ExpectedFailureMatcher.matches(
+                annotation("platformFamilyMatchesASpecificVersion"),
+                CHROME,
+                Optional.of(Platform.WIN10),
+                Optional.empty()))
+        .isTrue();
+  }
+
+  @Test
   @ExpectedFailure(value = CHROME, platforms = WINDOWS, reason = "platform match", issue = "SE-123")
   void platformMismatchDoesNotMatch() {
     assertThat(

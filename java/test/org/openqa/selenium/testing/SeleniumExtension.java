@@ -271,7 +271,16 @@ public class SeleniumExtension
     }
 
     // ExpectedFailureRule
-    if (ExpectedFailureMatcher.matches(context, currentCapabilities())) {
+    Optional<ExpectedFailure> expectedFailure =
+        ExpectedFailureMatcher.findMatch(context, currentCapabilities());
+    if (expectedFailure.isPresent()) {
+      ExpectedFailure annotation = expectedFailure.get();
+      LOG.info(() ->
+          String.format(
+              "Accepted expected failure in %s. Reason: %s%s",
+              displayName(context),
+              annotation.reason(),
+              annotation.issue().isEmpty() ? "" : " Issue: " + annotation.issue()));
       context.getStore(EXPECTED_FAILURE_NAMESPACE).put(EXPECTED_FAILURE_KEY, true);
     }
 

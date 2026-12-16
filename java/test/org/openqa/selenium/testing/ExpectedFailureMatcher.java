@@ -36,10 +36,6 @@ final class ExpectedFailureMatcher {
 
   private ExpectedFailureMatcher() {}
 
-  static boolean matches(ExtensionContext context, Optional<Capabilities> capabilities) {
-    return findMatch(context, capabilities).isPresent();
-  }
-
   static Optional<ExpectedFailure> findMatch(
       ExtensionContext context, Optional<Capabilities> capabilities) {
     List<ExpectedFailure> annotations = new ArrayList<>();
@@ -89,7 +85,7 @@ final class ExpectedFailureMatcher {
               if (platform == Platform.ANY) {
                 return true;
               }
-              return currentPlatform.map(platform::is).orElse(false);
+              return currentPlatform.map(current -> current.is(platform)).orElse(false);
             });
     if (!platformMatches) {
       return false;
