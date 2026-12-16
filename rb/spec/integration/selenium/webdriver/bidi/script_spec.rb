@@ -372,7 +372,7 @@ module Selenium
 
       describe 'console and error handlers',
                pending_if: {browser_family: :safari,
-                            reason: 'Safari does not deliver BiDi log entries for console messages'} do
+                            reason: 'Safari log entries have an empty source, so they fail validation'} do
         let(:handles) { [] }
 
         before { driver.navigate.to log_page }
