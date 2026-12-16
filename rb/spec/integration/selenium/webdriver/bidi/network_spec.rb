@@ -81,6 +81,7 @@ module Selenium
         end
 
         it 'continues without auth',
+           pending_if: {bidi: true, reason: 'Classic navigation does not raise until it is reimplemented with BiDi'},
            skip_if: {browser_family: :safari,
                      reason: 'Safari does not support BiDi network interception'} do
           network = described_class.new(bidi)
@@ -122,6 +123,7 @@ module Selenium
         end
 
         it 'fails request',
+           pending_if: {bidi: true, reason: 'Classic navigation does not raise until it is reimplemented with BiDi'},
            skip_if: {browser_family: :safari,
                      reason: 'Safari does not support BiDi network interception'} do
           network = described_class.new(bidi)

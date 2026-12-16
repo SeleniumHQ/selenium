@@ -237,6 +237,13 @@ def test_raises_exception_for_unknown_method(handler, code):
         handler.check_response({"status": code, "value": "foo"})
 
 
+@pytest.mark.parametrize("error", ["unknown method", "unknown method exception"])
+def test_raises_unknown_method_for_w3c_error_response(handler, error):
+    response = {"status": 405, "value": json.dumps({"value": {"error": error, "message": "foo"}})}
+    with pytest.raises(exceptions.UnknownMethodException):
+        handler.check_response(response)
+
+
 @pytest.mark.parametrize("code", ErrorCode.METHOD_NOT_ALLOWED)
 def test_raises_exception_for_method_not_allowed(handler, code):
     with pytest.raises(exceptions.WebDriverException):

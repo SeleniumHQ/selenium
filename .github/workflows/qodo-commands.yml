@@ -11,15 +11,13 @@ jobs:
     if: >-
       github.event.repository.fork == false &&
       github.event.action != 'labeled' &&
-      github.event.pull_request.user.login != 'selenium-ci'
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.user.login != 'selenium-ci' &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"]'), github.event.pull_request.author_association)
     runs-on: ubuntu-latest
     steps:
-      - name: Request Qodo for committers
+      - name: Request Qodo for committers and prior contributors
         run: |
-          committers=$(gh api orgs/SeleniumHQ/teams/selenium-committers/members --paginate --jq '.[].login')
-          if ! grep -qixF "$AUTHOR" <<< "$committers"; then
-            exit 0
-          fi
           if [[ "$ACTION" == opened ]]; then
             gh pr comment "$NUMBER" --repo "$REPO" --body /agentic_describe
           fi
@@ -30,10 +28,9 @@ jobs:
             gh api -X DELETE "repos/$REPO/issues/comments/$id" || true
           done
         env:
-          # selenium-ci holds a Qodo seat, and reading team membership needs an org-scoped token
+          # selenium-ci holds a Qodo seat
           GH_TOKEN: ${{ secrets.SELENIUM_CI_TOKEN }}
           ACTION: ${{ github.event.action }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
           NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
 

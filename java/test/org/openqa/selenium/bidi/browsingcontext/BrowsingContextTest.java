@@ -35,10 +35,10 @@ import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Dimension;
+import org.openqa.selenium.NoSuchFrameException;
 import org.openqa.selenium.Rectangle;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.WindowType;
-import org.openqa.selenium.bidi.BiDiException;
 import org.openqa.selenium.bidi.module.Browser;
 import org.openqa.selenium.environment.webserver.Page;
 import org.openqa.selenium.print.PrintOptions;
@@ -235,7 +235,7 @@ class BrowsingContextTest extends JupiterTestBase {
     window2.close();
 
     assertThatThrownBy(window2::getTree)
-        .isInstanceOf(BiDiException.class)
+        .isInstanceOf(NoSuchFrameException.class)
         .hasMessageContaining("not found");
   }
 
@@ -248,7 +248,7 @@ class BrowsingContextTest extends JupiterTestBase {
     tab2.close();
 
     assertThatThrownBy(tab2::getTree)
-        .isInstanceOf(BiDiException.class)
+        .isInstanceOf(NoSuchFrameException.class)
         .hasMessageContaining("not found");
   }
 

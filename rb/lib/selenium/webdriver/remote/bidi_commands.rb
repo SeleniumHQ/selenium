@@ -26,15 +26,17 @@ module Selenium
       # The includer supplies #connection.
       # @api private
       module BiDiCommands
-        READINESS_STATE = {
-          'none' => :none,
-          'eager' => :interactive,
-          'normal' => :complete
-        }.freeze
+        DEFAULT_PAGE_LOAD_TIMEOUT = 300
 
-        # Read on first use unless the bridge assigned it when the session started.
-        def current_window
-          @current_window ||= window_handle
+        def switch_to_window(name)
+          super.tap { @current_window = name }
+        end
+
+        def timeouts=(timeouts)
+          super.tap do
+            page_load = timeouts['pageLoad'] || timeouts[:pageLoad]
+            @page_load_timeout = page_load / 1000.0 if page_load
+          end
         end
 
         def install_web_extension(path)
@@ -45,38 +47,6 @@ module Selenium
         def uninstall_web_extension(id)
           bidi_web_extension.uninstall(extension: id)
           nil
-        end
-
-        def get(url)
-          bidi_browsing_context.navigate(context: current_window, url: url, wait: readiness_state)
-          nil
-        rescue Error::NoSuchFrameError => e
-          raise Error::NoSuchWindowError, e.message
-        end
-
-        def go_back
-          bidi_browsing_context.traverse_history(context: current_window, delta: -1)
-          nil
-        rescue Error::NoSuchFrameError => e
-          raise Error::NoSuchWindowError, e.message
-        end
-
-        def go_forward
-          bidi_browsing_context.traverse_history(context: current_window, delta: 1)
-          nil
-        rescue Error::NoSuchFrameError => e
-          raise Error::NoSuchWindowError, e.message
-        end
-
-        def refresh
-          bidi_browsing_context.reload(context: current_window, wait: readiness_state)
-          nil
-        rescue Error::NoSuchFrameError => e
-          raise Error::NoSuchWindowError, e.message
-        end
-
-        def switch_to_window(name)
-          super.tap { @current_window = name }
         end
 
         private
@@ -90,8 +60,19 @@ module Selenium
           bidi_web_extension.extension_path(path: path)
         end
 
-        def readiness_state
-          READINESS_STATE.fetch(capabilities[:page_load_strategy] || 'normal')
+        def current_window
+          @current_window ||= window_handle
+        end
+
+        def navigation_tracker
+          @navigation_tracker ||= Navigation::Tracker.new(self, capabilities[:page_load_strategy])
+        end
+
+        def page_load_timeout
+          @page_load_timeout ||= begin
+            timeout = capabilities.page_load_timeout
+            timeout ? timeout / 1000.0 : DEFAULT_PAGE_LOAD_TIMEOUT
+          end
         end
       end # BiDiCommands
     end # Remote

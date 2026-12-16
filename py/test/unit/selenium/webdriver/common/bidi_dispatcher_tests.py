@@ -189,7 +189,7 @@ def test_a_running_listener_delays_neither_another_listener_nor_a_command_reply(
     emit_load(remote_end)
 
     assert other.get(timeout=PROMPT) == NavigationInfo.from_json(load())
-    assert contexts(connection).get_tree().contexts == []
+    assert contexts(connection).get_tree().contexts == ()
 
 
 def test_a_listener_can_send_a_command(connection, remote_end):
@@ -198,7 +198,7 @@ def test_a_listener_can_send_a_command(connection, remote_end):
 
     emit_load(remote_end)
 
-    assert received.get(timeout=PROMPT) == []
+    assert received.get(timeout=PROMPT) == ()
 
 
 def test_a_listener_that_raises_is_logged_and_still_gets_the_next_payload(connection, remote_end, logged):

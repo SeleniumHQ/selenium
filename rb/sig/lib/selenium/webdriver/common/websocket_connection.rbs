@@ -61,6 +61,8 @@ module Selenium
 
       MAX_LOG_MESSAGE_SIZE: Integer
 
+      MAX_JSON_NESTING: Integer
+
       MAX_FRAME_SIZE: Integer
 
       def initialize: (url: String) -> void

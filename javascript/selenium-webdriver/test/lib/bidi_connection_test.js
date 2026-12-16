@@ -18,10 +18,15 @@
 'use strict'
 
 const assert = require('node:assert')
+const http = require('node:http')
+const { once } = require('node:events')
 const { WebSocketServer } = require('ws')
 const { getBidiConnection, closeBidiConnection } = require('selenium-webdriver/lib/bidi_connection')
+const { Builder } = require('selenium-webdriver')
 const { WebDriver } = require('selenium-webdriver/lib/webdriver')
 const { Session } = require('selenium-webdriver/lib/session')
+const { Capabilities } = require('selenium-webdriver/lib/capabilities')
+const command = require('selenium-webdriver/lib/command')
 
 function startEchoServer() {
   return new Promise((resolve) => {
@@ -38,12 +43,26 @@ function startEchoServer() {
   })
 }
 
+function closeServer(server) {
+  return new Promise((resolve) => server.close(resolve))
+}
+
+function newSessionExecutor(caps) {
+  return {
+    async execute(cmd) {
+      return cmd.getName() === command.Name.NEW_SESSION ? new Session('test-session-id', caps) : null
+    },
+  }
+}
+
 describe('bidi_connection', function () {
   let server
 
   afterEach(async function () {
     if (server !== undefined) {
-      await new Promise((resolve) => server.close(resolve))
+      // close() waits for connected clients, so drop any that a failed test left open.
+      server.clients.forEach((client) => client.terminate())
+      await closeServer(server)
       server = undefined
     }
   })
@@ -52,75 +71,169 @@ describe('bidi_connection', function () {
     const started = await startEchoServer()
     server = started.server
 
-    let capabilitiesCalls = 0
-    const driver = {
-      async getCapabilities() {
-        capabilitiesCalls++
-        // Yield the event loop before resolving, so concurrent callers race.
-        await new Promise((resolve) => setTimeout(resolve, 20))
-        return { map_: new Map([['webSocketUrl', started.url]]) }
-      },
-    }
+    let connections = 0
+    server.on('connection', () => connections++)
+
+    const driver = new WebDriver(
+      new Promise((resolve) =>
+        setTimeout(() => resolve(new Session('test-session-id', { webSocketUrl: started.url })), 20),
+      ),
+      { execute: async () => null },
+    )
 
     const [a, b, c] = await Promise.all([
       getBidiConnection(driver),
       getBidiConnection(driver),
       getBidiConnection(driver),
     ])
+    await a.waitForConnection()
 
-    assert.strictEqual(capabilitiesCalls, 1, 'getCapabilities() should only be called once')
     assert.strictEqual(a, b)
     assert.strictEqual(b, c)
+    assert.strictEqual(connections, 1)
 
-    await closeBidiConnection(driver)
+    await closeBidiConnection(await driver.getSession())
   })
 
-  it('closeBidiConnection() is a no-op when no connection was ever opened', async function () {
-    const driver = {
-      async getCapabilities() {
-        throw new Error('should not be called')
-      },
-    }
-    await assert.doesNotReject(closeBidiConnection(driver))
-  })
-
-  it('closeBidiConnection() does not reject when the original connection attempt failed', async function () {
-    const driver = {
-      async getCapabilities() {
-        throw new Error('driver does not support BiDi')
-      },
-    }
-    await assert.rejects(getBidiConnection(driver), /does not support BiDi/)
-    // quit() calls this fire-and-forget (no await/catch at the call site), so
-    // it must swallow the earlier failure rather than re-throwing it.
-    await assert.doesNotReject(closeBidiConnection(driver))
-  })
-
-  it('quit() closes the BiDi connection stored outside the driver instance', async function () {
+  it('shares one connection between drivers for the same session', async function () {
     const started = await startEchoServer()
     server = started.server
 
-    // Resolves only once the server observes the client actually closing the
-    // socket — if quit() stopped delegating to closeBidiConnection(), this
-    // would never resolve and the test would time out rather than pass.
-    const serverSawClose = new Promise((resolve) => {
-      server.on('connection', (ws) => ws.on('close', () => resolve(true)))
-    })
-
     const session = new Session('test-session-id', { webSocketUrl: started.url })
-    const driver = new WebDriver(session, { execute: async () => null })
+    const first = new WebDriver(session, { execute: async () => null })
+    const second = new WebDriver(session, { execute: async () => null })
 
-    // Open the connection the same way a composed BiDi module would (via the
-    // driver, not by calling getBidiConnection/closeBidiConnection directly),
-    // so there is a real connection for quit() to close. getBidiConnection()
-    // resolves as soon as the BiDi instance is constructed, not once its
-    // websocket handshake actually completes — wait for that too, or closing
-    // immediately can race the handshake and the server never sees 'connection'.
-    const connection = await getBidiConnection(driver)
-    await connection.waitForConnection()
+    assert.strictEqual(await getBidiConnection(first), await getBidiConnection(second))
+
+    await closeBidiConnection(session)
+  })
+
+  it('shares one connection between build() and the driver it resolves to', async function () {
+    const started = await startEchoServer()
+    server = started.server
+
+    const closed = []
+    server.on('connection', (ws) => closed.push(once(ws, 'close')))
+
+    const remoteEnd = http.createServer((req, res) => {
+      const value =
+        req.method === 'POST' && req.url === '/session'
+          ? { sessionId: 'test-session-id', capabilities: { webSocketUrl: started.url } }
+          : null
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ value }))
+    })
+    remoteEnd.listen(0, '127.0.0.1')
+    await once(remoteEnd, 'listening')
+
+    try {
+      const thenable = new Builder()
+        .disableEnvironmentOverrides()
+        .forBrowser('firefox')
+        .usingServer(`http://127.0.0.1:${remoteEnd.address().port}`)
+        .build()
+      const driver = await thenable
+
+      assert.notStrictEqual(driver, thenable)
+      assert.strictEqual(await getBidiConnection(driver), await getBidiConnection(thenable))
+      assert.strictEqual(closed.length, 1, 'only one socket should have been opened')
+
+      await driver.quit()
+      await Promise.all(closed)
+
+      await assert.rejects(getBidiConnection(thenable), /session has ended because WebDriver\.quit\(\) was called/)
+      assert.strictEqual(closed.length, 1, 'no new socket should be opened after quit()')
+    } finally {
+      remoteEnd.closeAllConnections()
+      await closeServer(remoteEnd)
+    }
+  })
+
+  it('closeBidiConnection() is a no-op when no connection was ever opened', async function () {
+    await assert.doesNotReject(closeBidiConnection(new Session('test-session-id', {})))
+  })
+
+  it('closeBidiConnection() does not reject when the original connection attempt failed', async function () {
+    const session = new Session('test-session-id', {})
+    const driver = new WebDriver(session, { execute: async () => null })
+    await assert.rejects(getBidiConnection(driver), /must support BiDi/)
+    // quit() calls this fire-and-forget (no await/catch at the call site), so
+    // it must swallow the earlier failure rather than re-throwing it.
+    await assert.doesNotReject(closeBidiConnection(session))
+  })
+
+  it('createSession() connects before the session resolves when webSocketUrl is returned', async function () {
+    const started = await startEchoServer()
+    server = started.server
+
+    let connections = 0
+    server.on('connection', () => connections++)
+
+    const driver = WebDriver.createSession(newSessionExecutor({ webSocketUrl: started.url }), new Capabilities())
+    await driver.getSession()
+    // Checked before getBidiConnection(), which would open a missing connection itself.
+    assert.strictEqual(connections, 1, 'the connection should already be open')
+
+    await getBidiConnection(driver)
+    assert.strictEqual(connections, 1, 'the open connection should be reused')
 
     await driver.quit()
-
-    assert.strictEqual(await serverSawClose, true, "quit() should close the driver's BiDi connection")
   })
+
+  it('createSession() does not connect when no webSocketUrl is returned', async function () {
+    const driver = WebDriver.createSession(newSessionExecutor({}), new Capabilities())
+    await driver.getSession()
+
+    await assert.rejects(getBidiConnection(driver), /must support BiDi/)
+  })
+
+  for (const webSocketUrl of [true, 'http://user:secret@127.0.0.1:4444', 'ws://user:secret@127.0.0.1:bad']) {
+    it(`createSession() warns and continues when webSocketUrl is ${webSocketUrl}`, async function () {
+      const warned = once(process, 'warning')
+      const driver = WebDriver.createSession(newSessionExecutor({ webSocketUrl }), new Capabilities())
+
+      assert.strictEqual((await driver.getSession()).getId(), 'test-session-id')
+      const [warning] = await warned
+      assert.strictEqual(warning.name, 'BiDiConnectionWarning')
+      assert.match(warning.message, /did not return a valid webSocketUrl$/)
+      await assert.rejects(getBidiConnection(driver), /did not return a valid webSocketUrl/)
+    })
+  }
+
+  it('createSession() still creates the session when the BiDi connection fails', async function () {
+    const started = await startEchoServer()
+    await closeServer(started.server)
+
+    const driver = WebDriver.createSession(newSessionExecutor({ webSocketUrl: started.url }), new Capabilities())
+
+    const session = await driver.getSession()
+    assert.strictEqual(session.getId(), 'test-session-id')
+    await assert.rejects(getBidiConnection(driver), /BiDi connection error/)
+    await assert.doesNotReject(driver.quit())
+  })
+
+  for (const [name, onQuit] of [
+    ['without', undefined],
+    ['with', () => {}],
+  ]) {
+    it(`quit() closes the BiDi connection for a driver ${name} an onQuit callback`, async function () {
+      const started = await startEchoServer()
+      server = started.server
+
+      const serverSawClose = new Promise((resolve) => {
+        server.on('connection', (ws) => ws.on('close', () => resolve(true)))
+      })
+
+      const driver = WebDriver.createSession(
+        newSessionExecutor({ webSocketUrl: started.url }),
+        new Capabilities(),
+        onQuit,
+      )
+      await driver.getSession()
+
+      await driver.quit()
+
+      assert.strictEqual(await serverSawClose, true, "quit() should close the driver's BiDi connection")
+    })
+  }
 })

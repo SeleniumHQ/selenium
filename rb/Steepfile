@@ -89,6 +89,7 @@ target :lib do
     'find',
     'forwardable',
     'ipaddr',
+    'logger',
     'net-http',
     'openssl',
     'tmpdir',

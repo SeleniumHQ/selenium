@@ -984,6 +984,59 @@ module Selenium
                 .to raise_error(ArgumentError, /NodeProperties#attributes\["id"\] expected string, got 1/)
             end
           end
+
+          # One received payload is handed to every listener of an event, each on its own thread, so
+          # no listener may change what the others see.
+          describe 'inbound collections' do
+            it 'freezes a primitive list' do
+              expect(Session::SubscribeParameters.from_json('events' => %w[log.entryAdded]).events).to be_frozen
+            end
+
+            it 'freezes the extensions of an extensible type, nested containers included' do
+              parsed = Script::SharedReference.from_json('sharedId' => 's1', 'x-vendor' => {'list' => [1]})
+
+              expect(parsed.extensions).to be_frozen
+              expect(parsed.extensions['x-vendor']['list']).to be_frozen
+            end
+
+            it 'freezes every container inside an opaque field' do
+              parsed = MozDebugging::PausedParametersScope.from_json(
+                'type' => 'block', 'variables' => {'a' => [1, {'b' => 2}]}
+              )
+
+              expect(parsed.variables).to be_frozen
+              expect(parsed.variables['a']).to be_frozen
+              expect(parsed.variables['a'][1]).to be_frozen
+            end
+
+            it 'leaves the wire payload it read from unfrozen' do
+              variables = {'a' => [1]}
+              MozDebugging::PausedParametersScope.from_json('type' => 'block', 'variables' => variables)
+
+              expect(variables['a']).not_to be_frozen
+            end
+
+            it 'leaves a list passed to the outbound constructor as the caller passed it' do
+              events = %w[log.entryAdded]
+              params = Session::SubscribeParameters.new(events: events)
+
+              expect(params.events).to equal(events)
+              expect(events).not_to be_frozen
+            end
+
+            it 'accepts received frozen collections as outbound command arguments' do
+              phases = Network::AddInterceptParameters.from_json('phases' => %w[beforeRequestSent]).phases
+              filter = Storage::CookieFilter.from_json('name' => 'sid', 'x-vendor' => {'keep' => ['me']})
+              object = Script::LocalValue.from_json('type' => 'object', 'value' => [['k', {'type' => 'null'}]])
+
+              expect(Network::AddInterceptParameters.new(phases: phases).as_json)
+                .to eq('phases' => %w[beforeRequestSent])
+              expect(Storage::GetCookiesParameters.new(filter: filter).as_json)
+                .to eq('filter' => {'name' => 'sid', 'x-vendor' => {'keep' => ['me']}})
+              expect(Script::ObjectLocalValue.new(value: object.value).as_json)
+                .to eq('type' => 'object', 'value' => [['k', {'type' => 'null'}]])
+            end
+          end
         end
       end # Protocol
     end # BiDi

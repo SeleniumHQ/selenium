@@ -97,15 +97,23 @@ class FirefoxProfile:
         return base64.b64encode(fp.getvalue()).decode("UTF-8")
 
     def _read_existing_userjs(self, userjs):
-        """Read existing preferences and add them to the desired preference dictionary."""
-        pref_pattern = re.compile(r'user_pref\("(.*)",\s(.*)\)')
+        """Read existing preferences and merge them into the desired preference dictionary.
+
+        Preferences set with `set_preference` take precedence over the ones already in user.js.
+        """
+        pref_pattern = re.compile(r'user_pref\("([^"]+)",\s*(.+)\);')
+        existing = {}
         with open(userjs, encoding="utf-8") as f:
             for usr in f:
-                matches = pref_pattern.search(usr)
+                matches = pref_pattern.fullmatch(usr.strip())
+                if not matches:
+                    continue
+                key, raw_value = matches.group(1), matches.group(2)
                 try:
-                    self._desired_preferences[matches.group(1)] = json.loads(matches.group(2))
-                except Exception:
+                    existing[key] = json.loads(raw_value)
+                except json.JSONDecodeError:
                     warnings.warn(
-                        f"(skipping) failed to json.loads existing preference: {matches.group(1) + matches.group(2)}",
+                        f"(skipping) failed to json.loads existing preference: {key} {raw_value}",
                         stacklevel=2,
                     )
+        self._desired_preferences = {**existing, **self._desired_preferences}

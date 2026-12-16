@@ -126,7 +126,7 @@ VERSION = VERSIONS["javascript"]
 
 BROWSER_VERSIONS = [
     "v158",
-    "v156",
+    "v159",
     "v157",
 ]
 
@@ -375,6 +375,7 @@ SE_MANAGER_TESTS = [
 
 GRID_BROWSERS = [
     "chrome",
+    "edge",
     "firefox",
 ]
 

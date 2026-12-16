@@ -93,3 +93,52 @@ def test_deselect_by_value_finds_options_by_xpath(value, expected):
     with pytest.raises(NoSuchElementException):
         Select(element).deselect_by_value(value)
     assert element.locators == [(By.XPATH, expected)]
+
+
+class FakeOption:
+    """An <option> whose rendered text only matches after the browser normalizes it."""
+
+    def __init__(self, text, selected):
+        self.text = text
+        self.selected = selected
+
+    def is_selected(self):
+        return self.selected
+
+    def is_enabled(self):
+        return True
+
+    def click(self):
+        self.selected = not self.selected
+
+    def value_of_css_property(self, name):
+        return {"visibility": "visible", "display": "block", "opacity": "1"}[name]
+
+
+class FakeNbspSelect(FakeSelect):
+    """A multi-select with non-breaking spaces, which XPath's normalize-space() keeps."""
+
+    def __init__(self, options):
+        super().__init__(multiple="true")
+        self.options = options
+
+    def find_elements(self, by, value):
+        super().find_elements(by, value)
+        return self.options if "contains(" in value else []
+
+
+def test_select_by_visible_text_matches_rendered_text():
+    options = [FakeOption("New York", False), FakeOption("New York City", False)]
+    Select(FakeNbspSelect(options)).select_by_visible_text("New York")
+    assert [opt.selected for opt in options] == [True, False]
+
+
+def test_deselect_by_visible_text_matches_rendered_text():
+    options = [FakeOption("New York", True), FakeOption("New York City", True)]
+    Select(FakeNbspSelect(options)).deselect_by_visible_text("New York")
+    assert [opt.selected for opt in options] == [False, True]
+
+
+def test_deselect_by_visible_text_raises_when_rendered_text_differs():
+    with pytest.raises(NoSuchElementException):
+        Select(FakeNbspSelect([FakeOption("New York City", True)])).deselect_by_visible_text("New York")

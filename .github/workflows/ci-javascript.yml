@@ -84,7 +84,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows]
-        tag_filters: ['chrome,-remote', 'firefox,-remote', 'edge', 'chrome-remote', 'firefox-remote']
+        tag_filters: ['chrome,-remote', 'firefox,-remote', 'edge,-remote', 'chrome-remote', 'edge-remote', 'firefox-remote']
     with:
       name: (${{ matrix.tag_filters }})
       needs-display: true
