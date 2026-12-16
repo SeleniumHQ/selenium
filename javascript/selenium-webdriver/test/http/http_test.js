@@ -347,6 +347,21 @@ describe('HttpClient', function () {
       }
     })
 
+    it('does not leave timers running after a malformed redirect', async function () {
+      onRequest = (req, res) => {
+        res.writeHead(303)
+        res.end()
+      }
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const client = new HttpClient(timeoutServerUrl(), null, null, { connectionTimeout: 5000, readTimeout: 5000 })
+        await assert.rejects(client.send(new HttpRequest('GET', '/')), /Failed to parse "Location"/)
+        assert.strictEqual(clock.countTimers(), 0)
+      } finally {
+        clock.restore()
+      }
+    })
+
     it('connectionTimeout rejects without a retry when connecting stalls', async function () {
       let lookups = 0
       const agent = new http.Agent({ lookup: () => lookups++ })
@@ -376,14 +391,6 @@ describe('HttpClient', function () {
         stalled.forEach((socket) => socket.destroy())
         await new Promise((resolve) => stallingServer.close(resolve))
       }
-    })
-
-    it('connectionTimeout covers an agent that connects asynchronously', async function () {
-      const agent = new http.Agent()
-      agent.createConnection = () => undefined
-      const client = new HttpClient(timeoutServerUrl(), agent, null, { connectionTimeout: 60 })
-
-      await rejectsWithTimeout(client.send(new HttpRequest('GET', '/status')), /connectionTimeout of 60ms/)
     })
 
     it('connectionTimeout is shared between retries', async function () {

@@ -338,7 +338,9 @@ class Builder {
    *          readTimeout: (number|undefined),
    *          webSocketTimeout: (number|undefined)}} config
    *     - `connectionTimeout`: opening an HTTP connection or the BiDi WebSocket.
-   *       Defaults to no timeout for HTTP and 30 seconds for BiDi.
+   *       Defaults to no timeout for HTTP and 30 seconds for BiDi. Does not
+   *       cover an HTTP agent that connects before it assigns a socket, as some
+   *       proxy agents do.
    *     - `readTimeout`: waiting for a complete HTTP response. Defaults to no
    *       timeout. Set it higher than the page load and script timeouts. If it
    *       expires while a new session waits in a Grid queue, that session can be

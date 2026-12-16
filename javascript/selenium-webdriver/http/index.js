@@ -198,13 +198,7 @@ class RequestTimeouts {
       return
     }
 
-    // An agent may connect before it assigns the socket, but a request queued
-    // behind others for a free socket is not connecting yet.
-    const queues = Object.values(request.agent?.requests ?? {})
-    if (!queues.some((queue) => queue.includes(request))) {
-      this.startConnecting_()
-    }
-
+    // Not started any earlier, because the agent may queue the request first.
     request.once('socket', (socket) => {
       // A reused socket is already connected and never emits 'connect'.
       if (socket.connecting || socket.secureConnecting) {
@@ -226,9 +220,6 @@ class RequestTimeouts {
 
   /** @private */
   startConnecting_() {
-    if (this.connectingSince_ !== undefined) {
-      return
-    }
     this.connectingSince_ = performance.now()
     this.start_('connectionTimeout', this.timeSpentConnecting, `Could not connect to ${this.server_}`)
   }
@@ -310,6 +301,7 @@ function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries, t
   let requestFn = options.protocol === 'https:' ? https.request : http.request
   var request = requestFn(options, function onResponse(response) {
     if (response.statusCode == 302 || response.statusCode == 303) {
+      requestTimeouts.stop()
       let location
       try {
         // eslint-disable-next-line n/no-deprecated-api
@@ -332,7 +324,6 @@ function sendRequest(options, onOk, onError, opt_data, opt_proxy, opt_retries, t
         location.auth = options.auth
       }
 
-      requestTimeouts.stop()
       request.destroy()
       sendRequest(
         {
