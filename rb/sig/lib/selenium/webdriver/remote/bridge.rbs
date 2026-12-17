@@ -291,6 +291,8 @@ module Selenium
 
         def restore_bidi_overrides: (Capabilities capabilities) -> void
 
+        def override_prompt_behavior: ({ capabilities: untyped } payload) -> void
+
         def convert_locator: (untyped how, untyped what) -> ::Array[untyped]
 
         ESCAPE_CSS_REGEXP: ::Regexp
