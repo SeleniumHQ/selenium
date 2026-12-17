@@ -28,8 +28,9 @@ In every release:
 
 * **A handler that only stages mutations does not settle**; if nothing ever
   settles, the event proceeds with what was staged.
-* **URL patterns are evaluated by the remote end**, except globs, which it
-  rejects and which are matched in Python.
+* **URL patterns are evaluated by the remote end**.  Globs, which it rejects,
+  are deprecated and still matched in Python; a wildcard in a component raises.
+* **Binary bodies** (``bytes``) are sent base64-encoded.
 * **Request bodies are collected only when a handler opts in**.
 
 By default, handlers keep the behavior of earlier releases: every matching
@@ -41,7 +42,7 @@ is logged rather than failing the event.  Selenium warns wherever the outcome is
   settle a disposition resolves the event and stops the chain**.  Settling twice
   inside one handler raises :class:`AlreadySettledError`.
 * **An uncaught exception fails the event** and is re-raised from the next call
-  into ``driver.network``.
+  into ``driver.network`` or the next command the session sends.
 
 In every release a handler registered without a ``window_handle`` or
 ``user_context`` applies to every window in the session, including ones opened
@@ -50,15 +51,20 @@ later.
 
 from __future__ import annotations
 
+import base64
 import copy
 import logging
+import os
 import re
+import sys
 import threading
 import warnings
 from collections.abc import Callable
+from types import FrameType
 from typing import Any
 from urllib.parse import urlsplit
 
+from selenium.webdriver.common._bidi.dispatcher import handling_event
 from selenium.webdriver.common._bidi.network import (
     AuthCredentials,
     Base64Value,
@@ -171,6 +177,8 @@ def _bytes_value(value: Any) -> StringValue | Base64Value:
         if value.get("type") == "base64":
             return Base64Value(value=value.get("value", ""))
         return StringValue(value=value.get("value", ""))
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return Base64Value(value=base64.b64encode(value).decode("ascii"))
     # Header values such as True or 1 are stringified rather than sent as-is,
     # which the remote end would reject.
     return StringValue(value=value if isinstance(value, str) else str(value))
@@ -395,6 +403,11 @@ def _url_pattern_from_mapping(pattern: dict) -> UrlPatternString | UrlPatternPat
     for name, value in components.items():
         if value is not None and not isinstance(value, str):
             raise ValueError(f"URL pattern component '{name}' must be a string, got {type(value).__name__}")
+        if _component_has_wildcard(name, value):
+            raise ValueError(
+                f"URL pattern component '{name}' has a wildcard ({value!r}); the browser matches components "
+                "exactly. Leave the component out, or check it in the handler"
+            )
     return UrlPatternPattern(**{name: value for name, value in components.items() if value is not None})
 
 
@@ -402,10 +415,10 @@ class _UrlPatterns:
     """User URL patterns translated for ``network.addIntercept``.
 
     ``wire`` is what the remote end evaluates (``None`` intercepts everything).
-    ``matchers`` re-checks every alternative in Python when a glob or a wildcard
-    component is among them, because the remote end cannot evaluate wildcards and
-    the event does not say which alternative matched; it is empty when the remote
-    end decides alone.
+    ``matchers`` re-checks every alternative in Python when a deprecated glob is
+    among them, because the remote end cannot evaluate wildcards and the event
+    does not say which alternative matched; it is empty when the remote end
+    decides alone.
     """
 
     def __init__(self, wire: list | None, matchers: list[Callable[[str], bool]]):
@@ -425,32 +438,8 @@ def _component_has_wildcard(name: str, value: Any) -> bool:
     return "*" in value or "?" in value
 
 
-def _has_wildcard_component(pattern: Any) -> bool:
-    if not isinstance(pattern, dict) or pattern.get("type") == "string":
-        return False
-    return any(_component_has_wildcard(name, value) for name, value in pattern.items())
-
-
-def _literal_components(pattern: UrlPatternPattern) -> UrlPatternPattern | None:
-    """The browser-side pre-filter for a component pattern, or ``None`` to intercept everything.
-
-    Wildcard components are dropped because the remote end rejects them, so the
-    filter is broader than the pattern and Python-side matching narrows it.
-    """
-    components = {
-        name: value
-        for name in URL_PATTERN_COMPONENTS
-        if (value := getattr(pattern, name)) is not UNSET and not _component_has_wildcard(name, value)
-    }
-    return UrlPatternPattern(**components) if components else None
-
-
 def _component_matcher(pattern: UrlPatternPattern) -> Callable[[str], bool]:
-    """Match a URL against the components of a ``network.UrlPatternPattern``.
-
-    Unlike the remote end, a component may use the URL glob wildcards
-    (``*``, ``**``, ``?``), e.g. ``{"hostname": "*.example.org"}``.
-    """
+    """Match a URL against the components of a ``network.UrlPatternPattern``, as the remote end does."""
     expected = {name: getattr(pattern, name) for name in URL_PATTERN_COMPONENTS}
 
     def matches(url: str) -> bool:
@@ -471,10 +460,7 @@ def _component_matcher(pattern: UrlPatternPattern) -> Callable[[str], bool]:
                 value = value.lower()
             elif name == "search":
                 value = value.lstrip("?")
-            if _component_has_wildcard(name, value):
-                if glob_to_regex(value, segmented=name != "search").match(actual[name]) is None:
-                    return False
-            elif actual[name] != value:
+            if actual[name] != value:
                 return False
         return True
 
@@ -515,10 +501,10 @@ def normalize_url_patterns(patterns: Any) -> _UrlPatterns:
     string, a mapping of ``network.UrlPatternPattern`` components, an object
     exposing ``to_bidi_dict()``, or a parsed URL exposing ``geturl()``.
 
-    The remote end rejects wildcards, so a glob string (one containing ``*`` or
-    ``?``) or a mapping with wildcard components (e.g.
-    ``{"hostname": "*.example.org"}``) forwards only its literal components as a
-    pre-filter and is matched in Python.
+    The remote end rejects wildcards.  A glob string (one containing ``*`` or
+    ``?``) is deprecated: it forwards only its literal components as a
+    pre-filter and is matched in Python.  A wildcard in a component raises
+    ``ValueError``.
     """
     if patterns is None:
         return _UrlPatterns(None, [])
@@ -537,16 +523,38 @@ def normalize_url_patterns(patterns: Any) -> _UrlPatterns:
         if isinstance(pattern, dict) and isinstance(
             string_pattern := _url_pattern_from_mapping(pattern), UrlPatternString
         ):
-            # Handled as the string it wraps, so a glob in it is matched in Python like any other.
+            # Handled as the string it wraps, so a glob in it is treated like any other.
             pattern = string_pattern.pattern
         values.append(pattern)
-    if any(_is_glob(value) or _has_wildcard_component(value) for value in values):
+    globs = [value for value in values if _is_glob(value)]
+    if globs:
+        _warn_deprecated(
+            f"URL globs such as {globs[0]!r} are deprecated. The browser matches URL patterns exactly, so "
+            "Selenium matches globs itself and may intercept every request to do it. Pass an exact URL or a "
+            "mapping of exact components, and check the rest of the URL in the handler."
+        )
         return _python_matched_url_patterns(values)
     wire = [
         _url_pattern_from_string(value) if isinstance(value, str) else _url_pattern_from_mapping(value)
         for value in values
     ]
     return _UrlPatterns(wire or None, [])
+
+
+_INTERNAL_FILES = {
+    os.path.normcase(os.path.abspath(path))
+    for path in (__file__, os.path.join(os.path.dirname(__file__), "network.py"))
+}
+
+
+def _warn_deprecated(message: str) -> None:
+    """Warn at the first frame outside ``driver.network``, wherever in it the warning was raised."""
+    level = 2
+    frame: FrameType | None = sys._getframe(1)
+    while frame is not None and os.path.normcase(os.path.abspath(frame.f_code.co_filename)) in _INTERNAL_FILES:
+        frame = frame.f_back
+        level += 1
+    warnings.warn(message, DeprecationWarning, stacklevel=level)
 
 
 def _python_matched_url_patterns(values: list) -> _UrlPatterns:
@@ -559,7 +567,6 @@ def _python_matched_url_patterns(values: list) -> _UrlPatterns:
             url_pattern = _url_pattern_from_mapping(value)
             if isinstance(url_pattern, UrlPatternPattern):
                 matchers.append(_component_matcher(url_pattern))
-                url_pattern = _literal_components(url_pattern) if _has_wildcard_component(value) else url_pattern
             else:
                 matchers.append(_string_matcher(url_pattern.pattern))
         else:
@@ -747,7 +754,7 @@ class Request(_Event):
         self.cookies = list(cookies)
         self._mutations["cookies"] = self.cookies
 
-    def set_body(self, body: str) -> None:
+    def set_body(self, body: str | bytes) -> None:
         """Set the request body before the request is continued."""
         self._body = body
         self._body_staged = True
@@ -774,7 +781,7 @@ class Request(_Event):
         Args:
             status: HTTP status code for the stubbed response.
             headers: Response headers as a name → value dict.
-            body: Response body string.
+            body: Response body, as text or ``bytes``.
             reason_phrase: Optional HTTP reason phrase.
         """
         if not self._settle("respond"):
@@ -795,7 +802,7 @@ class Request(_Event):
         method: str | None = None,
         headers: dict[str, Any] | None = None,
         cookies: list | None = None,
-        body: str | None = None,
+        body: str | bytes | None = None,
     ) -> None:
         """Send the request now, with any staged mutations.
 
@@ -816,7 +823,7 @@ class Request(_Event):
             method: Replacement HTTP method.
             headers: Replacement request headers as a name → value dict.
             cookies: Replacement request cookies as a list of dicts.
-            body: Replacement request body string.
+            body: Replacement request body, as text or ``bytes``.
         """
         if not self._merge_outcomes:
             self._settle("submit")
@@ -851,7 +858,7 @@ class Request(_Event):
         method: str | None = None,
         headers: dict[str, Any] | None = None,
         cookies: list | None = None,
-        body: str | None = None,
+        body: str | bytes | None = None,
     ) -> None:
         """Deprecated alias for :meth:`submit`."""
         warnings.warn(
@@ -956,7 +963,7 @@ class Response(_Event):
         self._original_header_records = list(resp.headers)
         self.mime_type = resp.mime_type
         self.cookies: list = []
-        self.body: str | None = None
+        self.body: str | bytes | None = None
         self.original = _Original(
             url=self.url,
             status=self.status,
@@ -996,7 +1003,7 @@ class Response(_Event):
         self.cookies = list(cookies)
         self._mutations["cookies"] = self.cookies
 
-    def set_body(self, body: str) -> None:
+    def set_body(self, body: str | bytes) -> None:
         """Replace the response body.
 
         A response cannot be continued with a new body, so a body mutation is
@@ -1024,7 +1031,7 @@ class Response(_Event):
         reason_phrase: str | None = None,
         headers: dict[str, Any] | None = None,
         cookies: list | None = None,
-        body: str | None = None,
+        body: str | bytes | None = None,
     ) -> None:
         """Deliver the response now, with any staged mutations.
 
@@ -1041,7 +1048,7 @@ class Response(_Event):
             reason_phrase: Replacement HTTP reason phrase.
             headers: Replacement response headers as a name → value dict.
             cookies: Replacement set-cookie entries as a list of dicts.
-            body: Replacement response body string.
+            body: Replacement response body, as text or ``bytes``.
         """
         if not self._merge_outcomes:
             self._settle("submit")
@@ -1259,7 +1266,7 @@ def record_handler_error(network: Any, error: BaseException, label: str) -> None
 
     Handlers run on the event-dispatch thread, which has no user frame to
     propagate into, so the exception is re-raised from the next call into
-    ``driver.network``.
+    ``driver.network`` or the next command the session sends.
     """
     logger.error("%s raised; the event was failed", label.capitalize(), exc_info=error)
     network._handler_errors.append(error)
@@ -1525,6 +1532,12 @@ class _BaseHandlerRegistry:
             self._finish(wrapped)
 
     def _on_event(self, params) -> None:
+        # Commands sent from here resolve the event, so they must not raise the
+        # errors that are waiting for the user's next command.
+        with handling_event():
+            self._handle_event(params)
+
+    def _handle_event(self, params) -> None:
         blocking_intercepts = set(_unset_to_none(params.intercepts) or []) if params.is_blocked else set()
         # Only resolve events paused by one of our intercepts; events blocked by
         # other subsystems are theirs to continue.
@@ -1589,7 +1602,7 @@ class _BaseHandlerRegistry:
             except Exception:
                 logger.warning(
                     "%s %s raised; processing continues. In a future release an exception a handler "
-                    "raises will fail the event and be raised from the next call into driver.network.",
+                    "raises will fail the event and be raised from the next command.",
                     self._label.capitalize(),
                     entry.handle,
                     exc_info=True,

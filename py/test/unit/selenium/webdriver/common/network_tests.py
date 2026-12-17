@@ -15,6 +15,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
+import base64
 import copy
 import pickle
 import threading
@@ -23,7 +24,7 @@ import warnings
 import pytest
 
 from selenium.webdriver.common import _network_handlers
-from selenium.webdriver.common._bidi.dispatcher import EventDispatcher
+from selenium.webdriver.common._bidi.dispatcher import EventDispatcher, handling_event
 from selenium.webdriver.common._bidi.network import (
     AuthRequiredParameters,
     BeforeRequestSentParameters,
@@ -52,6 +53,8 @@ class FakeConnection:
         self._next_intercept_id = 1
         self._next_collector_id = 1
         self._receiver = None
+        self.command_guards = []
+        self.guard_every_command = False
 
     def add_callback(self, event_wrapper, callback):
         callback_id = self._next_callback_id
@@ -68,8 +71,17 @@ class FakeConnection:
             self._receiver = RecordingDispatcher(self)
         return self._receiver
 
+    def add_command_guard(self, guard):
+        self.command_guards.append(guard)
+
+    def run_command_guards(self):
+        for guard in self.command_guards:
+            guard()
+
     def send_cmd(self, method, params):
         """The raw send the protocol layer's Transport uses."""
+        if self.guard_every_command:
+            self.run_command_guards()
         return {"result": self._reply({"method": method, "params": params})}
 
     def execute(self, cmd):
@@ -455,13 +467,17 @@ def test_patterns_may_mix_strings_and_component_mappings():
     ]
 
 
-def test_a_glob_pattern_is_matched_in_python(recwarn):
-    """The remote end rejects wildcards, so a glob is matched in Python, as Playwright does."""
+def test_a_glob_pattern_is_deprecated_and_still_matched_in_python():
+    """The remote end rejects wildcards, so a glob is matched in Python until it is removed."""
     conn = FakeConnection()
     network = Network(FakeDriver(conn))
     seen = []
 
-    network.add_request_handler("https://*.example.com/api/**", lambda request: seen.append(request.url))
+    with pytest.warns(DeprecationWarning, match="URL globs") as warned:
+        network.add_request_handler("https://*.example.com/api/**", lambda request: seen.append(request.url))
+
+    # Attributed to the caller, not to Selenium's internals.
+    assert warned[0].filename == __file__
 
     # Only the literal components are forwarded as a pre-filter.
     params = conn.commands_named("network.addIntercept")[0]["params"]
@@ -473,6 +489,34 @@ def test_a_glob_pattern_is_matched_in_python(recwarn):
     assert seen == ["https://shop.example.com/api/orders"]
     # The request the glob rejected is still resolved rather than left blocked.
     assert len(conn.commands_named("network.continueRequest")) == 2
+
+
+@pytest.mark.parametrize(
+    "register",
+    [
+        lambda network: network.add_response_handler("**/api/**", lambda response: None),
+        lambda network: network.add_authentication_handler("**/api/**", lambda challenge: None),
+        lambda network: network.add_authentication("user", "pass", url_patterns="**/api/**"),
+        lambda network: network.add_request_handler({"type": "string", "pattern": "**/api/**"}, print),
+    ],
+)
+def test_every_way_of_registering_a_glob_warns_at_the_caller(register):
+    network = Network(FakeDriver(FakeConnection()))
+
+    with pytest.warns(DeprecationWarning, match="URL globs") as warned:
+        register(network)
+
+    assert [w.filename for w in warned if "URL globs" in str(w.message)] == [__file__]
+
+
+@pytest.mark.parametrize(
+    "pattern", ["https://example.com/a\\*b", "https://example.com/search?q=1", {"hostname": "example.org"}]
+)
+def test_a_pattern_without_wildcards_does_not_warn(pattern, recwarn):
+    network = Network(FakeDriver(FakeConnection()))
+
+    network.add_request_handler(pattern, lambda request: None)
+
     assert not [w for w in recwarn if issubclass(w.category, DeprecationWarning)]
 
 
@@ -567,85 +611,41 @@ def test_a_glob_mixed_with_other_patterns_still_reaches_their_traffic():
     ]
 
 
-def test_a_wildcard_component_is_matched_in_python(recwarn):
-    """The remote end rejects wildcards in components, so only the literal ones are forwarded."""
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        {"hostname": "*.example.org"},
+        {"pathname": "/api/*"},
+        {"search": "q=*"},
+        {"type": "pattern", "pathname": "/item?"},
+    ],
+)
+def test_a_wildcard_component_raises_without_installing_an_intercept(pattern):
+    """The browser matches components exactly, so a wildcard would never match what the caller meant."""
     conn = FakeConnection()
     network = Network(FakeDriver(conn))
-    seen = []
 
-    network.add_request_handler(
-        [{"protocol": "https", "hostname": "*.example.org", "pathname": "/api/**"}],
-        lambda request: seen.append(request.url),
-    )
+    with pytest.raises(ValueError, match="wildcard"):
+        network.add_request_handler([pattern], lambda request: None)
+
+    assert conn.commands_named("network.addIntercept") == []
+
+
+def test_a_wildcard_component_raises_even_alongside_a_glob():
+    network = Network(FakeDriver(FakeConnection()))
+
+    with pytest.raises(ValueError, match="wildcard"):
+        network.add_request_handler(["https://shop.example.com/api/**", {"hostname": "*.example.org"}], print)
+
+
+def test_a_leading_question_mark_in_the_search_component_is_not_a_wildcard():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_request_handler([{"search": "?q=1"}], lambda request: None)
 
     params = conn.commands_named("network.addIntercept")[0]["params"]
-    assert params["urlPatterns"] == [{"type": "pattern", "protocol": "https"}]
-
-    for index, url in enumerate(
-        [
-            "https://cdn.example.org/api/v1/orders",
-            "https://CDN.Example.org/api/orders",
-            "https://example.org/api/orders",
-            "https://cdn.example.org/static/app.js",
-            "https://cdn.example.com/api/orders",
-        ]
-    ):
-        dispatch_event(conn, make_before_request_event(url=url, request_id=f"req-{index}"))
-
-    assert seen == ["https://cdn.example.org/api/v1/orders", "https://CDN.Example.org/api/orders"]
-    assert len(conn.commands_named("network.continueRequest")) == 5
-    assert not [w for w in recwarn if issubclass(w.category, DeprecationWarning)]
-
-
-def test_a_wildcard_search_component_matches_across_slashes():
-    """A query is not split into path segments, so its wildcards match "/" too."""
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-    seen = []
-
-    network.add_request_handler([{"search": "q=*"}], lambda request: seen.append(request.url))
-
-    for index, url in enumerate(["https://example.test/?q=a/b", "https://example.test/?r=a/b"]):
-        dispatch_event(conn, make_before_request_event(url=url, request_id=f"req-{index}"))
-
-    assert seen == ["https://example.test/?q=a/b"]
-
-
-def test_a_wildcard_pathname_component_stays_within_a_segment():
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-    seen = []
-
-    network.add_request_handler([{"pathname": "/api/*"}], lambda request: seen.append(request.url))
-
-    for index, url in enumerate(["https://example.test/api/orders", "https://example.test/api/orders/1"]):
-        dispatch_event(conn, make_before_request_event(url=url, request_id=f"req-{index}"))
-
-    assert seen == ["https://example.test/api/orders"]
-
-
-def test_a_wildcard_only_mapping_intercepts_everything():
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-
-    network.add_request_handler([{"hostname": "*.example.org"}], lambda request: None)
-
-    assert "urlPatterns" not in conn.commands_named("network.addIntercept")[0]["params"]
-
-
-def test_a_wildcard_component_mixed_with_a_glob_reaches_its_traffic():
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-    seen = []
-
-    network.add_request_handler(
-        ["https://shop.example.com/api/**", {"hostname": "*.example.org"}],
-        lambda request: seen.append(request.url),
-    )
-
-    dispatch_event(conn, make_before_request_event(url="https://cdn.example.org/app.js"))
-
-    assert seen == ["https://cdn.example.org/app.js"]
+    assert params["urlPatterns"] == [{"type": "pattern", "search": "?q=1"}]
 
 
 def test_a_pattern_without_wildcards_raises_no_deprecation_warning(recwarn):
@@ -2655,3 +2655,103 @@ def test_an_escaped_asterisk_inside_a_glob_is_literal():
 
     assert patterns.matches("https://example.com/v1/a*b")
     assert not patterns.matches("https://example.com/v1/axb")
+
+
+# --------------------------------------------------------------------------
+# Binary bodies
+# --------------------------------------------------------------------------
+
+
+def test_a_binary_stub_body_is_sent_base64_encoded():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    png = b"\x89PNG\r\n\x1a\n\x00"
+
+    network.add_request_handler(lambda request: request.respond(status=200, body=png))
+    dispatch_event(conn, make_before_request_event())
+
+    body = conn.commands_named("network.provideResponse")[0]["params"]["body"]
+    assert body == {"type": "base64", "value": base64.b64encode(png).decode("ascii")}
+
+
+@pytest.mark.parametrize("body", [b"\x00\xff", bytearray(b"\x00\xff")])
+def test_a_binary_request_body_is_sent_base64_encoded(body):
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_request_handler(lambda request: request.submit(body=body))
+    dispatch_event(conn, make_before_request_event())
+
+    sent = conn.commands_named("network.continueRequest")[0]["params"]["body"]
+    assert sent == {"type": "base64", "value": "AP8="}
+
+
+def test_a_binary_response_body_is_sent_base64_encoded():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_response_handler(lambda response: response.set_body(b"\x00\xff"))
+    dispatch_event(conn, make_response_started_event())
+
+    sent = conn.commands_named("network.provideResponse")[0]["params"]["body"]
+    assert sent == {"type": "base64", "value": "AP8="}
+
+
+def test_a_text_body_is_still_sent_as_a_string():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_request_handler(lambda request: request.respond(status=200, body="hello"))
+    dispatch_event(conn, make_before_request_event())
+
+    body = conn.commands_named("network.provideResponse")[0]["params"]["body"]
+    assert body == {"type": "string", "value": "hello"}
+
+
+# --------------------------------------------------------------------------
+# Handler errors surface from the next command
+# --------------------------------------------------------------------------
+
+
+def _record_a_handler_error(conn, network):
+    def broken_once(request):
+        if request.url.endswith("/broken"):
+            raise RuntimeError("handler broke")
+
+    network.add_request_handler(broken_once)
+    dispatch_event(conn, make_before_request_event(url="https://example.com/broken"))
+
+
+def test_a_handler_error_is_raised_from_the_next_command_the_user_sends():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    _record_a_handler_error(conn, network)
+
+    with pytest.raises(RuntimeError, match="handler broke"):
+        conn.run_command_guards()
+    # Raised once, not from every command after it.
+    conn.run_command_guards()
+
+
+def test_a_handler_error_is_not_raised_from_a_command_sent_while_handling_an_event():
+    """Those commands resolve events; the user is not waiting on them."""
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    _record_a_handler_error(conn, network)
+
+    with handling_event():
+        conn.run_command_guards()
+
+    with pytest.raises(RuntimeError, match="handler broke"):
+        conn.run_command_guards()
+
+
+def test_resolving_an_event_does_not_raise_an_earlier_handler_error():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    _record_a_handler_error(conn, network)
+    conn.guard_every_command = True
+
+    dispatch_event(conn, make_before_request_event(request_id="req-2"))
+
+    assert [c["params"]["request"] for c in conn.commands_named("network.continueRequest")] == ["req-2"]

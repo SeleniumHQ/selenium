@@ -29,6 +29,7 @@ import warnings
 from collections.abc import Callable
 from typing import Any
 
+from selenium.webdriver.common._bidi.dispatcher import on_event_thread
 from selenium.webdriver.common._bidi.network import DataType
 from selenium.webdriver.common._bidi.network import Network as _NetworkProtocol
 from selenium.webdriver.common._bidi.serialization import UNSET
@@ -105,6 +106,9 @@ class Network:
         self._session = _SessionProtocol(self._commands._transport)
         self._connection = self._commands._transport.connection
         self._handler_errors: list[BaseException] = []
+        add_command_guard = getattr(self._connection, "add_command_guard", None)
+        if add_command_guard is not None:
+            add_command_guard(self._raise_pending_handler_error)
         self._warned: set[str] = set()
         self._protocol_module: Any = None
         self._request_handlers = RequestHandlerRegistry(self)
@@ -146,9 +150,10 @@ class Network:
             url_patterns: URL patterns limiting which requests reach the
                 handler, as pattern strings and/or mappings of ``protocol``,
                 ``hostname``, ``port``, ``pathname`` and ``search`` components,
-                evaluated by the browser.  Globs (``*``, ``**``, ``?``) in a
-                string or component are matched in Python, since the browser
-                rejects them. Defaults to matching everything.
+                evaluated by the browser, which matches them exactly. Globs
+                (``*``, ``**``, ``?``) in a string are deprecated: the browser
+                rejects them, so Selenium matches them itself. A wildcard in a
+                component raises ``ValueError``. Defaults to matching everything.
             collect_body: Collect the request body so the handler can read
                 ``request.body``. Bodies are not available otherwise, and
                 Selenium owns the collector's lifecycle and size cap.
@@ -462,12 +467,24 @@ class Network:
 
         Handlers run on the event-dispatch thread, which has no user frame for
         an exception to propagate into, so it is re-raised from the next call
-        into ``driver.network``.  Errors surface one per call, oldest first.
+        into ``driver.network`` or the next command the session sends.  Errors
+        surface one per call, oldest first.
         """
         if self._handler_errors:
             # pop() rather than clear(): an error appended by the event thread
             # between reading and clearing the queue would otherwise be erased.
             raise self._handler_errors.pop(0)
+
+    def _raise_pending_handler_error(self) -> None:
+        """Re-raise a handler's exception from a command the user sends.
+
+        Many sessions navigate once and never call into ``driver.network`` again,
+        so an error raised only from there would go unseen.  Commands sent while
+        handling an event are left alone: the user is not waiting on them, and
+        they are what resolves the event.
+        """
+        if not on_event_thread():
+            self._drain_handler_errors()
 
     def _warn_once(self, key: str, message: str) -> None:
         if key in self._warned:

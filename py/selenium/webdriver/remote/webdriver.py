@@ -555,6 +555,10 @@ class WebDriver(BaseWebDriver):
             return self._websocket_connection.execute(driver_command)
 
         # Legacy WebDriver command: handle normally
+        network = getattr(self, "_network", None)
+        # Raising from quit would stop the session being ended.
+        if network is not None and driver_command != Command.QUIT:
+            network._raise_pending_handler_error()
         params = self._wrap_value(params)
 
         if self.session_id:

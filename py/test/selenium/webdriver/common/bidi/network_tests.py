@@ -292,8 +292,10 @@ def test_handler_exception_fails_the_request_and_surfaces(driver, pages):
     try:
         with pytest.raises(WebDriverException):
             _navigate(driver, pages.url("formPage.html"))
+        # Raised from the next command of any kind, so a session that never
+        # calls into driver.network again still sees it.
         with pytest.raises(RuntimeError, match="handler blew up"):
-            driver.network.clear_request_handlers()
+            driver.title
     finally:
         driver.network.clear_request_handlers()
         pages.load("blank.html")
