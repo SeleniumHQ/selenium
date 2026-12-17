@@ -138,9 +138,10 @@ class RecordingDispatcher(EventDispatcher):
 class FakeDriver:
     """Just enough driver: the session connection and the current window handle."""
 
-    def __init__(self, conn, current_window_handle="window-1"):
+    def __init__(self, conn, current_window_handle="window-1", browser_name="firefox"):
         self._websocket_connection = conn
         self.current_window_handle = current_window_handle
+        self.caps = {"browserName": browser_name}
 
 
 def commands_for(conn):
@@ -223,11 +224,12 @@ def make_before_request_event(
     user_context="default",
     method="GET",
     body_size=0,
+    navigation=None,
 ):
     return BeforeRequestSentParameters.from_json(
         {
             "context": context,
-            "navigation": None,
+            "navigation": navigation,
             "userContext": user_context,
             "isBlocked": blocked,
             "intercepts": list(intercepts),
@@ -1244,22 +1246,41 @@ def test_collect_body_installs_a_collector_and_reads_the_body():
     }
 
 
-def test_collect_body_skips_the_fetch_for_a_bodyless_request():
-    """A bodyless request must not ask the browser for a body.
-
-    network.getData never answers for a body that will never arrive, and the
-    request stays blocked until it times out.
-    """
+@pytest.mark.parametrize("browser_name", ["chrome", "MicrosoftEdge"])
+def test_collect_body_skips_the_fetch_for_a_navigation_in_chromium(browser_name):
+    """ChromeDriver never answers network.getData for a blocked navigation, which would hold the page."""
     conn = FakeConnection()
-    network = Network(FakeDriver(conn))
+    network = Network(FakeDriver(conn, browser_name=browser_name))
     seen = []
 
     network.add_request_handler(lambda request: seen.append(request.body), collect_body=True)
-
-    dispatch_event(conn, make_before_request_event(body_size=0))
+    dispatch_event(conn, make_before_request_event(method="POST", body_size=11, navigation="nav-1"))
 
     assert seen == [None]
     assert conn.commands_named("network.getData") == []
+
+
+def test_collect_body_reads_a_navigation_body_outside_chromium():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn, browser_name="firefox"))
+    seen = []
+
+    network.add_request_handler(lambda request: seen.append(request.body), collect_body=True)
+    dispatch_event(conn, make_before_request_event(method="POST", body_size=11, navigation="nav-1"))
+
+    assert seen == ["collected body"]
+
+
+def test_collect_body_asks_for_a_bodyless_request_that_is_not_a_navigation():
+    """The browser answers at once when there is no body, so a reported size of zero is not trusted."""
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn, browser_name="chrome"))
+    seen = []
+
+    network.add_request_handler(lambda request: seen.append(request.body), collect_body=True)
+    dispatch_event(conn, make_before_request_event(body_size=0))
+
+    assert len(conn.commands_named("network.getData")) == 1
 
 
 def test_a_collected_body_is_not_visible_to_a_handler_that_did_not_opt_in():

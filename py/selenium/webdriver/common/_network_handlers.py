@@ -664,6 +664,7 @@ class Request(_Event):
         self.cookies = cookies_to_list(req.cookies)
         self.resource_type = req.destination or req.initiator_type
         self._body_size = req.body_size
+        self._is_navigation = _unset_to_none(params.navigation) is not None
         self.original = _Original(
             url=self.url,
             method=self.method,
@@ -678,6 +679,9 @@ class Request(_Event):
         self._body_fetched = False
         self._body_staged = False
         self._body_collector: str | None = None
+        # Set by the registry for browsers that cannot read a navigation's body
+        # while it is blocked.
+        self._navigation_body_unreadable = False
         # Set by the registry; merged into whichever continue is sent, so an
         # explicit submit carries them as well as the default one.
         self._extra_headers: dict[str, Any] = {}
@@ -689,7 +693,9 @@ class Request(_Event):
         A body is fetched from the collector Selenium installed for a handler
         registered with ``collect_body=True``; it is not available otherwise.
         A body a handler staged is visible to every later handler; a collected
-        one only to handlers that opted in.
+        one only to handlers that opted in.  Chromium-based browsers cannot
+        provide the body of a navigation (such as a submitted form) while it
+        is intercepted, so it is ``None`` there.
         """
         if self._body_staged:
             return self._body
@@ -697,12 +703,16 @@ class Request(_Event):
             return None
         if self._body_fetched:
             return self._body
-        # A request the browser reports as bodyless has nothing to collect, and
-        # asking for it anyway stalls the page: while the request is blocked in
-        # the handler, network.getData never answers for a body that will never
-        # arrive, so the request is not continued until the command times out.
-        if not self._body_size:
-            logger.debug("Request %s has no body to collect (bodySize=%r)", self.url, self._body_size)
+        # ChromeDriver does not answer network.getData for a navigation while it
+        # is blocked, so asking would hold the page until the command times out
+        # and still return nothing (https://issues.chromium.org/issues/425906330).
+        if self._is_navigation and self._navigation_body_unreadable:
+            log = logger.warning if self._body_size else logger.debug
+            log(
+                "The body of navigation request %s cannot be read while it is intercepted in this browser; "
+                "request.body is None",
+                self.url,
+            )
             return None
         self._body_fetched = True
         try:
@@ -1689,6 +1699,7 @@ class RequestHandlerRegistry(_BaseHandlerRegistry):
         # Failed and stubbed requests never reach the wire, so only a continue
         # merges these.
         request._extra_headers = dict(self.extra_headers)
+        request._navigation_body_unreadable = self._network._is_chromium()
         return request
 
 

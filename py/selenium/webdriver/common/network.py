@@ -90,6 +90,10 @@ _PROTOCOL_MEMBERS = frozenset(
 _LISTENER_NAMES = {event: name for name, event in _NetworkProtocol.EVENTS.items()}
 
 
+# ChromeDriver and msedgedriver share the navigation limits described on ``Request.body``.
+_CHROMIUM_BROWSER_NAMES = {"chrome", "chrome-headless-shell", "msedge", "microsoftedge"}
+
+
 class Network:
     """Intercept and observe the requests, responses and authentication challenges of a session.
 
@@ -157,6 +161,8 @@ class Network:
             collect_body: Collect the request body so the handler can read
                 ``request.body``. Bodies are not available otherwise, and
                 Selenium owns the collector's lifecycle and size cap.
+                Chromium-based browsers cannot provide the body of a
+                navigation, such as a submitted form, while it is intercepted.
             window_handle: The window handle the handler applies to. With neither
                 this nor ``user_context``, the handler applies to every window.
             user_context: The user context the handler applies to, covering
@@ -474,6 +480,10 @@ class Network:
             # pop() rather than clear(): an error appended by the event thread
             # between reading and clearing the queue would otherwise be erased.
             raise self._handler_errors.pop(0)
+
+    def _is_chromium(self) -> bool:
+        caps = getattr(self._driver, "caps", None) or {}
+        return str(caps.get("browserName", "")).lower() in _CHROMIUM_BROWSER_NAMES
 
     def _raise_pending_handler_error(self) -> None:
         """Re-raise a handler's exception from a command the user sends.

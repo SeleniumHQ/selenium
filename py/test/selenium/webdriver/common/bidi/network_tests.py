@@ -390,18 +390,30 @@ def test_collect_body_reads_the_posted_body(driver, pages):
         driver.network.remove_request_handler(handler_id)
 
 
-def test_collect_body_does_not_stall_a_bodyless_request(driver, pages):
-    """A GET has no body to collect, and asking for one must not hold the page."""
+def test_collect_body_does_not_stall_a_submitted_form(driver, pages):
+    """A form submission is a navigation; Chromium cannot read its body while it is blocked."""
     seen = []
+    target = pages.url("formPage.html")
 
+    _navigate(driver, pages.url("simpleTest.html"))
     handler_id = driver.network.add_request_handler(
-        [pages.url("formPage.html")], lambda request: seen.append(request.body), collect_body=True
+        [target], lambda request: seen.append(request.body), collect_body=True
     )
     try:
-        _navigate(driver, pages.url("formPage.html"))
-        assert driver.find_element(By.NAME, "login").is_displayed(), "Request not continued"
+        started = time.time()
+        driver.execute_script(
+            "const f = document.createElement('form'); f.method = 'POST'; f.action = arguments[0];"
+            "const i = document.createElement('input'); i.name = 'hello'; i.value = 'world'; f.appendChild(i);"
+            "document.body.appendChild(f); setTimeout(() => f.submit(), 0);",
+            target,
+        )
+        deadline = started + 20
+        while not seen and time.time() < deadline:
+            time.sleep(0.2)
         assert seen, "Handler did not run"
-        assert all(body is None for body in seen), f"A bodyless request must report no body: {seen}"
+        assert time.time() - started < 10, "Reading the body held the navigation"
+        chromium = driver.caps["browserName"].lower() in ("chrome", "msedge", "microsoftedge")
+        assert seen[0] == (None if chromium else "hello=world")
     finally:
         driver.network.remove_request_handler(handler_id)
 
