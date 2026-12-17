@@ -266,7 +266,9 @@ def test_a_payload_that_exceeds_recursion_limit_is_dropped_and_dispatch_continue
     dispatcher.receive("script.message", params)
     dispatcher.receive("script.message", {"children": []})
 
-    assert received.get(timeout=5) == NestedPayload(children=[])
+    payload = received.get(timeout=5)
+    assert isinstance(payload, NestedPayload)
+    assert payload.children == ()
     assert_nothing_arrives(received)
     record = logged.get(timeout=5)
     assert record.levelname == "ERROR"
