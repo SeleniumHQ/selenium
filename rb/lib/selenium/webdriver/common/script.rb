@@ -20,7 +20,6 @@
 require 'json'
 require 'securerandom'
 require_relative 'script/values'
-require_relative 'script/pinned_script'
 require_relative 'script/legacy_entry'
 require_relative 'script/console_message'
 require_relative 'script/javascript_error'
@@ -47,7 +46,8 @@ module Selenium
       # Scripts Selenium injects on its own behalf stay out of the page's globals
       SANDBOX = 'selenium'
       PINNED = "globalThis[Symbol.for('selenium.pinned')]"
-      private_constant :MUTATION_TYPES, :SANDBOX, :PINNED
+      Pin = Data.define(:id, :key, :sandbox)
+      private_constant :MUTATION_TYPES, :SANDBOX, :PINNED, :Pin
 
       # @api private
       # @raise [Error::JavascriptError] if the script threw
@@ -75,6 +75,7 @@ module Selenium
         @script = bridge.bidi_script
         @values = Values.new(bridge)
         @handlers = Handlers.new(bridge, @values)
+        @pins = {}
       end
 
       #
@@ -85,7 +86,7 @@ module Selenium
       #   driver.script.execute('(a, b) => a + b', 1, 2)
       #   driver.script.execute('return document.title', body: true)
       #
-      # @param script [String, PinnedScript] a function expression, or what #pin returned to invoke that script
+      # @param script [String, Object] a function expression, or what #pin returned to invoke that script
       # @param args [Array] its arguments
       # @param window_handle [String] the window to run in, instead of the current window or frame
       # @param sandbox [String] the isolated world to run in; not for a pinned script, which runs in its own
@@ -101,7 +102,7 @@ module Selenium
 
       def execute(script, *args, window_handle: nil, sandbox: nil, body: false, timeout: nil)
         context = window_handle || @bridge.current_context
-        if script.is_a?(PinnedScript)
+        unless script.is_a?(String)
           raise ArgumentError, 'body: applies to a script source, not to a pinned script' if body
 
           return execute_pinned(script, args, context, sandbox, timeout)
@@ -125,7 +126,7 @@ module Selenium
       # @param sandbox [String] the isolated world to keep it in
       # @param run_on_load [Boolean] false keeps a function that requires no arguments from running on each load
       # @raise [Error::JavascriptError] if the script does not compile, such as a function body; nothing is pinned
-      # @return [PinnedScript] to pass to #execute and #unpin
+      # @return [Object] the handle to pass to #execute and #unpin
       #
 
       def pin(script, window_handle: nil, sandbox: nil, run_on_load: true)
@@ -134,20 +135,21 @@ module Selenium
         preload = @script.add_preload_script(function_declaration: preload(script, key, run_on_load),
                                              contexts: window_handle ? [window_handle] : unset,
                                              sandbox: sandbox || unset)
-        PinnedScript.new(id: preload.script, key: key, sandbox: sandbox)
+        Object.new.tap { |handle| @pins[handle] = Pin.new(preload.script, key, sandbox) }
       end
 
       #
       # Stops a pinned script from reaching pages loaded from now on; pages it already reached keep it.
       #
-      # @param pinned [PinnedScript] what #pin returned
+      # @param handle [Object] what #pin returned; one no longer held is ignored
       #
 
-      def unpin(pinned)
-        return unless pinned.pinned?
+      def unpin(handle)
+        pin = @pins[handle]
+        return unless pin
 
-        @script.remove_preload_script(script: pinned.id)
-        pinned.unpin!
+        @script.remove_preload_script(script: pin.id)
+        @pins.delete(handle)
         nil
       end
 
@@ -263,11 +265,13 @@ module Selenium
         raise Error::ScriptTimeoutError, "script did not return a result within #{timeout} seconds"
       end
 
-      def execute_pinned(pinned, args, context, sandbox, timeout)
-        raise ArgumentError, "#{pinned.inspect} cannot be executed" unless pinned.pinned?
+      def execute_pinned(handle, args, context, sandbox, timeout)
+        pin = @pins.fetch(handle) do
+          raise ArgumentError, "#{handle.inspect} is not a script source or a pinned script; it cannot be executed"
+        end
         raise ArgumentError, 'a pinned script runs in the sandbox it was pinned with' if sandbox
 
-        found, value = run(invoke(pinned), args, context, pinned.sandbox, timeout)
+        found, value = run(invoke(pin.key), args, context, pin.sandbox, timeout)
         return value if found
 
         raise Error::InvalidArgumentError,
@@ -289,10 +293,10 @@ module Selenium
       end
 
       # Returns a promise only when the pinned script returns a thenable, so a timeout of 0 treats both alike
-      def invoke(pinned)
+      def invoke(key)
         <<~JS
           function (...args) {
-            const pinned = #{PINNED}?.get(#{pinned.key.to_json});
+            const pinned = #{PINNED}?.get(#{key.to_json});
             if (!pinned) return [false];
             const value = pinned(...args);
             return typeof value?.then === 'function' ? Promise.resolve(value).then((resolved) => [true, resolved])

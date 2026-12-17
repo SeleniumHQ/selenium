@@ -221,8 +221,9 @@ module Selenium
           expect(script.execute(pinned, 1)).to be(false)
 
           invocation = sent('script.callFunction').last
+          key = sent('script.addPreloadScript').first['functionDeclaration'][/set\("([\w-]+)"/, 1]
           expect(invocation['functionDeclaration']).not_to include('offsetParent')
-          expect(invocation['functionDeclaration']).to include(pinned.key.to_json)
+          expect(invocation['functionDeclaration']).to include(%(get("#{key}")))
           expect(invocation['arguments']).to eq([{'type' => 'number', 'value' => 1}])
         end
 

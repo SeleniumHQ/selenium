@@ -27,6 +27,15 @@ module Selenium
 
       PINNED: String
 
+      class Pin < Data
+        attr_reader id: String
+
+        attr_reader key: String
+
+        attr_reader sandbox: String?
+
+        def self.new: (String id, String key, String? sandbox) -> Pin
+      end
 
       @bridge: untyped
 
@@ -36,18 +45,20 @@ module Selenium
 
       @handlers: Handlers
 
+      @pins: Hash[Object, Pin]
+
       def self.check: (untyped result) -> untyped
 
       def self.classic_errors: () { () -> untyped } -> untyped
 
       def initialize: (untyped bridge) -> void
 
-      def execute: (String | PinnedScript script, *untyped args, ?window_handle: String?, ?sandbox: String?,
+      def execute: (String | Object script, *untyped args, ?window_handle: String?, ?sandbox: String?,
                     ?body: bool, ?timeout: Numeric?) -> untyped
 
-      def pin: (String script, ?window_handle: String?, ?sandbox: String?, ?run_on_load: bool) -> PinnedScript
+      def pin: (String script, ?window_handle: String?, ?sandbox: String?, ?run_on_load: bool) -> Object
 
-      def unpin: (PinnedScript pinned) -> nil
+      def unpin: (Object handle) -> nil
 
       def add_console_message_handler: (?window_handle: String?) { (ConsoleMessage) -> untyped } -> Object
 
@@ -73,12 +84,12 @@ module Selenium
 
       def call: (String declaration, Array[untyped] args, String context, String? sandbox, Numeric? timeout) -> untyped
 
-      def execute_pinned: (PinnedScript pinned, Array[untyped] args, String context, String? sandbox,
+      def execute_pinned: (Object handle, Array[untyped] args, String context, String? sandbox,
                            Numeric? timeout) -> untyped
 
       def preload: (String source, String key, bool run_on_load) -> String
 
-      def invoke: (PinnedScript pinned) -> String
+      def invoke: (String key) -> String
 
       def compile: (String source, String context) -> untyped
 
