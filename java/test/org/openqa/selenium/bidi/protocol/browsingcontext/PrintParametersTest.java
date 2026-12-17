@@ -20,6 +20,7 @@ package org.openqa.selenium.bidi.protocol.browsingcontext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -66,6 +67,21 @@ class PrintParametersTest {
           .isInstanceOf(BiDiException.class)
           .hasMessageContaining(REJECTED);
     }
+  }
+
+  @Test
+  void rejectsSendingAFractionThatRoundsToAWholeDouble() {
+    for (String bad : List.of("9007199254740991.1", "1.00000000000000000001", "1e-400")) {
+      PrintParameters params =
+          new PrintParameters("ctx").setPageRanges(List.of(new BigDecimal(bad)));
+
+      assertThatThrownBy(params::toMap)
+          .isInstanceOf(BiDiException.class)
+          .hasMessageContaining(REJECTED);
+    }
+    List<Object> whole = List.of(new BigDecimal("5.00"), new BigDecimal("1e2"));
+    assertThat(new PrintParameters("ctx").setPageRanges(whole).toMap())
+        .containsEntry("pageRanges", whole);
   }
 
   @Test

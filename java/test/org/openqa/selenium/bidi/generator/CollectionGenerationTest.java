@@ -185,14 +185,14 @@ class CollectionGenerationTest {
     assertThat(out.type("browsingContext.PrintParameters"))
         .contains("for (Object element : pageRanges) {")
         .contains(
-            "if (!((element instanceof Number && ((Number) element).doubleValue() % 1 == 0"
+            "if (!((element instanceof Number && ConverterFunctions.isInteger((Number) element)"
                 + " && ((Number) element).doubleValue() >= 0d"
                 + " && ((Number) element).doubleValue() <= 9007199254740991d)"
                 + " || element instanceof String)) {")
         .contains("for (Object element : nullableRanges.get()) {")
         .contains(
             "if (!(element == null || (element instanceof Number"
-                + " && ((Number) element).doubleValue() % 1 == 0)"
+                + " && ConverterFunctions.isInteger((Number) element))"
                 + " || element instanceof String)) {");
   }
 }

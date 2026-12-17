@@ -1841,14 +1841,14 @@ public class BiDiGenerator {
     }
 
     // An Object item is boxed as whatever the caller wrote (a bare 1 is an Integer) or the JSON
-    // parser produced (5.0 is a Double), so an integer is recognized by value, not by class. The
-    // remainder of NaN and of an infinity is NaN, which fails the comparison.
+    // parser produced (5.0 is a Double), so an integer is recognized by value, not by class. Its
+    // bounds can be compared as doubles: each is a safe integer, which a double holds exactly.
     private String numericCheck(Map<String, Object> type, String item, FieldInfo f) {
       String operand = "((Number) " + item + ").doubleValue()";
       List<String> conditions = new ArrayList<>();
       conditions.add(item + " instanceof Number");
       if ("integer".equals(numericPrimitive(type))) {
-        conditions.add(operand + " % 1 == 0");
+        conditions.add("ConverterFunctions.isInteger((Number) " + item + ")");
       }
       Bounds bounds = bounds(type);
       if (bounds.min != null) {
