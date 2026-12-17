@@ -114,6 +114,7 @@ class Network:
         if add_command_guard is not None:
             add_command_guard(self._raise_pending_handler_error)
         self._protocol_module: Any = None
+        self._legacy_auth_handlers: list = []
         self._request_handlers = RequestHandlerRegistry(self)
         self._response_handlers = ResponseHandlerRegistry(self)
         self._auth_handlers = AuthHandlerRegistry(self)
@@ -377,9 +378,12 @@ class Network:
         self._auth_handlers.remove_handler(handler_id)
 
     def clear_authentication_handlers(self) -> None:
-        """Remove every authentication handler."""
+        """Remove every authentication handler, including those from the deprecated ``add_auth_handler``."""
         self._drain_handler_errors()
         self._auth_handlers.clear()
+        for callback_id in list(self._legacy_auth_handlers):
+            self._protocol.remove_auth_handler(callback_id)
+            self._legacy_auth_handlers.remove(callback_id)
 
     def add_auth_handler(self, username, password):
         """Deprecated: use :meth:`add_authentication`."""
@@ -389,7 +393,9 @@ class Network:
             stacklevel=2,
         )
         self._drain_handler_errors()
-        return self._protocol.add_auth_handler(username, password)
+        callback_id = self._protocol.add_auth_handler(username, password)
+        self._legacy_auth_handlers.append(callback_id)
+        return callback_id
 
     def remove_auth_handler(self, callback_id) -> None:
         """Deprecated: use :meth:`remove_authentication_handler`."""
@@ -400,6 +406,8 @@ class Network:
         )
         self._drain_handler_errors()
         self._protocol.remove_auth_handler(callback_id)
+        if callback_id in self._legacy_auth_handlers:
+            self._legacy_auth_handlers.remove(callback_id)
 
     # ----------------------------------------------------------------------
     # Extra headers
@@ -531,12 +539,11 @@ class Network:
 
     def _unsubscribe(self, token: tuple) -> None:
         listener_id, subscription = token
-        try:
-            # By subscription ID, so a subscription anything else holds on the
-            # same event is left alone.
-            self._session.unsubscribe(subscriptions=[subscription])
-        finally:
-            self._commands.remove_listener(listener_id)
+        # By subscription ID, so a subscription anything else holds on the same
+        # event is left alone.  The listener stays if this fails, so the
+        # subscription the remote end still holds can be reused or retried.
+        self._session.unsubscribe(subscriptions=[subscription])
+        self._commands.remove_listener(listener_id)
 
     def _intercept_ids(self) -> set:
         return (

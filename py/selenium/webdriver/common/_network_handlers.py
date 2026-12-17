@@ -271,7 +271,22 @@ def _is_glob(pattern: Any) -> bool:
     if "://" not in unescaped:
         return "?" in unescaped
     # In a URL the first "?" starts the query; a later one is the single-character wildcard.
-    return unescaped.count("?") > 1
+    query = _split_query(pattern)[1]
+    return query is not None and "?" in _without_escapes(query)
+
+
+def _split_query(pattern: str) -> tuple[str, str | None]:
+    """Split a URL glob at the "?" that starts its query, which may be written escaped."""
+    i = 0
+    while i < len(pattern):
+        if pattern[i] == "?":
+            return pattern[:i], pattern[i + 1 :]
+        if pattern[i] == "\\":
+            if pattern[i + 1 : i + 2] == "?":
+                return pattern[:i], pattern[i + 2 :]
+            i += 1
+        i += 1
+    return pattern, None
 
 
 def _glob_source(pattern: str, segmented: bool) -> str:
@@ -312,9 +327,11 @@ def glob_to_regex(pattern: str, *, segmented: bool = True) -> re.Pattern:
 
 def _url_glob_to_regex(pattern: str) -> re.Pattern:
     """Compile a glob, treating the first ``?`` of a full URL as the start of its query."""
-    if "://" not in pattern or "?" not in pattern:
+    if "://" not in pattern:
         return glob_to_regex(pattern)
-    base, _, query = pattern.partition("?")
+    base, query = _split_query(pattern)
+    if query is None:
+        return glob_to_regex(pattern)
     return re.compile(_glob_source(base, True) + r"\?" + _glob_source(query, False) + r"\Z")
 
 
@@ -336,7 +353,7 @@ def _glob_to_url_pattern(pattern: str) -> UrlPatternPattern | None:
         return None
     scheme, _, rest = pattern.partition("://")
     # The query is left to Python, so its wildcards cannot widen the filter.
-    rest = rest.partition("?")[0]
+    rest = _split_query(rest)[0]
     host, slash, path = rest.partition("/")
     port = None
     if host.startswith("["):
@@ -578,6 +595,62 @@ def _python_matched_url_patterns(values: list) -> _UrlPatterns:
 # --------------------------------------------------------------------------
 
 
+class _HeaderEdits:
+    """Header staging shared by requests and responses.
+
+    Handlers see one value per name, but the wire carries a list in which a name
+    such as ``Set-Cookie`` repeats.  Editing one header is applied to that list, so
+    the others survive; only an explicit replacement sends the handler's dict.
+    """
+
+    headers: dict[str, Any]
+    _mutations: dict[str, Any]
+
+    def _init_headers(self, records: list[Header]) -> None:
+        self.headers = headers_to_dict(records)
+        self._wire_headers = list(records)
+        self._headers_edited = False
+
+    def set_headers(self, headers: dict[str, Any]) -> None:
+        """Replace the headers before the event is continued."""
+        self.headers = dict(headers)
+        self._mutations["headers"] = self.headers
+
+    def add_header(self, name: str, value: Any) -> None:
+        """Stage one header, replacing any of the same (case-insensitive) name and leaving the others in place."""
+        self._edit_header(name, {name: value})
+
+    def remove_header(self, name: str) -> None:
+        """Stage the removal of one header by (case-insensitive) name."""
+        self._edit_header(name, {})
+
+    def _edit_header(self, name: str, replacement: dict[str, Any]) -> None:
+        lowered = name.lower()
+        headers = {key: value for key, value in self.headers.items() if key.lower() != lowered}
+        headers.update(replacement)
+        self.headers = headers
+        if "headers" in self._mutations:
+            self._mutations["headers"] = headers
+            return
+        self._wire_headers = [record for record in self._wire_headers if record.name.lower() != lowered]
+        self._wire_headers += _header_records(replacement)
+        self._headers_edited = True
+
+    def _outgoing_headers(self, extra: dict[str, Any] | None = None) -> list[Header] | None:
+        """The header list to send, or ``None`` when the headers are to be left as they are."""
+        if "headers" in self._mutations:
+            records = _header_records(self._mutations["headers"])
+        elif self._headers_edited or extra:
+            records = list(self._wire_headers)
+        else:
+            return None
+        if extra:
+            lowered = {name.lower() for name in extra}
+            records = [record for record in records if record.name.lower() not in lowered]
+            records += _header_records(extra)
+        return records
+
+
 class _Event:
     """Settling shared by the request, response and challenge wrappers; the first disposition is final."""
 
@@ -603,7 +676,7 @@ class _Event:
         self._settled = disposition
 
 
-class Request(_Event):
+class Request(_HeaderEdits, _Event):
     """A request paused before it is sent, handed to a request handler.
 
     Attributes:
@@ -628,8 +701,9 @@ class Request(_Event):
         # Handlers can rewrite self.url, so the data-URL skip keys off this.
         self._intercepted_url = self.url
         self._request_id = req.request
+        self._mutations = {}
         self.method = req.method
-        self.headers = headers_to_dict(req.headers)
+        self._init_headers(req.headers)
         self.cookies = cookies_to_list(req.cookies)
         self.resource_type = req.destination or req.initiator_type
         self._body_size = req.body_size
@@ -643,7 +717,6 @@ class Request(_Event):
         )
         self._init_settling(deferred)
         self._stub: dict | None = None
-        self._mutations: dict[str, Any] = {}
         self._body: Any = None
         self._body_fetched = False
         self._body_staged = False
@@ -699,8 +772,7 @@ class Request(_Event):
 
     @body.setter
     def body(self, value: Any) -> None:
-        self._body = value
-        self._body_staged = True
+        self.set_body(value)
 
     def set_url(self, url: str) -> None:
         """Change the request URL before it is continued."""
@@ -711,22 +783,6 @@ class Request(_Event):
         """Change the HTTP method before the request is continued."""
         self.method = method
         self._mutations["method"] = method
-
-    def set_headers(self, headers: dict[str, Any]) -> None:
-        """Replace the request headers before the request is continued."""
-        self.headers = dict(headers)
-        self._mutations["headers"] = self.headers
-
-    def add_header(self, name: str, value: Any) -> None:
-        """Stage one additional request header, leaving the others in place."""
-        headers = dict(self.headers)
-        headers[name] = value
-        self.set_headers(headers)
-
-    def remove_header(self, name: str) -> None:
-        """Stage the removal of one request header by (case-insensitive) name."""
-        lowered = name.lower()
-        self.set_headers({key: value for key, value in self.headers.items() if key.lower() != lowered})
 
     def set_cookies(self, cookies: list) -> None:
         """Replace the request cookies before the request is continued."""
@@ -842,16 +898,12 @@ class Request(_Event):
             self._handled = True
             return
         mutations = self._mutations
-        headers = mutations.get("headers")
-        if self._extra_headers:
-            base = headers if headers is not None else self.headers
-            headers = {name: value for name, value in base.items() if name.lower() not in self._extra_headers}
-            headers.update(self._extra_headers)
+        headers = self._outgoing_headers(self._extra_headers)
         self._commands.continue_request(
             request=self._request_id,
             url=mutations.get("url", UNSET),
             method=mutations.get("method", UNSET),
-            headers=_header_records(headers) if headers is not None else UNSET,
+            headers=headers if headers is not None else UNSET,
             cookies=_cookie_header_records(mutations["cookies"]) if "cookies" in mutations else UNSET,
             body=_bytes_value(mutations["body"]) if "body" in mutations else UNSET,
         )
@@ -898,7 +950,7 @@ class Request(_Event):
             self._execute_fail()
 
 
-class Response(_Event):
+class Response(_HeaderEdits, _Event):
     """A response paused as it starts, handed to a response handler.
 
     Attributes:
@@ -925,10 +977,8 @@ class Response(_Event):
         self.url = resp.url or req.url
         self.status: int | None = resp.status
         self.reason_phrase = resp.status_text
-        self.headers = headers_to_dict(resp.headers)
-        # The dict above keeps one value per name; a replacement response
-        # resends these so repeated headers such as Set-Cookie survive.
-        self._original_header_records = list(resp.headers)
+        self._mutations = {}
+        self._init_headers(resp.headers)
         self.mime_type = resp.mime_type
         self.cookies: list = []
         self.body: str | bytes | None = None
@@ -940,7 +990,6 @@ class Response(_Event):
             mime_type=self.mime_type,
         )
         self._init_settling(deferred)
-        self._mutations: dict[str, Any] = {}
 
     def set_status(self, status: int, reason_phrase: str | None = None) -> None:
         """Change the response status code (and optionally the reason phrase)."""
@@ -949,22 +998,6 @@ class Response(_Event):
         if reason_phrase is not None:
             self.reason_phrase = reason_phrase
             self._mutations["reason_phrase"] = reason_phrase
-
-    def set_headers(self, headers: dict[str, Any]) -> None:
-        """Replace the response headers before the response is continued."""
-        self.headers = dict(headers)
-        self._mutations["headers"] = self.headers
-
-    def add_header(self, name: str, value: Any) -> None:
-        """Stage one additional response header, leaving the others in place."""
-        headers = dict(self.headers)
-        headers[name] = value
-        self.set_headers(headers)
-
-    def remove_header(self, name: str) -> None:
-        """Stage the removal of one response header by (case-insensitive) name."""
-        lowered = name.lower()
-        self.set_headers({key: value for key, value in self.headers.items() if key.lower() != lowered})
 
     def set_cookies(self, cookies: list) -> None:
         """Replace the cookies set by the response before it is continued."""
@@ -1050,11 +1083,12 @@ class Response(_Event):
             self._handled = True
             return
         mutations = self._mutations
+        headers = self._outgoing_headers()
         self._commands.continue_response(
             request=self._request_id,
             status_code=mutations.get("status", UNSET),
             reason_phrase=mutations.get("reason_phrase", UNSET),
-            headers=_header_records(mutations["headers"]) if "headers" in mutations else UNSET,
+            headers=headers if headers is not None else UNSET,
             cookies=_set_cookie_header_records(mutations["cookies"]) if "cookies" in mutations else UNSET,
         )
         # Marked only once the remote end accepted the command, so a rejected
@@ -1077,7 +1111,7 @@ class Response(_Event):
         if "headers" in self._mutations:
             headers = _header_records(self.headers)
         else:
-            records = self._original_header_records
+            records = self._wire_headers
             if "cookies" in self._mutations:
                 # The remote end appends the replacement cookies to these headers,
                 # so the cookies being replaced must not be carried over.
@@ -1432,6 +1466,9 @@ class _BaseHandlerRegistry:
         """Remove all registered handlers and their intercepts."""
         for handler_id in list(self._handlers):
             self.remove_handler(handler_id)
+        with self._registration_lock:
+            # Retries an unsubscribe the remote end refused earlier.
+            self._release_subscription_if_unused()
 
     def intercept_ids(self) -> set:
         """Intercept IDs owned by this registry."""
@@ -1450,8 +1487,10 @@ class _BaseHandlerRegistry:
 
     def _release_subscription_if_unused(self) -> None:
         if not self._keep_subscription() and self._subscription is not None:
-            subscription, self._subscription = self._subscription, None
-            self._network._unsubscribe(subscription)
+            # Forgotten only once the remote end dropped it, so a failed
+            # unsubscribe is retried rather than leaving a second subscription.
+            self._network._unsubscribe(self._subscription)
+            self._subscription = None
 
     def _before_resolve(self, wrapped) -> None:
         """Hook run after the handler chain and before the event is resolved."""
@@ -1480,7 +1519,8 @@ class _BaseHandlerRegistry:
         # Only resolve events paused by one of our intercepts; events blocked by
         # other subsystems are theirs to continue.
         with self._registration_lock:
-            ours = bool((self.intercept_ids() | self._retired_intercepts) & blocking_intercepts)
+            active = self.intercept_ids()
+            ours = any(i in active or i in self._retired_intercepts for i in blocking_intercepts)
         wrapped = self._wrap(params)
         error = self._run_chain(wrapped, params, blocking_intercepts)
         if not ours:

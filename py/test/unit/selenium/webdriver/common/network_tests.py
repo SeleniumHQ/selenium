@@ -210,6 +210,7 @@ def make_before_request_event(
     method="GET",
     body_size=0,
     navigation=None,
+    headers=({"name": "accept", "value": {"type": "string", "value": "*/*"}},),
 ):
     return BeforeRequestSentParameters.from_json(
         {
@@ -223,7 +224,7 @@ def make_before_request_event(
                 request_id,
                 url,
                 method=method,
-                headers=[{"name": "accept", "value": {"type": "string", "value": "*/*"}}],
+                headers=list(headers),
                 cookies=[
                     {
                         "name": "sid",
@@ -2632,3 +2633,216 @@ def test_resolving_an_event_does_not_raise_an_earlier_handler_error():
     dispatch_event(conn, make_before_request_event(request_id="req-2"))
 
     assert [c["params"]["request"] for c in conn.commands_named("network.continueRequest")] == ["req-2"]
+
+
+# --------------------------------------------------------------------------
+# Editing one header keeps the others, repeated ones included
+# --------------------------------------------------------------------------
+
+_TWO_COOKIES = [
+    {"name": "set-cookie", "value": {"type": "string", "value": "a=1"}},
+    {"name": "set-cookie", "value": {"type": "string", "value": "b=2"}},
+]
+
+
+def _string_header(name, value):
+    return {"name": name, "value": {"type": "string", "value": value}}
+
+
+def test_adding_a_response_header_keeps_repeated_headers():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_response_handler(lambda response: response.add_header("x-test", "1"))
+    dispatch_event(conn, make_response_started_event(headers=_TWO_COOKIES))
+
+    params = conn.commands_named("network.continueResponse")[0]["params"]
+    assert params["headers"] == [*_TWO_COOKIES, _string_header("x-test", "1")]
+
+
+def test_removing_a_response_header_keeps_repeated_headers():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    seen = []
+
+    def remove(response):
+        response.remove_header("X-Powered-By")
+        seen.append(dict(response.headers))
+
+    network.add_response_handler(remove)
+    dispatch_event(conn, make_response_started_event(headers=[*_TWO_COOKIES, _string_header("x-powered-by", "tests")]))
+
+    assert conn.commands_named("network.continueResponse")[0]["params"]["headers"] == _TWO_COOKIES
+    assert seen == [{"set-cookie": "b=2"}]
+
+
+def test_adding_a_header_replaces_one_of_the_same_name_whatever_its_case():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_request_handler(lambda request: request.add_header("Accept", "text/html"))
+    dispatch_event(conn, make_before_request_event())
+
+    params = conn.commands_named("network.continueRequest")[0]["params"]
+    assert params["headers"] == [_string_header("Accept", "text/html")]
+
+
+def test_an_extra_header_keeps_repeated_request_headers():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    repeated = [_string_header("x-forwarded-for", "10.0.0.1"), _string_header("x-forwarded-for", "10.0.0.2")]
+
+    network.add_extra_header("x-test", "1")
+    dispatch_event(conn, make_before_request_event(headers=repeated))
+
+    params = conn.commands_named("network.continueRequest")[0]["params"]
+    assert params["headers"] == [*repeated, _string_header("x-test", "1")]
+
+
+def test_replacing_the_headers_after_editing_one_sends_only_the_replacement():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    def edit_then_replace(response):
+        response.add_header("x-test", "1")
+        response.set_headers({"x-only": "yes"})
+        response.add_header("x-more", "2")
+
+    network.add_response_handler(edit_then_replace)
+    dispatch_event(conn, make_response_started_event(headers=_TWO_COOKIES))
+
+    params = conn.commands_named("network.continueResponse")[0]["params"]
+    assert params["headers"] == [_string_header("x-only", "yes"), _string_header("x-more", "2")]
+
+
+def test_a_response_nothing_edits_sends_no_headers():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_response_handler(lambda response: None)
+    dispatch_event(conn, make_response_started_event(headers=_TWO_COOKIES))
+
+    assert "headers" not in conn.commands_named("network.continueResponse")[0]["params"]
+
+
+# --------------------------------------------------------------------------
+# Assigning request.body
+# --------------------------------------------------------------------------
+
+
+def test_assigning_the_request_body_sends_it():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    seen = []
+
+    def assign(request):
+        request.set_body("first")
+        request.body = "second"
+        seen.append(request.body)
+
+    network.add_request_handler(assign)
+    dispatch_event(conn, make_before_request_event(method="POST", body_size=5))
+
+    params = conn.commands_named("network.continueRequest")[0]["params"]
+    assert params["body"] == {"type": "string", "value": "second"}
+    assert seen == ["second"]
+
+
+# --------------------------------------------------------------------------
+# An escaped query delimiter in a glob
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("pattern", "url", "expected"),
+    [
+        (r"https://example.com/item\?id=*", "https://example.com/item?id=7", True),
+        (r"https://example.com/item\?id=*", "https://example.com/item?id=a/b", True),
+        (r"https://example.com/item\?id=*", "https://example.com/other?id=7", False),
+        (r"https://example.com/item\?id=?", "https://example.com/item?id=7", True),
+        (r"https://example.com/item\?id=?", "https://example.com/item?id=77", False),
+    ],
+)
+def test_an_escaped_query_delimiter_still_starts_the_query_of_a_glob(pattern, url, expected):
+    with pytest.warns(DeprecationWarning, match="URL globs"):
+        patterns = normalize_url_patterns(pattern)
+
+    assert patterns.matches(url) is expected
+
+
+def test_an_escaped_query_delimiter_without_a_wildcard_is_left_to_the_remote_end():
+    patterns = normalize_url_patterns(r"https://example.com/item\?id=7")
+
+    assert patterns.matchers == []
+
+
+# --------------------------------------------------------------------------
+# A refused unsubscribe
+# --------------------------------------------------------------------------
+
+
+def test_a_refused_unsubscribe_is_retried_when_the_family_is_cleared():
+    conn = FakeConnection(fail_methods={"session.unsubscribe"})
+    network = Network(FakeDriver(conn))
+    handle = network.add_request_handler(lambda request: None)
+
+    with pytest.raises(RuntimeError, match=r"session\.unsubscribe"):
+        network.remove_request_handler(handle)
+    assert conn.removed_callbacks == []
+
+    conn.fail_methods.clear()
+    network.clear_request_handlers()
+
+    assert len(conn.commands_named("session.unsubscribe")) == 2
+    assert len(conn.removed_callbacks) == 1
+
+
+def test_a_handler_added_after_a_refused_unsubscribe_reuses_the_subscription():
+    conn = FakeConnection(fail_methods={"session.unsubscribe"})
+    network = Network(FakeDriver(conn))
+    seen = []
+    handle = network.add_request_handler(lambda request: None)
+    with pytest.raises(RuntimeError, match=r"session\.unsubscribe"):
+        network.remove_request_handler(handle)
+
+    network.add_request_handler(lambda request: seen.append(request.url))
+    dispatch_event(conn, make_before_request_event(intercepts=("intercept-2",)))
+
+    assert len(conn.commands_named("session.subscribe")) == 1
+    assert seen == ["https://example.com/api/data"]
+
+
+# --------------------------------------------------------------------------
+# Clearing the authentication family
+# --------------------------------------------------------------------------
+
+
+def test_clearing_authentication_handlers_removes_those_from_the_deprecated_helper():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    with pytest.warns(DeprecationWarning, match="use add_authentication instead"):
+        network.add_auth_handler("user", "secret")
+    removed_before = len(conn.removed_callbacks)
+
+    network.clear_authentication_handlers()
+    network.clear_authentication_handlers()
+
+    assert len(conn.removed_callbacks) == removed_before + 1
+    assert network._legacy_auth_handlers == []
+
+
+# --------------------------------------------------------------------------
+# Events blocked by a removed intercept
+# --------------------------------------------------------------------------
+
+
+def test_an_event_blocked_only_by_a_removed_intercept_is_still_continued():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+    keep = network.add_request_handler(lambda request: None)
+    network.remove_request_handler(network.add_request_handler(lambda request: None))
+
+    dispatch_event(conn, make_before_request_event(intercepts=("intercept-2",)))
+
+    assert len(conn.commands_named("network.continueRequest")) == 1
+    network.remove_request_handler(keep)
