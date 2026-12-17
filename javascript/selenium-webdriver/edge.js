@@ -145,11 +145,16 @@ class Driver extends chromium.Driver {
    * @param {(Capabilities|Options)=} opt_config The configuration options.
    * @param {remote.DriverService=} opt_serviceExecutor The service to use; will create
    *     a new Legacy or Chromium service based on {@linkplain Options} by default.
+   * @param {Object=} clientConfig The client settings, as described by
+   *     {@link ./index.Builder#usingClientConfig}. The HTTP
+   *     timeouts do not apply to a preconfigured executor.
    * @return {!Driver} A new driver instance.
    */
-  static createSession(opt_config, opt_serviceExecutor) {
+  static createSession(opt_config, opt_serviceExecutor, clientConfig = undefined) {
     let caps = opt_config || new Options()
-    return /** @type {!Driver} */ (super.createSession(caps, opt_serviceExecutor, 'ms', EDGE_CAPABILITY_KEY))
+    return /** @type {!Driver} */ (
+      super.createSession(caps, opt_serviceExecutor, 'ms', EDGE_CAPABILITY_KEY, clientConfig)
+    )
   }
 
   /**

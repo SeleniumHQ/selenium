@@ -361,10 +361,11 @@ const ExtensionCommand = {
 /**
  * Creates a command executor with support for Marionette's custom commands.
  * @param {!Promise<string>} serverUrl The server's URL.
+ * @param {Object=} clientConfig The client settings.
  * @return {!command.Executor} The new command executor.
  */
-function createExecutor(serverUrl) {
-  let client = serverUrl.then((url) => new http.HttpClient(url))
+function createExecutor(serverUrl, clientConfig) {
+  let client = serverUrl.then((url) => new http.HttpClient(url, null, null, clientConfig))
   let executor = new http.Executor(client)
   executor[Symbols.localDriverService] = true
   configureExecutor(executor)
@@ -460,11 +461,14 @@ class Driver extends webdriver.WebDriver {
    *
    *   _This parameter may only be used with Mozilla's GeckoDriver._
    *
+   * @param {Object=} clientConfig The client settings, as described by
+   *     {@link ./index.Builder#usingClientConfig}. The HTTP
+   *     timeouts do not apply to a preconfigured executor.
    * @throws {Error} If a custom command executor is provided and the driver is
    *     configured to use the legacy FirefoxDriver from the Selenium project.
    * @return {!Driver} A new driver instance.
    */
-  static createSession(opt_config, opt_executor) {
+  static createSession(opt_config, opt_executor, clientConfig = undefined) {
     let caps = opt_config instanceof Capabilities ? opt_config : new Options(opt_config)
 
     let firefoxBrowserPath = null
@@ -481,7 +485,7 @@ class Driver extends webdriver.WebDriver {
         opt_executor.setExecutable(driverPath)
         firefoxBrowserPath = browserPath
       }
-      executor = createExecutor(opt_executor.start())
+      executor = createExecutor(opt_executor.start(), clientConfig)
       onQuit = () => opt_executor.kill()
     } else {
       let service = new ServiceBuilder().build()
@@ -490,7 +494,7 @@ class Driver extends webdriver.WebDriver {
         service.setExecutable(driverPath)
         firefoxBrowserPath = browserPath
       }
-      executor = createExecutor(service.start())
+      executor = createExecutor(service.start(), clientConfig)
       onQuit = () => service.kill()
     }
 
@@ -505,7 +509,7 @@ class Driver extends webdriver.WebDriver {
       caps.delete(Capability.BROWSER_VERSION)
     }
 
-    return /** @type {!Driver} */ (super.createSession(executor, caps, onQuit))
+    return /** @type {!Driver} */ (super.createSession(executor, caps, onQuit, clientConfig))
   }
 
   /**

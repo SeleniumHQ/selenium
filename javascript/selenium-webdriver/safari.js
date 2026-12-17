@@ -127,9 +127,11 @@ class Driver extends webdriver.WebDriver {
    * Creates a new Safari session.
    *
    * @param {(Options|Capabilities)=} options The configuration options.
+   * @param {Object=} clientConfig The client settings, as described by
+   *     {@link ./index.Builder#usingClientConfig}.
    * @return {!Driver} A new driver instance.
    */
-  static createSession(options) {
+  static createSession(options, clientConfig = undefined) {
     let caps = options || new Options()
 
     let exe
@@ -141,10 +143,10 @@ class Driver extends webdriver.WebDriver {
     if (!service.getExecutable()) {
       service.setExecutable(getBinaryPaths(caps).driverPath)
     }
-    let executor = new http.Executor(service.start().then((url) => new http.HttpClient(url)))
+    let executor = new http.Executor(service.start().then((url) => new http.HttpClient(url, null, null, clientConfig)))
     executor[Symbols.localDriverService] = true
 
-    return /** @type {!Driver} */ (super.createSession(executor, caps, () => service.kill()))
+    return /** @type {!Driver} */ (super.createSession(executor, caps, () => service.kill(), clientConfig))
   }
 }
 

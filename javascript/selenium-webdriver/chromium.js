@@ -106,11 +106,12 @@ const Command = {
  * Creates a command executor with support for Chromium's custom commands.
  * @param {!Promise<string>} url The server's URL.
  * @param vendorPrefix
+ * @param {Object=} clientConfig The client settings.
  * @return {!command.Executor} The new command executor.
  */
-function createExecutor(url, vendorPrefix) {
+function createExecutor(url, vendorPrefix, clientConfig) {
   const agent = new http.Agent({ keepAlive: true })
-  const client = url.then((url) => new http.HttpClient(url, agent))
+  const client = url.then((url) => new http.HttpClient(url, agent, null, clientConfig))
   const executor = new http.Executor(client)
   executor[Symbols.localDriverService] = true
   configureExecutor(executor, vendorPrefix)
@@ -614,9 +615,18 @@ class Driver extends webdriver.WebDriver {
    *     default.
    * @param vendorPrefix Either 'goog' or 'ms'
    * @param vendorCapabilityKey Either 'goog:chromeOptions' or 'ms:edgeOptions'
+   * @param {Object=} clientConfig The client settings, as described by
+   *     {@link ./index.Builder#usingClientConfig}. The HTTP
+   *     timeouts do not apply to a preconfigured executor.
    * @return {!Driver} A new driver instance.
    */
-  static createSession(caps, opt_serviceExecutor, vendorPrefix = '', vendorCapabilityKey = '') {
+  static createSession(
+    caps,
+    opt_serviceExecutor,
+    vendorPrefix = '',
+    vendorCapabilityKey = '',
+    clientConfig = undefined,
+  ) {
     let executor
     let onQuit
     if (opt_serviceExecutor instanceof http.Executor) {
@@ -639,7 +649,7 @@ class Driver extends webdriver.WebDriver {
         }
       }
       onQuit = () => service.kill()
-      executor = createExecutor(service.start(), vendorPrefix)
+      executor = createExecutor(service.start(), vendorPrefix, clientConfig)
     }
 
     // W3C spec requires noProxy value to be an array of strings, but Chromium
@@ -652,7 +662,7 @@ class Driver extends webdriver.WebDriver {
       }
     }
 
-    return /** @type {!Driver} */ (super.createSession(executor, caps, onQuit))
+    return /** @type {!Driver} */ (super.createSession(executor, caps, onQuit, clientConfig))
   }
 
   /**
