@@ -1,4 +1,3 @@
-using Humanizer;
 using Microsoft.Extensions.DependencyInjection;
 using OpenQA.Selenium.DevToolsGenerator.ProtocolDefinition;
 using System;
@@ -47,8 +46,8 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
                     commands.Add(new CommandInfo
                     (
                         commandName: $"{domain.Name}.{command.Name}",
-                        fullTypeName: $"{domain.Name.Dehumanize()}.{command.Name.Dehumanize()}CommandSettings",
-                        fullResponseTypeName: $"{domain.Name.Dehumanize()}.{command.Name.Dehumanize()}CommandResponse"
+                        fullTypeName: $"{domain.Name.ToIdentifier()}.{command.Name.ToIdentifier()}CommandSettings",
+                        fullResponseTypeName: $"{domain.Name.ToIdentifier()}.{command.Name.ToIdentifier()}CommandResponse"
                     ));
                 }
             }
@@ -63,7 +62,7 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
                     events.Add(new EventInfo
                     (
                         eventName: $"{domain.Name}.{@event.Name}",
-                        fullTypeName: $"{domain.Name.Dehumanize()}.{@event.Name.Dehumanize()}EventArgs")
+                        fullTypeName: $"{domain.Name.ToIdentifier()}.{@event.Name.ToIdentifier()}EventArgs")
                     );
                 }
             }
@@ -117,7 +116,7 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
                     {
                         if (propertyType.Type == "string" && type.Enum != null && propertyType.Enum.Count > 0)
                         {
-                            string id = $"{type.Id.Dehumanize()}{propertyType.Name.Dehumanize()}Values";
+                            string id = $"{type.Id.ToIdentifier()}{propertyType.Name.ToIdentifier()}Values";
                             TypeDefinition propertyTypeDefinition = new TypeDefinition(id)
                             {
                                 Type = propertyType.Type,
@@ -137,13 +136,13 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
                     switch (type.Type)
                     {
                         case "object":
-                            typeInfo = new TypeInfo(typeName: type.Id.Dehumanize(), isPrimitive: false);
+                            typeInfo = new TypeInfo(typeName: type.Id.ToIdentifier(), isPrimitive: false);
                             break;
 
                         case "string":
                             if (type.Enum != null && type.Enum.Count > 0)
                             {
-                                typeInfo = new TypeInfo(typeName: type.Id.Dehumanize(), isPrimitive: false)
+                                typeInfo = new TypeInfo(typeName: type.Id.ToIdentifier(), isPrimitive: false)
                                 {
                                     ByRef = true,
                                 };
@@ -219,7 +218,7 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
                             throw new InvalidOperationException($"Unknown Type Definition Type: {type.Id}");
                     }
 
-                    typeInfo.Namespace = domain.Name.Dehumanize();
+                    typeInfo.Namespace = domain.Name.ToIdentifier();
                     typeInfo.SourcePath = $"{domain.Name}.{type.Id}";
                     knownTypes.Add($"{domain.Name}.{type.Id}", typeInfo);
                 }
@@ -229,7 +228,7 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
                     TypeInfo propertyTypeInfo = new TypeInfo(typeName: embeddedEnumType.Id, isPrimitive: false)
                     {
                         ByRef = true,
-                        Namespace = domain.Name.Dehumanize(),
+                        Namespace = domain.Name.ToIdentifier(),
                         SourcePath = $"{domain.Name}.{embeddedEnumType.Id}"
                     };
                     knownTypes.Add($"{domain.Name}.{embeddedEnumType.Id}", propertyTypeInfo);
