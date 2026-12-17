@@ -20,10 +20,6 @@
 module Selenium
   module WebDriver
     class Script
-      #
-      # A message the page wrote to the console, given to handlers added with Script#add_console_message_handler.
-      #
-
       class ConsoleMessage
         include LegacyEntry
 
@@ -33,7 +29,7 @@ module Selenium
         attr_reader :level
         # @return [String, nil]
         attr_reader :text
-        # @return [Array] what was passed to the console method, converted as Driver#execute_script converts results
+        # @return [Array] what was passed to the console method, converted as Script#execute results are
         attr_reader :arguments
         # @return [Integer] milliseconds since the epoch
         attr_reader :timestamp
@@ -50,7 +46,6 @@ module Selenium
           @window_handle = window_handle
         end
 
-        # @return [String] always console
         def type
           'console'
         end
@@ -61,7 +56,7 @@ module Selenium
           name ? super : @entry['method']
         end
 
-        # @deprecated Use #arguments, which converts them as Driver#execute_script converts results.
+        # @deprecated Use #arguments.
         def args
           deprecate('ConsoleMessage#args', 'ConsoleMessage#arguments')
           @entry['args']

@@ -32,8 +32,6 @@ module Selenium
 
         FRAME_LOOKUP_SANDBOX = 'selenium'
 
-        # @return [String] the browsing context commands act in: the window, or the frame switched to
-        # @raise [Error::UnsupportedOperationError] in a frame the browser could not identify
         def current_context
           return @current_context ||= window_handle if frame_parents.empty?
 
@@ -91,7 +89,6 @@ module Selenium
         end
 
         # Kept locally, since BiDi has no script timeout to ask the remote end for
-        # @return [Numeric, nil] seconds; nil when scripts may run indefinitely
         def script_timeout
           return @script_timeout if defined?(@script_timeout)
 

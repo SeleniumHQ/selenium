@@ -21,8 +21,7 @@ module Selenium
   module WebDriver
     class Script
       #
-      # A change to the DOM, given to handlers added with Script#add_dom_mutation_handler. A field the kind of change
-      # has no counterpart for, such as the old value of an attribute that was just added, is nil.
+      # A field the kind of change has no counterpart for, such as the old value of an attribute just added, is nil.
       #
       # @!attribute [r] kind
       #   @return [Symbol] :attributes, :child_list or :character_data

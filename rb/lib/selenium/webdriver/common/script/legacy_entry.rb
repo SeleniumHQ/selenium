@@ -22,7 +22,7 @@ module Selenium
     class Script
       #
       # The Struct API of the log entries that ConsoleMessage and JavaScriptError replace, kept for code written
-      # against them. The includer lists the members of its old entry in LEGACY_FIELDS.
+      # against them.
       #
       # @api private
       #
@@ -33,7 +33,6 @@ module Selenium
 
         # steep:ignore:start
         STRUCT_METHODS.each do |name|
-          # @deprecated Use the readers, such as #level.
           define_method(name) do |*args, &block|
             deprecate("#{payload_name}##{name}", "the readers of #{payload_name}")
             legacy.public_send(name, *args, &block)

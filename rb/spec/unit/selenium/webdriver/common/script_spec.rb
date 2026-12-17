@@ -138,7 +138,6 @@ module Selenium
             .to raise_error(Error::JavascriptError, /Error: boom/)
         end
 
-        # A reply that takes this long, without the wait
         def reply_after(seconds)
           lambda do |_|
             raise Error::TimeoutError if connection.reply_limit && seconds > connection.reply_limit

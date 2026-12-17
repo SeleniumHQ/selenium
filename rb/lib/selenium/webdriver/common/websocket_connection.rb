@@ -119,8 +119,7 @@ module Selenium
       # Callables given each command's payload before it is sent; one may raise to refuse it
       attr_reader :before_send
 
-      # Replaces how long the commands sent in the block wait for a reply, in seconds; nil waits indefinitely.
-      # Kept per thread, since callbacks send commands from their own threads meanwhile.
+      # The limit is kept per thread, since callbacks send commands from their own threads meanwhile
       def reply_within(seconds)
         previous = Thread.current[:selenium_reply_limit]
         Thread.current[:selenium_reply_limit] = seconds || Float::INFINITY

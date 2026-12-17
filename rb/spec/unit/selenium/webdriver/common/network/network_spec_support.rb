@@ -107,7 +107,6 @@ module Selenium
 
         private
 
-        # An error or a result can be a callable, which is given the command's params
         def answer(value, payload) = value.respond_to?(:call) ? value.call(payload[:params]) : value
       end
 

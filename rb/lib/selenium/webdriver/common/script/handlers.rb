@@ -22,15 +22,7 @@ require 'securerandom'
 module Selenium
   module WebDriver
     class Script
-      #
-      # Holds the event handlers of Script. Each handler has a subscription of its own, limited to its window or user
-      # context when it has one, and cancelled by id when it is removed. Console and error handlers share the log.entryAdded listener;
-      # handlers fed by a page-side script each have a channel of their own on the script.message listener, and a
-      # preload script that re-arms it on later loads. A handler that raises is logged, and the others still run.
-      #
       # @api private
-      #
-
       class Handlers
         Handler = Data.define(:kind, :block, :window_handle, :subscription, :channel, :preload)
         private_constant :Handler
@@ -51,7 +43,6 @@ module Selenium
           @mutex = Mutex.new
         end
 
-        # @param kind [Symbol] :console_message or :javascript_error
         def add_log_handler(kind, window_handle, block)
           raise ArgumentError, 'a block is required to add a handler' unless block
 
@@ -60,8 +51,6 @@ module Selenium
           @mutex.synchronize { register(Handler.new(kind, block, window_handle, subscription, nil, nil)) }
         end
 
-        # Runs the source now in the windows of its scope and their frames, and with persistent: on each later load
-        # there. The source is called with a channel, which the page calls to emit a value to the block.
         def add_channel_handler(kind, source, block, window_handle:, sandbox:, persistent:)
           raise ArgumentError, 'a block is required to add a handler' unless block
 
@@ -83,7 +72,6 @@ module Selenium
           handle
         end
 
-        # A handle it does not hold is ignored
         def remove(kind, handle)
           handler = @mutex.synchronize do
             found = @handlers[handle]

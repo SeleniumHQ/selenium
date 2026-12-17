@@ -20,10 +20,6 @@
 module Selenium
   module WebDriver
     class Script
-      #
-      # An error the page did not catch, given to handlers added with Script#add_javascript_error_handler.
-      #
-
       class JavaScriptError
         include LegacyEntry
 
@@ -33,7 +29,7 @@ module Selenium
         attr_reader :message
         # @return [String, nil] one line per frame, innermost first
         attr_reader :stacktrace
-        # @return [String] always error
+        # @return [String]
         attr_reader :level
         # @return [Integer] milliseconds since the epoch
         attr_reader :timestamp
@@ -62,7 +58,6 @@ module Selenium
           lines.join("\n")
         end
 
-        # @return [String] always javascript
         def type
           'javascript'
         end

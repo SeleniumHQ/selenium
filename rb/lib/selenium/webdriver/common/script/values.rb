@@ -21,9 +21,8 @@ module Selenium
   module WebDriver
     class Script
       #
-      # Converts script arguments to BiDi values and results back, as Driver#execute_script converts them: arguments
-      # are serialized as for a Classic command, and a result is cloned as a Classic driver clones it before sending,
-      # then unwrapped by the same code.
+      # Converts script arguments and results as the WebDriver specification's Execute Script does: a result is cloned
+      # in the page by the specification's algorithm, then unwrapped by the code that unwraps a Classic result.
       #
       # @api private
       #
@@ -31,14 +30,13 @@ module Selenium
       class Values
         # JSON has no NaN or Infinity, so execute_script returns them as null, and -0 as 0
         SPECIAL_NUMBERS = {'NaN' => nil, '-0' => 0, 'Infinity' => nil, '-Infinity' => nil}.freeze
-        # The collections a Classic driver clones to an array; BiDi does not mark the arguments object as one
         LISTS = %w[array nodelist htmlcollection].freeze
         ELEMENT_NODE = 1
         DOCUMENT_FRAGMENT_NODE = 11
         WINDOW_KEY = 'window-fcc6-11e5-b4f8-330a88ab9d7f'
         FRAME_KEY = 'frame-075b-4da1-b6ba-e579c2d3230a'
-        # Every window a page can reach, read in ways a cross-origin window allows. Each is listed once, since BiDi
-        # names the context of a repeated value only the first time.
+        # Read in ways a cross-origin window allows, and each listed once, since BiDi names the context of a repeated
+        # value only the first time
         REACHABLE_WINDOWS = <<~JS
           [...new Set([window, opener, ...(function tree(w) {
             return [w, ...Array.from({length: w.length}, (_, i) => tree(w[i])).flat()];
@@ -50,17 +48,12 @@ module Selenium
           @bridge = bridge
         end
 
-        # @param args [Array] serialized as Driver#execute_script serializes them
-        # @param target [BiDi::Protocol::Script::ContextTarget] where the script they are for runs
-        # @return [Array<BiDi::Protocol::Script::local_value>]
         def arguments(args, target)
           JSON.parse(JSON.generate(args)).map { |arg| local_value(arg, target) }
         end
 
-        # Awaits a thenable, as a Classic driver does, and leaves any other result unawaited, so a timeout of 0 lets it
-        # return. The arguments are cloned only to refuse what a Classic driver refuses before running the script, such as
-        # an element no longer on the page.
-        # @return [String] the declaration, returning its result cloned in the page
+        # Only a thenable is awaited, so a timeout of 0 lets any other result return. The arguments are cloned only to
+        # refuse, before the script runs, what a Classic driver refuses, such as an element no longer on the page.
         def cloning(declaration)
           <<~JS
             function () {
@@ -76,7 +69,6 @@ module Selenium
           JS
         end
 
-        # @return [String] the event script, calling its emit function with each value cloned in the page
         def emitting(source)
           <<~JS
             function () {
@@ -87,9 +79,6 @@ module Selenium
           JS
         end
 
-        # @param remote [BiDi::Protocol::Script::RemoteValue] what a declaration from #cloning returned
-        # @return what Driver#execute_script returns for the same result
-        # @raise [Error::WebDriverError] what execute_script raises for a result it cannot clone
         def result(remote)
           status, value = from_remote(remote)
           return value if status == 'success'
@@ -98,8 +87,6 @@ module Selenium
           raise error
         end
 
-        # @param remote [BiDi::Protocol::Script::RemoteValue, Hash] as typed, or as JSON
-        # @return what Driver#execute_script returns for the same value
         def from_remote(remote)
           @bridge.unwrap_script_result(clone(BiDi::Serialization::Record::Serializable.as_json(remote), [], {}))
         end
@@ -157,7 +144,6 @@ module Selenium
           BiDi::Serialization::Record::Serializable.as_json(Script.check(reply).result)
         end
 
-        # The JSON clone of the WebDriver spec
         def clone(remote, ancestors, seen)
           remote = first_sent(remote, ancestors, seen)
           value = remote['value']
