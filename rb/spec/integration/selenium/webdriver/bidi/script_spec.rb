@@ -96,7 +96,6 @@ module Selenium
 
         it 'includes console message arguments',
            pending_if: {browser_family: :safari,
-                        exception: {class: RSpec::Expectations::ExpectationNotMetError, message: /got: nil/},
                         reason: 'Safari console log entries have no args'} do
           expect(console_log_entries.first.args).to eq [
             {'type' => 'string', 'value' => 'Hello, world!'}
@@ -105,16 +104,12 @@ module Selenium
 
         it 'reports console message timestamps as integers',
            pending_if: {browser_family: :safari,
-                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
-                                    message: /\.integer\?` to be truthy/},
                         reason: 'Safari log entry timestamps are floats'} do
           expect(console_log_entries.first.timestamp).to be_an_integer
         end
 
         it 'reports console message sources',
            pending_if: {browser_family: :safari,
-                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
-                                    message: /expected "" to include \{"context"/},
                         reason: 'Safari log entries have an empty source'} do
           expect(console_log_entries.first.source).to include(
             'context' => an_instance_of(String),
@@ -167,16 +162,12 @@ module Selenium
 
         it 'reports javascript error timestamps as integers',
            pending_if: {browser_family: :safari,
-                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
-                                    message: /\.integer\?` to be truthy/},
                         reason: 'Safari log entry timestamps are floats'} do
           expect(javascript_error_entries.first.timestamp).to be_an_integer
         end
 
         it 'reports javascript error sources',
            pending_if: {browser_family: :safari,
-                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
-                                    message: /expected "" to include \{"context"/},
                         reason: 'Safari log entries have an empty source'} do
           expect(javascript_error_entries.first.source).to include(
             'context' => an_instance_of(String),
@@ -186,8 +177,6 @@ module Selenium
 
         it 'includes javascript error stack traces',
            pending_if: {browser_family: :safari,
-                        exception: {class: RSpec::Expectations::ExpectationNotMetError,
-                                    message: /expected nil to match \{"callFrames"/},
                         reason: 'Safari javascript error log entries have no stack trace'} do
           expect(javascript_error_entries.first.stack_trace).to match(
             # Some browsers include stack traces from parts of the runtime, so we
