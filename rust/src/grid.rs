@@ -17,7 +17,7 @@
 
 use crate::config::ManagerConfig;
 use crate::downloads::parse_json_from_url;
-use crate::files::BrowserPath;
+use crate::files::{BrowserPath, collect_files_from_cache, find_latest_from_cache};
 use crate::metadata::{
     create_driver_metadata, get_driver_version_from_metadata, get_metadata, write_metadata,
 };
@@ -27,10 +27,11 @@ use anyhow::Error;
 use anyhow::anyhow;
 use reqwest::Client;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::mpsc;
 use std::sync::mpsc::{Receiver, Sender};
+use walkdir::DirEntry;
 
 pub const GRID_NAME: &str = "grid";
 const GRID_RELEASE: &str = "selenium-server";
@@ -57,6 +58,9 @@ impl GridManager {
         let browser_name = GRID_NAME;
         let driver_name = GRID_RELEASE;
         let mut config = ManagerConfig::default(browser_name, driver_name);
+        // Fall back to a cached jar only when no version is requested,
+        // because a named version must resolve to that exact jar.
+        config.fallback_driver_from_cache = driver_version.is_empty();
         config.driver_version = driver_version;
         let (tx, rx): (Sender<String>, Receiver<String>) = mpsc::channel();
         Ok(Box::new(GridManager {
@@ -298,7 +302,126 @@ impl SeleniumManager for GridManager {
         false
     }
 
+    // The cached Grid artifact is a jar with the version in its name,
+    // e.g. <cache>/grid/4.54.0/selenium-server-4.54.0.jar. The shared matcher
+    // expects the driver name plus the binary extension, which is
+    // "selenium-server" on Linux and "selenium-server.exe" on Windows, so it
+    // only finds the jar on macOS, where the name match is "contains".
+    // This manager matches the jar by name and extension instead.
+    fn is_driver(&self, entry: &DirEntry) -> bool {
+        let prefix = format!("{GRID_RELEASE}-");
+        let suffix = format!(".{GRID_EXTENSION}");
+        let is_grid_jar = entry
+            .file_name()
+            .to_str()
+            .map(|name| name.starts_with(&prefix) && name.ends_with(&suffix))
+            .unwrap_or(false);
+
+        entry.path().is_file() && is_grid_jar
+    }
+
+    // The shared cache lookup takes the last file of a lexicographic walk, so
+    // it ranks 4.9.0 above 4.54.0. This manager compares numeric versions
+    // instead and accepts a jar only when its file name matches its stable
+    // parent directory version.
+    fn find_best_driver_from_cache(&self) -> Result<Option<PathBuf>, Error> {
+        // Keep the cache scan inside the Grid subtree.
+        let grid_cache_path = self
+            .get_cache_path()?
+            .unwrap_or_default()
+            .join(self.get_browser_name());
+        let jars = collect_files_from_cache(&grid_cache_path, |entry| self.is_driver(entry));
+
+        let mut best: Option<(Vec<u64>, PathBuf)> = None;
+        for jar in jars {
+            let Some(dir_version) = jar.parent().and_then(version_from_dir_name) else {
+                continue;
+            };
+            let Some(file_name) = jar.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if version_from_jar_name(file_name).as_ref() != Some(&dir_version) {
+                continue;
+            }
+
+            let is_newer = match &best {
+                Some((best_version, _)) => &dir_version > best_version,
+                None => true,
+            };
+
+            if is_newer {
+                best = Some((dir_version, jar));
+            }
+        }
+
+        if let Some((_, jar)) = best {
+            return Ok(Some(jar));
+        }
+
+        // Keep the old behaviour for a jar outside a version-named directory,
+        // while never returning a jar from a SNAPSHOT directory.
+        find_latest_from_cache(&grid_cache_path, |entry| {
+            self.is_driver(entry)
+                // The ranked pass above already checks a jar in a version-named directory
+                // against its file-name version. The legacy pass must skip those
+                // directories, or it could return a jar the ranked pass rejected.
+                && entry
+                    .path()
+                    .parent()
+                    .and_then(version_from_dir_name)
+                    .is_none()
+                && !entry.path().parent().is_some_and(is_snapshot_dir)
+                && !entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.contains(SNAPSHOT))
+        })
+    }
+
     fn get_snap_path(&self) -> Option<PathBuf> {
         None
     }
+}
+
+fn is_snapshot_dir(dir: &Path) -> bool {
+    dir.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with(SNAPSHOT))
+}
+
+// A cache directory is named after the version, for example "4.54.0" or, for
+// a nightly build, "4.54.0-SNAPSHOT". Return the numeric parts for stable
+// directories only, so snapshot builds are excluded from cache ranking.
+fn version_from_dir_name(dir: &Path) -> Option<Vec<u64>> {
+    if is_snapshot_dir(dir) {
+        return None;
+    }
+
+    let name = dir.file_name()?.to_str()?;
+    let parts = name
+        .split('.')
+        .map(|part| part.parse::<u64>().ok())
+        .collect::<Option<Vec<u64>>>()?;
+
+    if parts.is_empty() {
+        return None;
+    }
+
+    Some(parts)
+}
+
+fn version_from_jar_name(name: &str) -> Option<Vec<u64>> {
+    let prefix = format!("{GRID_RELEASE}-");
+    let suffix = format!(".{GRID_EXTENSION}");
+    let version = name.strip_prefix(&prefix)?.strip_suffix(&suffix)?;
+    let parts = version
+        .split('.')
+        .map(|part| part.parse::<u64>().ok())
+        .collect::<Option<Vec<u64>>>()?;
+
+    if parts.is_empty() {
+        return None;
+    }
+
+    Some(parts)
 }

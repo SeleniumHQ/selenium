@@ -5,8 +5,8 @@ load("//:version.bzl", "VERSIONS")
 SE_VERSION = VERSIONS["dotnet"]
 
 SUPPORTED_DEVTOOLS_VERSIONS = [
-    "v155",
-    "v156",
+    "v158",
+    "v159",
     "v157",
 ]
 

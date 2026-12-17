@@ -39,8 +39,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.By;
+import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WindowType;
-import org.openqa.selenium.bidi.BiDiException;
 import org.openqa.selenium.bidi.module.BrowsingContextInspector;
 import org.openqa.selenium.bidi.module.Script;
 import org.openqa.selenium.testing.CloseExtraWindowsAfterTest;
@@ -309,7 +309,7 @@ class BrowsingContextInspectorTest extends JupiterTestBase {
                   ReadinessState.COMPLETE,
                   ofSeconds(1)))
           .as("Expect an exception due to navigation failure")
-          .isInstanceOf(BiDiException.class);
+          .isInstanceOf(WebDriverException.class);
 
       NavigationInfo navigationInfo = future.get(100, MILLISECONDS);
       assertThat(navigationInfo.getBrowsingContextId()).isEqualTo(context.getId());

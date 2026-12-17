@@ -36,6 +36,10 @@ module Selenium
 
       MAX_LOG_MESSAGE_SIZE = 9999
 
+      # JSON's default of 100 is reached by a script value only ~48 arrays deep. Much past 500, rendering
+      # a frame for the debug log can exhaust a thread's stack, which Ruby 4.0 does not survive.
+      MAX_JSON_NESTING = 500
+
       # websocket-ruby defaults to a 20MB limit and silently drops larger
       # frames, which can stall the listener. CDP payloads (e.g. large data:
       # URLs) can exceed that, so raise the ceiling for our connections.
@@ -49,12 +53,15 @@ module Selenium
         @callback_threads = ThreadGroup.new
 
         @callbacks_mtx = Mutex.new
+        @event_receiver_mtx = Mutex.new
         @messages_mtx = Mutex.new
         @closing_mtx = Mutex.new
+        @write_mtx = Mutex.new
 
         @closing = false
         @session_id = nil
         @url = url
+        @before_send = []
 
         apply_frame_size_limit
         process_handshake
@@ -73,6 +80,16 @@ module Selenium
           thread.join(0.5)
         rescue StandardError => e
           WebDriver.logger.debug "Failed to join thread during close: #{e.class}: #{e.message}", id: :ws
+        end
+      end
+
+      # The receiver of every event payload, attached by the first caller to pass a factory.
+      # Assigned before @closing is checked so a close racing the attach still closes it.
+      def event_receiver(&factory)
+        @event_receiver_mtx.synchronize do
+          @event_receiver ||= factory&.call
+          @event_receiver&.close if @closing
+          @event_receiver
         end
       end
 
@@ -99,6 +116,9 @@ module Selenium
         end
       end
 
+      # Callables given each command's payload before it is sent; one may raise to refuse it
+      attr_reader :before_send
+
       def send_cmd(**payload)
         # IOError to match what writing to an already-closed socket raises
         raise IOError, 'WebSocket connection is closed' if @closing
@@ -110,17 +130,10 @@ module Selenium
         end
 
         begin
+          before_send.each { |callable| callable.call(payload) }
           data = payload.merge(id: id)
           WebDriver.logger.debug('WebSocket ->', id: :ws) { data.to_s[...MAX_LOG_MESSAGE_SIZE] }
-          data = JSON.generate(data)
-          out_frame = WebSocket::Frame::Outgoing::Client.new(version: ws.version, data: data, type: 'text')
-
-          begin
-            socket.write(out_frame.to_s)
-          rescue *CONNECTION_ERRORS => e
-            raise e, "WebSocket is closed (#{e.class}: #{e.message})"
-          end
-
+          write_frame(JSON.generate(data))
           await_response(id)
         ensure
           @messages_mtx.synchronize do
@@ -138,6 +151,14 @@ module Selenium
 
       def pending_responses
         @pending_responses ||= {}
+      end
+
+      def write_frame(data)
+        out_frame = WebSocket::Frame::Outgoing::Client.new(version: ws.version, data: data, type: 'text')
+        # Listener threads send commands too, and a large frame can go out in more than one write
+        @write_mtx.synchronize { socket.write(out_frame.to_s) }
+      rescue *CONNECTION_ERRORS => e
+        raise e, "WebSocket is closed (#{e.class}: #{e.message})"
       end
 
       def await_response(id)
@@ -192,6 +213,7 @@ module Selenium
         WebDriver.logger.debug "WebSocket socket closed: #{e.class}: #{e.message}", id: :ws
       ensure
         release_pending_responses
+        @event_receiver&.close
       end
 
       def process_incoming_frames
@@ -201,6 +223,7 @@ module Selenium
           message = process_frame(frame)
           next unless message['method']
 
+          @event_receiver&.receive(message['method'], message['params'])
           @messages_mtx.synchronize { callbacks[message['method']].dup }.each do |callback|
             @callback_threads.add(callback_thread(message['params'], &callback))
           end
@@ -234,7 +257,15 @@ module Selenium
         # Firefox will periodically fail on unparsable empty frame
         return {} if message.empty?
 
-        msg = JSON.parse(message)
+        begin
+          msg = JSON.parse(message, max_nesting: MAX_JSON_NESTING)
+        rescue JSON::ParserError => e
+          WebDriver.logger.error("Dropped a WebSocket frame that could not be parsed (#{e.class})", id: :ws)
+          WebDriver.logger.debug('WebSocket <- unparsed', id: :ws) do
+            "#{e.message[...MAX_LOG_MESSAGE_SIZE].inspect} #{message[...MAX_LOG_MESSAGE_SIZE].inspect}"
+          end
+          return {}
+        end
         if msg.key?('id')
           @messages_mtx.synchronize do
             # Replies to commands that already timed out are dropped so they don't accumulate
@@ -253,6 +284,7 @@ module Selenium
         Thread.new do
           Thread.current.abort_on_exception = false
           Thread.current.report_on_exception = false
+          ListenerErrors.listener_thread!
           next if @closing
 
           yield params

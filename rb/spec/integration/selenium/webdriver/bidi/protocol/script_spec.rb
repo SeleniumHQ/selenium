@@ -25,8 +25,6 @@ module Selenium
     class BiDi
       module Protocol
         describe Script, skip_unless: {bidi: true, reason: 'only executed when bidi is enabled'} do
-          after { |example| reset_driver!(example: example) }
-
           let(:script) { described_class.new(driver) }
 
           def target(context = driver.window_handle, sandbox: nil)
@@ -45,9 +43,7 @@ module Selenium
             )
           end
 
-          describe '#add_preload_script',
-                   pending_if: {browser_family: :safari,
-                                reason: 'Safari script.addPreloadScript result fails strict deserialization'} do
+          describe '#add_preload_script' do
             it 'runs a preload script in future documents' do
               result = script.add_preload_script(
                 function_declaration: "() => { window.__ruby_bidi_preload = 'installed'; }"
@@ -83,7 +79,7 @@ module Selenium
 
           describe '#call_function' do
             it 'calls a function with local value arguments',
-               pending_if: {browser_family: :safari,
+               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
                             reason: 'Safari remote value fails deserialization'} do
               result = script.call_function(
                 function_declaration: '(left, right) => left + right',
@@ -117,8 +113,11 @@ module Selenium
 
           describe '#disown',
                    pending_if: {browser_family: :safari,
-                                reason: 'Safari remote value fails deserialization'} do
-            it 'disowns a remote handle' do
+                                exception: {class: RSpec::Expectations::ExpectationNotMetError,
+                                            message: /expected UNSET to be a kind of String/},
+                                reason: 'Safari returns no handle for root-owned remote values'} do
+            # Without a handle there is nothing to disown, so stop at the first failure
+            it 'disowns a remote handle', aggregate_failures: false do
               result = evaluate('({answer: 42})', result_ownership: :root)
               handle = result.result.handle
 
@@ -137,7 +136,7 @@ module Selenium
             end
 
             it 'awaits promises and accepts serialization options',
-               pending_if: {browser_family: :safari,
+               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
                             reason: 'Safari remote value fails deserialization'} do
               result = evaluate(
                 'Promise.resolve({name: "ruby", nested: {hidden: true}})',
@@ -173,9 +172,7 @@ module Selenium
             end
           end
 
-          describe '#remove_preload_script',
-                   pending_if: {browser_family: :safari,
-                                reason: 'Safari script.addPreloadScript result fails strict deserialization'} do
+          describe '#remove_preload_script' do
             it 'removes a preload script before future navigations' do
               result = script.add_preload_script(
                 function_declaration: '() => { window.__ruby_bidi_removed_preload = true; }'

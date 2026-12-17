@@ -8,8 +8,8 @@ require 'net/http'
 JAVA_RELEASE_TARGETS = %w[
   //java/src/org/openqa/selenium/chrome:chrome.publish
   //java/src/org/openqa/selenium/chromium:chromium.publish
-  //java/src/org/openqa/selenium/devtools/v155:v155.publish
-  //java/src/org/openqa/selenium/devtools/v156:v156.publish
+  //java/src/org/openqa/selenium/devtools/v158:v158.publish
+  //java/src/org/openqa/selenium/devtools/v159:v159.publish
   //java/src/org/openqa/selenium/devtools/v157:v157.publish
   //java/src/org/openqa/selenium/devtools/latest:latest.publish
   //java/src/org/openqa/selenium/edge:edge.publish
@@ -581,7 +581,7 @@ task :format do
 end
 
 # ErrorProne runs at build time, SpotBugs runs as test targets in RBE
-desc 'Run Java linter (docs only, other linting happens during build/test)'
+desc 'Run Java linter (google-java-format; other linting happens during build/test)'
 task :lint do
-  Rake::Task['java:docs_generate'].invoke
+  Rake::Task['java:format'].invoke
 end

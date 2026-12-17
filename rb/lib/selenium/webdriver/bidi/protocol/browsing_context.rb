@@ -96,7 +96,8 @@ module Selenium
             original_opener: {wire_key: 'originalOpener', nullable: true, primitive: 'string'},
             url: {wire_key: 'url', primitive: 'string'},
             user_context: {wire_key: 'userContext', primitive: 'string'},
-            parent: {wire_key: 'parent', required: false, nullable: true, primitive: 'string'}
+            parent: {wire_key: 'parent', required: false, nullable: true, primitive: 'string'},
+            title: {wire_key: 'title', required: false, primitive: 'string'}
           )
 
           # @api private
@@ -110,6 +111,7 @@ module Selenium
             url: {wire_key: 'url', primitive: 'string'},
             user_context: {wire_key: 'userContext', primitive: 'string'},
             parent: {wire_key: 'parent', required: false, nullable: true, primitive: 'string'},
+            title: {wire_key: 'title', required: false, primitive: 'string'},
             moz_name: {wire_key: 'moz:name', required: false, primitive: 'string'},
             moz_scope: {wire_key: 'moz:scope', required: false, enum: 'BrowsingContext::MOZ_SCOPE'}
           )
@@ -654,6 +656,7 @@ module Selenium
             url: {wire_key: 'url', primitive: 'string'},
             user_context: {wire_key: 'userContext', primitive: 'string'},
             parent: {wire_key: 'parent', required: false, nullable: true, primitive: 'string'},
+            title: {wire_key: 'title', required: false, primitive: 'string'},
             has_planned_navigation: {wire_key: 'hasPlannedNavigation', required: false, primitive: 'boolean'}
           )
 
@@ -902,6 +905,104 @@ module Selenium
           def traverse_history(context:, delta:)
             params = TraverseHistoryParameters.new(context: context, delta: delta)
             execute(cmd: 'browsingContext.traverseHistory', params: params)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-contextCreated
+          def add_context_created_listener(&block)
+            add_listener('browsingContext.contextCreated', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-contextDestroyed
+          def add_context_destroyed_listener(&block)
+            add_listener('browsingContext.contextDestroyed', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-domContentLoaded
+          def add_dom_content_loaded_listener(&block)
+            add_listener('browsingContext.domContentLoaded', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-downloadEnd
+          def add_download_end_listener(&block)
+            add_listener('browsingContext.downloadEnd', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-downloadWillBegin
+          def add_download_will_begin_listener(&block)
+            add_listener('browsingContext.downloadWillBegin', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-fragmentNavigated
+          def add_fragment_navigated_listener(&block)
+            add_listener('browsingContext.fragmentNavigated', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-historyUpdated
+          def add_history_updated_listener(&block)
+            add_listener('browsingContext.historyUpdated', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-load
+          def add_load_listener(&block)
+            add_listener('browsingContext.load', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-navigationAborted
+          def add_navigation_aborted_listener(&block)
+            add_listener('browsingContext.navigationAborted', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-navigationCommitted
+          def add_navigation_committed_listener(&block)
+            add_listener('browsingContext.navigationCommitted', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-navigationFailed
+          def add_navigation_failed_listener(&block)
+            add_listener('browsingContext.navigationFailed', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-navigationStarted
+          def add_navigation_started_listener(&block)
+            add_listener('browsingContext.navigationStarted', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-userPromptClosed
+          def add_user_prompt_closed_listener(&block)
+            add_listener('browsingContext.userPromptClosed', &block)
+          end
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#event-browsingContext-userPromptOpened
+          def add_user_prompt_opened_listener(&block)
+            add_listener('browsingContext.userPromptOpened', &block)
           end
 
           # @api private

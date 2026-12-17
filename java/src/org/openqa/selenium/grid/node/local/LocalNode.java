@@ -83,6 +83,7 @@ import org.openqa.selenium.MutableCapabilities;
 import org.openqa.selenium.NoSuchSessionException;
 import org.openqa.selenium.PersistentCapabilities;
 import org.openqa.selenium.RetrySessionRequestException;
+import org.openqa.selenium.SessionNotCreatedException;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.concurrent.GuardedRunnable;
 import org.openqa.selenium.events.EventBus;
@@ -112,7 +113,6 @@ import org.openqa.selenium.grid.node.NodeCommandInterceptor;
 import org.openqa.selenium.grid.node.SessionFactory;
 import org.openqa.selenium.grid.node.config.NodeOptions;
 import org.openqa.selenium.grid.security.Secret;
-import org.openqa.selenium.internal.Debug;
 import org.openqa.selenium.internal.Either;
 import org.openqa.selenium.internal.Require;
 import org.openqa.selenium.io.FileHandler;
@@ -399,7 +399,7 @@ public class LocalNode extends Node implements Closeable {
           }
         }
       } else {
-        LOG.log(Debug.getDebugLogLevel(), "Received stop session notification with null values");
+        LOG.log(Level.FINE, "Received stop session notification with null values");
         span.setStatus(Status.INVALID_ARGUMENT);
         span.addEvent("Received stop session notification with null values", attributeMap);
       }
@@ -547,6 +547,15 @@ public class LocalNode extends Node implements Closeable {
                     + "Cannot accept new sessions."));
       }
 
+      Capabilities desiredCaps = sessionRequest.getDesiredCapabilities();
+      boolean bidiRequested = SessionSlot.isBiDiRequested(desiredCaps);
+      Optional<String> bidiUnavailable = bidiUnavailableReason(bidiRequested, desiredCaps);
+      if (bidiUnavailable.isPresent()) {
+        span.setAttribute(AttributeKey.ERROR.getKey(), true);
+        span.setStatus(Status.INVALID_ARGUMENT.withDescription(bidiUnavailable.get()));
+        return Either.left(new SessionNotCreatedException(bidiUnavailable.get()));
+      }
+
       // Atomically check and reserve a session slot to prevent exceeding maxSessionCount
       // This fixes the race condition where multiple threads could pass the count check
       int currentCount = reservedOrActiveSessionCount.incrementAndGet();
@@ -565,8 +574,10 @@ public class LocalNode extends Node implements Closeable {
       // Identify possible slots to use as quickly as possible to enable concurrent session starting
       // Uses lock-free tryReserve() for better concurrency - no global lock needed
       SessionSlot slotToUse = null;
-      Capabilities desiredCaps = sessionRequest.getDesiredCapabilities();
       for (SessionSlot factory : factories) {
+        if (bidiRequested && !factory.isSupportingBiDi()) {
+          continue;
+        }
         if (factory.tryReserve(desiredCaps)) {
           slotToUse = factory;
           break;
@@ -702,6 +713,20 @@ public class LocalNode extends Node implements Closeable {
       lock.unlock();
       checkSessionCount();
     }
+  }
+
+  private Optional<String> bidiUnavailableReason(boolean bidiRequested, Capabilities capabilities) {
+    if (!bidiRequested) {
+      return Optional.empty();
+    }
+    String prefix = "WebDriver BiDi was requested (webSocketUrl: true) but Node " + externalUri;
+    if (!bidiEnabled) {
+      return Optional.of(prefix + " has BiDi disabled (--enable-bidi false)");
+    }
+    if (factories.stream().noneMatch(slot -> slot.isSupportingBiDi() && slot.test(capabilities))) {
+      return Optional.of(prefix + " has no slot matching the request that supports BiDi");
+    }
+    return Optional.empty();
   }
 
   private boolean managedDownloadsRequested(Capabilities capabilities) {
@@ -850,11 +875,18 @@ public class LocalNode extends Node implements Closeable {
       throw new NoSuchSessionException("Cannot find session with id: " + id);
     }
 
-    HttpResponse toReturn = executeWithInterceptors(id, req, () -> slot.execute(req));
-    if (req.getMethod() == DELETE && req.getUri().equals("/session/" + id)) {
-      stop(id);
+    try {
+      return executeWithInterceptors(id, req, () -> slot.execute(req));
+    } finally {
+      // Free the slot even if the driver call failed or the client disconnected mid-delete.
+      if (req.getMethod() == DELETE && req.getUri().equals("/session/" + id)) {
+        try {
+          stop(id);
+        } catch (NoSuchSessionException ignored) {
+          // Already stopped by another path; keep the original outcome of the command.
+        }
+      }
     }
-    return toReturn;
   }
 
   private HttpResponse executeWithInterceptors(
@@ -1303,6 +1335,13 @@ public class LocalNode extends Node implements Closeable {
     return gridUri;
   }
 
+  private Capabilities advertisedStereotype(SessionSlot slot) {
+    if (bidiEnabled) {
+      return slot.getStereotype();
+    }
+    return new PersistentCapabilities(slot.getStereotype()).setCapability("se:bidiEnabled", false);
+  }
+
   @Override
   public NodeStatus getStatus() {
     Set<Slot> slots =
@@ -1311,7 +1350,14 @@ public class LocalNode extends Node implements Closeable {
               Instant lastStarted = Instant.EPOCH;
               Session session = null;
               if (!slot.isAvailable()) {
-                ActiveSession activeSession = slot.getSession();
+                ActiveSession activeSession;
+                try {
+                  activeSession = slot.getSession();
+                } catch (NoSuchSessionException e) {
+                  // The session stopped on another thread after isAvailable() was checked, so
+                  // the slot is free again.
+                  activeSession = null;
+                }
                 if (activeSession != null) {
                   lastStarted = activeSession.getStartTime();
                   session =
@@ -1325,7 +1371,10 @@ public class LocalNode extends Node implements Closeable {
               }
 
               return new Slot(
-                  new SlotId(getId(), slot.getId()), slot.getStereotype(), lastStarted, session);
+                  new SlotId(getId(), slot.getId()),
+                  advertisedStereotype(slot),
+                  lastStarted,
+                  session);
             })
             .collect(toUnmodifiableSet());
 
@@ -1415,10 +1464,7 @@ public class LocalNode extends Node implements Closeable {
   private boolean decrementSessionCount() {
     if (this.drainAfterSessions) {
       int remainingSessions = this.sessionCount.decrementAndGet();
-      LOG.log(
-          Debug.getDebugLogLevel(),
-          "{0} remaining sessions before draining Node",
-          remainingSessions);
+      LOG.log(Level.FINE, "{0} remaining sessions before draining Node", remainingSessions);
       return remainingSessions >= 0;
     }
     return true;
@@ -1432,7 +1478,7 @@ public class LocalNode extends Node implements Closeable {
     if (this.drainAfterSessions) {
       int remainingSessions = this.sessionCount.incrementAndGet();
       LOG.log(
-          Debug.getDebugLogLevel(),
+          Level.FINE,
           "Session creation failed, restored count. {0} remaining sessions before draining Node",
           remainingSessions);
     }

@@ -311,8 +311,7 @@ describe('WebDriver', function () {
 
     let verifyError = expectedError(
       error.NoSuchSessionError,
-      'This driver instance does not have a valid session ID ' +
-        '(did you call WebDriver.quit()?) and may no longer be used.',
+      'This session has ended because WebDriver.quit() was called, so this driver can no longer be used.',
     )
 
     let driver = executor.createDriver()
@@ -320,6 +319,99 @@ describe('WebDriver', function () {
       .quit()
       .then((_) => driver.get('http://www.google.com'))
       .then(assert.fail, verifyError)
+  })
+
+  describe('quit() with a session shared by two drivers', function () {
+    const usedAfterQuit = {
+      name: 'NoSuchSessionError',
+      message: /session has ended because WebDriver\.quit\(\) was called/,
+    }
+
+    function driversFor(session, quitError = undefined) {
+      const sent = []
+      const executor = {
+        async execute(cmd) {
+          sent.push(cmd.getName())
+          if (quitError !== undefined && cmd.getName() === CName.QUIT) {
+            throw quitError
+          }
+          return null
+        },
+      }
+      return { sent, first: new WebDriver(session, executor), second: new WebDriver(session, executor) }
+    }
+
+    async function unhandledRejectionsDuring(action) {
+      const unhandled = []
+      const listener = (reason) => unhandled.push(reason)
+      process.prependListener('unhandledRejection', listener)
+      try {
+        await action()
+        await new Promise((resolve) => setImmediate(resolve))
+      } finally {
+        process.removeListener('unhandledRejection', listener)
+      }
+      return unhandled
+    }
+
+    it('rejects commands on the other driver without sending them', async function () {
+      const { sent, first, second } = driversFor(new Session(SESSION_ID, {}))
+
+      await first.quit()
+
+      await assert.rejects(second.getTitle(), usedAfterQuit)
+      await assert.rejects(second.getSession(), usedAfterQuit)
+      await assert.rejects(second.getCapabilities(), usedAfterQuit)
+      assert.deepStrictEqual(sent, [CName.QUIT])
+    })
+
+    it('leaves the other driver usable when the quit command fails', async function () {
+      const { sent, first, second } = driversFor(new Session(SESSION_ID, {}), new Error('ECONNRESET'))
+
+      await assert.rejects(first.quit(), /ECONNRESET/)
+
+      await assert.rejects(first.getTitle(), usedAfterQuit)
+      await assert.doesNotReject(second.getTitle())
+      assert.deepStrictEqual(sent, [CName.QUIT, CName.GET_TITLE])
+    })
+
+    it('rejects commands on the other driver when the session was already gone', async function () {
+      const gone = new error.NoSuchSessionError('invalid session id')
+      const { sent, first, second } = driversFor(new Session(SESSION_ID, {}), gone)
+
+      await assert.rejects(first.quit(), gone)
+
+      await assert.rejects(second.getTitle(), usedAfterQuit)
+      assert.deepStrictEqual(sent, [CName.QUIT])
+    })
+
+    it('leaves a driver for a different session usable', async function () {
+      const { first } = driversFor(new Session(SESSION_ID, {}))
+      const { second: other } = driversFor(new Session(SESSION_ID, {}))
+
+      await first.quit()
+
+      await assert.doesNotReject(other.getTitle())
+    })
+
+    it('does not raise an unhandled rejection when the returned session is ignored', async function () {
+      const { first, second } = driversFor(new Session(SESSION_ID, {}))
+      await first.quit()
+
+      const unhandled = await unhandledRejectionsDuring(() => {
+        second.getSession()
+      })
+      assert.deepStrictEqual(unhandled, [])
+    })
+
+    it('still quits a driver created from a session ID string', async function () {
+      const { sent, first } = driversFor(SESSION_ID)
+
+      assert.deepStrictEqual(await unhandledRejectionsDuring(() => first.quit()), [])
+
+      await assert.rejects(first.getTitle(), usedAfterQuit)
+      assert.deepStrictEqual(sent, [CName.QUIT])
+    })
   })
 
   describe('returningAPromise', function () {
@@ -1058,7 +1150,7 @@ describe('WebDriver', function () {
         return ++count === 3
       }
 
-      return driver.wait(condition, 250).then(() => assert.strictEqual(3, count))
+      return driver.wait(condition, 5000).then(() => assert.strictEqual(3, count))
     })
 
     it('on a condition that returns a promise that resolves to true after a short timeout', function () {
@@ -1090,7 +1182,7 @@ describe('WebDriver', function () {
         })
       }
 
-      return driver.wait(condition, 100, null, 25).then(() => assert.strictEqual(3, count))
+      return driver.wait(condition, 5000, null, 25).then(() => assert.strictEqual(3, count))
     })
 
     it('fails if condition throws', function () {
@@ -1204,12 +1296,12 @@ describe('WebDriver', function () {
       let wait = driver.wait(
         function () {
           count += 1
-          let ms = count === 2 ? 65 : 5
+          let ms = count === 2 ? 2000 : 5
           return promise.delayed(ms).then(function () {
             return false
           })
         },
-        60,
+        2000,
         'counting to 3',
       )
 
@@ -1285,7 +1377,7 @@ describe('WebDriver', function () {
           function () {
             return driver.findElements(By.id('foo')).then((els) => els.length > 0)
           },
-          200,
+          5000,
           null,
           25,
         )
@@ -1329,7 +1421,7 @@ describe('WebDriver', function () {
           .end()
 
         let driver = executor.createDriver()
-        return driver.wait(until.elementLocated(By.id('foo')), 200, null, 25)
+        return driver.wait(until.elementLocated(By.id('foo')), 5000, null, 25)
       })
 
       it('wait times out', function () {

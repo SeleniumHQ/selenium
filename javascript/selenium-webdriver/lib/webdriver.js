@@ -40,7 +40,7 @@ const cdpTargets = ['page', 'browser']
 const { Credential } = require('./virtual_authenticator')
 const webElement = require('./webelement')
 const { isObject } = require('./util')
-const { getBidiConnection, closeBidiConnection } = require('./bidi_connection')
+const { openBidiConnection, getBidiConnection, closeBidiConnection } = require('./bidi_connection')
 const { PinnedScript } = require('./pinnedScript')
 const JSZip = require('jszip')
 const Script = require('./script')
@@ -653,6 +653,16 @@ function filterNonW3CCaps(capabilities) {
   return newCaps
 }
 
+// Shared because Builder#build() and the driver it resolves to are separate
+// WebDriver objects for the same session, and quitting either ends it for both.
+const endedSessions = new WeakSet()
+
+function sessionEndedError() {
+  return new error.NoSuchSessionError(
+    'This session has ended because WebDriver.quit() was called, so this driver can no longer be used.',
+  )
+}
+
 /**
  * Each WebDriver instance provides automated control over a browser session.
  *
@@ -727,9 +737,12 @@ class WebDriver {
    * @param {(function(this: void): ?)=} onQuit A callback to invoke when
    *    the newly created session is terminated. This should be used to clean
    *    up any resources associated with the session.
+   * @param {Object=} clientConfig The client settings, as described by
+   *     {@link ./index.Builder#usingClientConfig}. The HTTP
+   *     timeouts do not apply to a preconfigured executor.
    * @return {!WebDriver} The driver for the newly created session.
    */
-  static createSession(executor, capabilities, onQuit = undefined) {
+  static createSession(executor, capabilities, onQuit = undefined, clientConfig = undefined) {
     let cmd = new command.Command(command.Name.NEW_SESSION)
 
     // For W3C remote ends.
@@ -738,7 +751,10 @@ class WebDriver {
       alwaysMatch: filterNonW3CCaps(capabilities),
     })
 
-    let session = executeCommand(executor, cmd)
+    let session = executeCommand(executor, cmd).then(async (s) => {
+      await openBidiConnection(s, clientConfig)
+      return s
+    })
     if (typeof onQuit === 'function') {
       session = session.catch((err) => {
         return Promise.resolve(onQuit.call(void 0)).then((_) => {
@@ -751,7 +767,7 @@ class WebDriver {
 
   /** @override */
   async execute(command) {
-    command.setParameter('sessionId', this.session_)
+    command.setParameter('sessionId', this.getSession())
 
     let parameters = await toWireValue(command.getParameters())
     command.setParameters(parameters)
@@ -771,29 +787,57 @@ class WebDriver {
 
   /** @override */
   getSession() {
-    return this.session_
+    const session = this.session_.then((s) => {
+      if (endedSessions.has(s)) {
+        throw sessionEndedError()
+      }
+      return s
+    })
+    // Only want the session rejection to bubble if accessed.
+    session.catch(function () {})
+    return session
   }
 
   /** @override */
   getCapabilities() {
-    return this.session_.then((s) => s.getCapabilities())
+    return this.getSession().then((s) => s.getCapabilities())
   }
 
   /** @override */
   quit() {
-    let result = this.execute(new command.Command(command.Name.QUIT))
+    const session = this.session_
+    // If the command fails the session may still be open, so other drivers can keep using it.
+    let ended = false
+    let result = this.execute(new command.Command(command.Name.QUIT)).then(
+      () => {
+        ended = true
+      },
+      (err) => {
+        ended = err instanceof error.NoSuchSessionError
+        throw err
+      },
+    )
     // Delete our session ID when the quit command finishes; this will allow us
     // to throw an error when attempting to use a driver post-quit.
     return promise.finally(result, () => {
-      this.session_ = Promise.reject(
-        new error.NoSuchSessionError(
-          'This driver instance does not have a valid session ID ' +
-            '(did you call WebDriver.quit()?) and may no longer be used.',
-        ),
-      )
+      this.session_ = Promise.reject(sessionEndedError())
 
       // Only want the session rejection to bubble if accessed.
       this.session_.catch(function () {})
+
+      // Not awaited: the session is already torn down by this point, so
+      // closing our end of the socket doesn't need to gate quit() completing.
+      // Closed before onQuit_, whose early return would leave the socket open.
+      session.then(
+        (s) => {
+          // A driver can also be created from a bare session ID, which a WeakSet rejects.
+          if (ended && isObject(s)) {
+            endedSessions.add(s)
+          }
+          return closeBidiConnection(s)
+        },
+        () => {},
+      )
 
       if (this.onQuit_) {
         return this.onQuit_.call(void 0)
@@ -806,10 +850,6 @@ class WebDriver {
       if (this._cdpWsConnection !== undefined) {
         this._cdpWsConnection.close()
       }
-
-      // Not awaited: the session is already torn down by this point, so
-      // closing our end of the socket doesn't need to gate quit() completing.
-      closeBidiConnection(this)
     })
   }
 
@@ -1884,7 +1924,7 @@ class WebDriver {
  * @function
  * @name WebDriver#getBidi
  * @returns {Promise<import('../bidi')>} A promise resolving to this session's raw
- *     BiDi connection, opened on first access and reused afterward.
+ *     BiDi connection.
  */
 // Object.defineProperty, not `WebDriver.prototype.getBidi = function () {...}`:
 // a plain assignment creates an enumerable property, but a method declared in

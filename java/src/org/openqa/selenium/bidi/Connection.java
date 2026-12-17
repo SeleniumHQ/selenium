@@ -18,7 +18,6 @@
 package org.openqa.selenium.bidi;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static org.openqa.selenium.internal.Debug.getDebugLogLevel;
 import static org.openqa.selenium.json.Json.MAP_TYPE;
 import static org.openqa.selenium.remote.http.HttpMethod.GET;
 
@@ -26,8 +25,10 @@ import java.io.Closeable;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -47,6 +48,7 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 import org.openqa.selenium.Beta;
 import org.openqa.selenium.WebDriverException;
+import org.openqa.selenium.bidi.protocol.errors.BiDiErrors;
 import org.openqa.selenium.internal.Either;
 import org.openqa.selenium.internal.Require;
 import org.openqa.selenium.json.Json;
@@ -84,6 +86,38 @@ public class Connection implements Closeable {
 
     this.client = client;
     this.socket = this.client.openSocket(new HttpRequest(GET, url), new Listener());
+  }
+
+  // Carries an error response to sendAndWait, which builds the typed exception on the caller's
+  // thread so its stack trace shows where the command was sent from rather than the socket
+  // listener. A caller of send() gets this BiDiException as-is.
+  private static final class ErrorResponse extends BiDiException {
+
+    private static final Set<String> MESSAGE_FIELDS = Set.of("type", "id", "error", "message");
+
+    private final String code;
+    // Fields such as the remote stacktrace are only shown as additional information, so the
+    // diagnostics the browser sent survive the conversion to a typed exception.
+    private final Map<String, String> details = new LinkedHashMap<>();
+
+    private ErrorResponse(Map<String, Object> response) {
+      super(response.get("error") + ": " + response.get("message"));
+      this.code = String.valueOf(response.get("error"));
+      response.forEach((key, value) -> {
+        if (value != null && !MESSAGE_FIELDS.contains(key)) {
+          details.put(key, value instanceof String ? (String) value : JSON.toJson(value));
+        }
+      });
+      details.forEach(this::addInfo);
+    }
+
+    private WebDriverException toException() {
+      String message = String.valueOf(getRawMessage());
+      WebDriverException typed = BiDiErrors.fromCode(code, message);
+      WebDriverException thrown = typed != null ? typed : new BiDiException(message);
+      details.forEach(thrown::addInfo);
+      return thrown;
+    }
   }
 
   private static class NamedConsumer<X> implements Consumer<X> {
@@ -148,7 +182,7 @@ public class Connection implements Closeable {
     try (JsonOutput out = JSON.newOutput(json).writeClassName(false)) {
       out.write(serialized);
     }
-    LOG.log(getDebugLogLevel(), "-> {0}", json);
+    LOG.log(Level.FINE, "-> {0}", json);
     socket.sendText(json);
 
     if (!command.getSendsResponse()) {
@@ -169,6 +203,9 @@ public class Connection implements Closeable {
       Throwable cause = e;
       if (e.getCause() != null) {
         cause = e.getCause();
+      }
+      if (cause instanceof ErrorResponse) {
+        throw ((ErrorResponse) cause).toException();
       }
       throw new BiDiException(cause);
     } catch (TimeoutException e) {
@@ -353,7 +390,7 @@ public class Connection implements Closeable {
     // value to the command's mapper and an event passes its "params" Map to the event's mapper;
     // neither re-parses the message text.
     String asString = String.valueOf(data);
-    LOG.log(getDebugLogLevel(), "<- {0}", asString);
+    LOG.log(Level.FINE, "<- {0}", asString);
 
     Map<String, Object> raw = JSON.toType(asString, MAP_TYPE);
     if (raw.get("id") instanceof Number
@@ -374,7 +411,7 @@ public class Connection implements Closeable {
     }
 
     if (rawDataMap.get("error") != null) {
-      consumer.accept(Either.left(new WebDriverException(JSON.toJson(rawDataMap))));
+      consumer.accept(Either.left(new ErrorResponse(rawDataMap)));
     } else {
       consumer.accept(Either.right(rawDataMap.get("result")));
     }
@@ -382,7 +419,7 @@ public class Connection implements Closeable {
 
   private void handleEventResponse(Map<String, Object> rawDataMap) {
     LOG.log(
-        getDebugLogLevel(),
+        Level.FINE,
         () ->
             String.format(
                 "Method %s called with %s callbacks available",
@@ -413,7 +450,7 @@ public class Connection implements Closeable {
       eventCallbacks.entrySet().stream()
           .filter(event -> {
             LOG.log(
-                getDebugLogLevel(),
+                Level.FINE,
                 "Matching {0} with {1}",
                 new Object[] {rawDataMap.get("method"), event.getKey().getMethod()});
             return rawDataMap.get("method").equals(event.getKey().getMethod());
@@ -434,7 +471,7 @@ public class Connection implements Closeable {
               @SuppressWarnings("unchecked")
               Consumer<Object> obj = (Consumer<Object>) action;
               LOG.log(
-                  getDebugLogLevel(),
+                  Level.FINE,
                   "Calling callback for {0} using {1} being passed {2}",
                   new Object[] {event.getKey(), obj, finalValue});
               obj.accept(finalValue);

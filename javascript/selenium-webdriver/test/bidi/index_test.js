@@ -18,9 +18,12 @@
 'use strict'
 
 const assert = require('node:assert')
+const http = require('node:http')
 const net = require('node:net')
+const sinon = require('sinon')
 const { WebSocketServer } = require('ws')
 const BiDi = require('selenium-webdriver/bidi')
+const error = require('selenium-webdriver/lib/error')
 const { Domain, event, DOMAIN_TOKEN } = require('selenium-webdriver/bidi/domain')
 const { defineRecord } = require('selenium-webdriver/bidi/serialization/record')
 
@@ -100,7 +103,8 @@ function startSubscribeWithoutIdServer() {
 // exercise the close()-during-connect path deterministically.
 function startStallingServer() {
   return new Promise((resolve) => {
-    const server = net.createServer(() => {})
+    // Reading lets the server notice when the client disconnects.
+    const server = net.createServer((socket) => socket.resume())
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address()
       resolve({ server, url: `ws://127.0.0.1:${port}` })
@@ -416,7 +420,11 @@ describe('BiDi addCallback', function () {
       const subscription = await failingBidi.addCallback('log.entryAdded', (params) => received.push(params))
 
       // First attempt: the server rejects the unsubscribe.
-      await assert.rejects(subscription.unsubscribe(), /unknown error: unsubscribe failed/)
+      await assert.rejects(subscription.unsubscribe(), (err) => {
+        assert.strictEqual(err.constructor, error.WebDriverError)
+        assert.strictEqual(err.message, 'unknown error: unsubscribe failed')
+        return true
+      })
       assert.strictEqual(unsubscribeAttempts, 1)
 
       // Local delivery must still work — the failed attempt must not have torn
@@ -479,7 +487,11 @@ describe('BiDi addCallback', function () {
       await errorBidi.waitForConnection()
       await assert.rejects(
         errorBidi.addCallback('log.entryAdded', () => {}),
-        /unknown command: not implemented/,
+        (err) => {
+          assert.ok(err instanceof error.UnknownCommandError, `expected UnknownCommandError, got ${err}`)
+          assert.strictEqual(err.message, 'unknown command: not implemented')
+          return true
+        },
       )
     } finally {
       await errorBidi.close()
@@ -549,5 +561,58 @@ describe('BiDi addCallback', function () {
 
     assert.strictEqual(received.length, 0)
     assert.ok(warnings.some((w) => w.name === 'BiDiEventHandlerWarning'))
+  })
+})
+
+describe('BiDi timeouts', function () {
+  // Shorter than the defaults, so that a setting that has no effect fails the test.
+  this.timeout(2000)
+
+  const servers = []
+  let bidi
+
+  afterEach(async function () {
+    sinon.restore()
+    await bidi.close()
+    await Promise.all(servers.splice(0).map((server) => new Promise((resolve) => server.close(resolve))))
+  })
+
+  async function connect(start, options) {
+    const started = await start()
+    servers.push(started.server)
+    bidi = new BiDi(started.url, options)
+    return bidi.waitForConnection()
+  }
+
+  function startSilentServer() {
+    return startWsServer(() => {})
+  }
+
+  it('allows 30 seconds for the handshake by default', async function () {
+    const request = sinon.spy(http, 'request')
+    await connect(startEchoServer)
+    assert.strictEqual(request.firstCall.args[0].timeout, 30000)
+  })
+
+  it('allows 30 seconds for a response by default', async function () {
+    await connect(startSilentServer)
+
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let settled = false
+    const response = bidi.send({ method: 'session.status', params: {} }).finally(() => (settled = true))
+    const rejected = assert.rejects(response, /timed out/)
+    await clock.tickAsync(29999)
+    assert.strictEqual(settled, false)
+    await clock.tickAsync(1)
+    await rejected
+  })
+
+  it('connectionTimeout limits a stalled handshake', async function () {
+    await assert.rejects(connect(startStallingServer, { connectionTimeout: 60 }), /handshake has timed out/)
+  })
+
+  it('webSocketTimeout limits the wait for a response', async function () {
+    await connect(startSilentServer, { webSocketTimeout: 60 })
+    await assert.rejects(bidi.send({ method: 'session.status', params: {} }), /timed out/)
   })
 })

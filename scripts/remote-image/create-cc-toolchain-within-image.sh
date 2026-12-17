@@ -24,4 +24,4 @@ bazel build @local_config_cc//...
 src="$(bazel info output_base)/external/rules_cc++cc_configure_extension+local_config_cc"
 rm -rf /code/common/remote-build/cc
 mkdir /code/common/remote-build/cc
-cp -Lr "$src"/* /code/common/remote-build/cc
+cp -LR "$src"/* /code/common/remote-build/cc

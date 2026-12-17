@@ -1,0 +1,105 @@
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+
+module Selenium
+  module WebDriver
+    class Network
+      class HandlerRegistry
+        type event = InterceptedRequest | InterceptedResponse | AuthenticationChallenge
+
+        type block = ^(untyped) -> untyped
+
+        class Handler
+          attr_reader intercept: String
+
+          attr_reader block: HandlerRegistry::block
+
+          attr_reader user_context: String?
+
+          attr_reader collector: String?
+
+          def self.new: (String intercept, HandlerRegistry::block block, String? user_context, String? collector) -> Handler
+        end
+
+        BODY_SIZE_LIMIT: Integer
+
+        WITHOUT_HELD_NAVIGATION_BODIES: Array[Symbol]
+
+        @held_navigation_bodies: bool
+
+        @event: String
+
+        @phase: Symbol
+
+        @type: singleton(InterceptedRequest) | singleton(InterceptedResponse) | singleton(AuthenticationChallenge)
+
+        @network: untyped
+
+        @session: untyped
+
+        @errors: ListenerErrors
+
+        @handlers: Hash[Object, Handler]
+
+        @subscription: String?
+
+        @mutex: Thread::Mutex
+
+        def initialize: (untyped bridge, Symbol phase, singleton(InterceptedRequest) | singleton(InterceptedResponse) | singleton(AuthenticationChallenge) type) -> void
+
+        def add: (block? block, ?url_patterns: untyped, ?window_handle: String?, ?user_context: String?, ?collect_body: bool) -> Object
+
+        def remove: (Object handle) -> nil
+
+        def clear: () -> nil
+
+        def handles: () -> Array[Object]
+
+        def include?: (Object handle) -> bool
+
+        def intercept: (Object handle) -> String?
+
+        private
+
+        def unsubscribe: () -> void
+
+        def dispatch: (untyped params) -> void
+
+        def add_intercept: (untyped contexts, untyped patterns, String? user_context, bool collect_body) -> [String, String?]
+
+        def add_collector: (untyped contexts, String? user_context) -> String
+
+        def collected_body: (untyped params, Array[String] collectors) -> untyped
+
+        def disown: (String collector, String request) -> void
+
+        def consult: (event event, Array[Handler] handlers) -> bool
+
+        def settle: (event event) -> void
+
+        def left_to_browser?: (event event) -> bool
+
+        def abandon: (event event) -> void
+
+        def store: (event event, Exception error, String action) -> void
+
+        def log_gone: (event event, Error::WebDriverError error) -> void
+      end
+    end
+  end
+end

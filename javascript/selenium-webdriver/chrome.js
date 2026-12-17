@@ -212,11 +212,16 @@ class Driver extends chromium.Driver {
    *     for an externally managed endpoint. If neither is provided, the
    *     {@linkplain ##getDefaultService default service} will be used by
    *     default.
+   * @param {Object=} clientConfig The client settings, as described by
+   *     {@link ./index.Builder#usingClientConfig}. The HTTP
+   *     timeouts do not apply to a preconfigured executor.
    * @return {!Driver} A new driver instance.
    */
-  static createSession(opt_config, opt_serviceExecutor) {
+  static createSession(opt_config, opt_serviceExecutor, clientConfig = undefined) {
     let caps = opt_config || new Options()
-    return /** @type {!Driver} */ (super.createSession(caps, opt_serviceExecutor, 'goog', CHROME_CAPABILITY_KEY))
+    return /** @type {!Driver} */ (
+      super.createSession(caps, opt_serviceExecutor, 'goog', CHROME_CAPABILITY_KEY, clientConfig)
+    )
   }
 
   /**

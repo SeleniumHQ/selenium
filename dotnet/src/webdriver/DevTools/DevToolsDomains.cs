@@ -34,15 +34,15 @@ public abstract class DevToolsDomains
     private static int[] SupportedDevToolsVersions =>
     [
         157,
-        156,
-        155,
+        159,
+        158,
     ];
 
     private static DevToolsDomains? CreateDevToolsDomain(int protocolVersion, DevToolsSession session) => protocolVersion switch
     {
         157 => new V157.V157Domains(session),
-        156 => new V156.V156Domains(session),
-        155 => new V155.V155Domains(session),
+        159 => new V159.V159Domains(session),
+        158 => new V158.V158Domains(session),
         _ => null
     };
 

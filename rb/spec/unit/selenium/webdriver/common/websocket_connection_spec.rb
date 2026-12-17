@@ -79,6 +79,8 @@ module Selenium
           connection.instance_variable_set(:@closing, false)
           connection.instance_variable_set(:@closing_mtx, Mutex.new)
           connection.instance_variable_set(:@messages_mtx, Mutex.new)
+          connection.instance_variable_set(:@write_mtx, Mutex.new)
+          connection.instance_variable_set(:@before_send, [])
           connection.instance_variable_set(:@socket, socket)
           connection.instance_variable_set(:@url, 'ws://localhost:9222/session')
         end
@@ -138,7 +140,7 @@ module Selenium
 
         it 'stops waiting when the listener dies on an unexpected error' do
           allow(socket).to receive(:readpartial).and_return('frame')
-          allow(connection).to receive(:process_incoming_frames).and_raise(JSON::ParserError)
+          allow(connection).to receive(:process_incoming_frames).and_raise(RuntimeError)
           allow(socket).to receive(:write) { connection.send(:attach_socket_listener) }
 
           started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -169,6 +171,39 @@ module Selenium
           expect(pending_state).to eq([{}, {}])
         end
 
+        it 'writes one frame at a time' do
+          stub_const("#{described_class}::RESPONSE_WAIT_TIMEOUT", 5)
+          write_mtx = connection.instance_variable_get(:@write_mtx)
+          allow(socket).to receive(:write) do |data|
+            expect(write_mtx).to be_owned
+            id = WebSocket::Frame::Incoming::Server.new(version: 13).tap { |frame| frame << data }.next.to_s
+            Thread.new { connection.send(:process_frame, %({"id":#{JSON.parse(id)['id']},"result":{}})) }
+          end
+
+          responses = Array.new(3) { Thread.new { connection.send_cmd(method: 'foo') } }.map(&:value)
+
+          expect(responses.size).to eq(3)
+        end
+
+        it 'gives each command to the before-send callables' do
+          seen = []
+          connection.before_send << ->(payload) { seen << payload }
+          reply_with('{"id":1,"result":{}}')
+
+          connection.send_cmd(method: 'foo', params: {})
+
+          expect(seen).to eq([{method: 'foo', params: {}}])
+        end
+
+        it 'sends nothing and stops tracking the command when a before-send callable raises' do
+          connection.before_send << ->(_payload) { raise ArgumentError, 'refused' }
+          allow(socket).to receive(:write)
+
+          expect { connection.send_cmd(method: 'foo') }.to raise_error(ArgumentError, 'refused')
+          expect(socket).not_to have_received(:write)
+          expect(pending_state).to eq([{}, {}])
+        end
+
         it 'stops tracking the command when the write fails' do
           allow(socket).to receive(:write).and_raise(Errno::EPIPE)
 
@@ -186,6 +221,7 @@ module Selenium
         end
 
         it 'does not render the frame to a string when debug logging is off' do
+          allow(WebDriver).to receive(:logger).and_return(WebDriver::Logger.new(default_level: :info))
           allow(frame).to receive(:to_s)
 
           connection.send(:process_frame, '{"id":1,"result":{}}')
@@ -217,6 +253,19 @@ module Selenium
           connection.send(:process_frame, '{"id":1,"result":{}}')
 
           expect(frame).to have_received(:to_s)
+        end
+
+        it 'drops a frame that fails to parse, showing its contents escaped and only at debug level' do
+          allow(JSON).to receive(:parse).and_call_original
+          debug = []
+          allow(WebDriver.logger).to receive(:debug) { |*args, &block| debug << [*args, block.call].join(' ') }
+          frame = %({"id": oops,\n"forged": "line"})
+
+          expect {
+            expect(connection.send(:process_frame, frame)).to eq({})
+          }.to have_error(:ws, /could not be parsed \(JSON::ParserError\)\s*\z/)
+          expect(debug.join).to include(frame.inspect)
+          expect(debug.join).not_to include("\n")
         end
       end
 

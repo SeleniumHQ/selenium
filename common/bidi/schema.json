@@ -76,6 +76,16 @@
       "specHref": "https://w3c.github.io/webdriver-bidi/#command-browser-setDownloadBehavior"
     },
     {
+      "domain": "browser",
+      "method": "browser.setFileDialogBehavior",
+      "name": "setFileDialogBehavior",
+      "params": {
+        "ref": "browser.SetFileDialogBehaviorParameters"
+      },
+      "result": null,
+      "specHref": "https://w3c.github.io/webdriver-bidi/#command-browser-setFileDialogBehavior"
+    },
+    {
       "domain": "browsingContext",
       "method": "browsingContext.activate",
       "name": "activate",
@@ -1181,6 +1191,10 @@
           {
             "value": "browser.setDownloadBehavior",
             "ref": "browser.SetDownloadBehavior"
+          },
+          {
+            "value": "browser.setFileDialogBehavior",
+            "ref": "browser.SetFileDialogBehavior"
           },
           {
             "value": "browsingContext.activate",
@@ -2511,22 +2525,6 @@
       "outbound": false,
       "inbound": false
     },
-    "session.SubscribeResult": {
-      "kind": "record",
-      "fields": [
-        {
-          "name": "subscription",
-          "wire": "subscription",
-          "required": true,
-          "type": {
-            "ref": "session.Subscription"
-          }
-        }
-      ],
-      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-sessionsubscriberesult",
-      "outbound": false,
-      "inbound": true
-    },
     "session.Unsubscribe": {
       "kind": "record",
       "fields": [
@@ -2594,7 +2592,8 @@
         "browser.GetUserContexts",
         "browser.RemoveUserContext",
         "browser.SetClientWindowState",
-        "browser.SetDownloadBehavior"
+        "browser.SetDownloadBehavior",
+        "browser.SetFileDialogBehavior"
       ],
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-browsercommand",
       "selector": {
@@ -2627,6 +2626,10 @@
           {
             "value": "browser.setDownloadBehavior",
             "ref": "browser.SetDownloadBehavior"
+          },
+          {
+            "value": "browser.setFileDialogBehavior",
+            "ref": "browser.SetFileDialogBehavior"
           }
         ]
       },
@@ -2643,7 +2646,8 @@
         "browser.GetUserContextsResult",
         "browser.RemoveUserContextResult",
         "browser.SetClientWindowStateResult",
-        "browser.SetDownloadBehaviorResult"
+        "browser.SetDownloadBehaviorResult",
+        "browser.SetFileDialogBehaviorResult"
       ],
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-browserresult",
       "selector": {
@@ -3106,6 +3110,88 @@
       },
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-browsersetdownloadbehaviorresult"
     },
+    "browser.SetFileDialogBehavior": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "method",
+          "wire": "method",
+          "required": true,
+          "type": {
+            "const": "browser.setFileDialogBehavior"
+          }
+        },
+        {
+          "name": "params",
+          "wire": "params",
+          "required": true,
+          "type": {
+            "ref": "browser.SetFileDialogBehaviorParameters"
+          }
+        }
+      ],
+      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-browsersetfiledialogbehavior",
+      "outbound": false,
+      "inbound": false
+    },
+    "browser.SetFileDialogBehaviorParameters": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "fileDialogBehavior",
+          "wire": "fileDialogBehavior",
+          "required": true,
+          "type": {
+            "ref": "browser.FileDialogBehavior",
+            "nullable": true
+          }
+        },
+        {
+          "name": "userContexts",
+          "wire": "userContexts",
+          "required": false,
+          "type": {
+            "list": {
+              "ref": "browser.UserContext"
+            }
+          }
+        }
+      ],
+      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-browsersetfiledialogbehaviorparameters",
+      "outbound": true,
+      "inbound": false
+    },
+    "browser.FileDialogBehavior": {
+      "kind": "union",
+      "variants": [
+        "browser.FileDialogBehavior_Accept",
+        "browser.FileDialogBehavior_Dismiss"
+      ],
+      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-browserfiledialogbehavior",
+      "selector": {
+        "by": "type",
+        "variants": [
+          {
+            "value": "accept",
+            "ref": "browser.FileDialogBehavior_Accept"
+          },
+          {
+            "value": "dismiss",
+            "ref": "browser.FileDialogBehavior_Dismiss"
+          }
+        ]
+      },
+      "objectOnly": true,
+      "outbound": true,
+      "inbound": false
+    },
+    "browser.SetFileDialogBehaviorResult": {
+      "kind": "alias",
+      "type": {
+        "ref": "EmptyResult"
+      },
+      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-browsersetfiledialogbehaviorresult"
+    },
     "BrowsingContextCommand": {
       "kind": "union",
       "variants": [
@@ -3383,6 +3469,14 @@
             "ref": "browsingContext.BrowsingContext",
             "nullable": true
           }
+        },
+        {
+          "name": "title",
+          "wire": "title",
+          "required": false,
+          "type": {
+            "primitive": "string"
+          }
         }
       ],
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-browsingcontextbaseinfo",
@@ -3449,6 +3543,14 @@
           "type": {
             "ref": "browsingContext.BrowsingContext",
             "nullable": true
+          }
+        },
+        {
+          "name": "title",
+          "wire": "title",
+          "required": false,
+          "type": {
+            "primitive": "string"
           }
         }
       ],
@@ -8075,116 +8177,6 @@
       "outbound": false,
       "inbound": true
     },
-    "network.ResponseData": {
-      "kind": "record",
-      "fields": [
-        {
-          "name": "url",
-          "wire": "url",
-          "required": true,
-          "type": {
-            "primitive": "string"
-          }
-        },
-        {
-          "name": "protocol",
-          "wire": "protocol",
-          "required": true,
-          "type": {
-            "primitive": "string"
-          }
-        },
-        {
-          "name": "status",
-          "wire": "status",
-          "required": true,
-          "type": {
-            "ref": "js-uint"
-          }
-        },
-        {
-          "name": "statusText",
-          "wire": "statusText",
-          "required": true,
-          "type": {
-            "primitive": "string"
-          }
-        },
-        {
-          "name": "fromCache",
-          "wire": "fromCache",
-          "required": true,
-          "type": {
-            "primitive": "boolean"
-          }
-        },
-        {
-          "name": "headers",
-          "wire": "headers",
-          "required": true,
-          "type": {
-            "list": {
-              "ref": "network.Header"
-            }
-          }
-        },
-        {
-          "name": "mimeType",
-          "wire": "mimeType",
-          "required": true,
-          "type": {
-            "primitive": "string"
-          }
-        },
-        {
-          "name": "bytesReceived",
-          "wire": "bytesReceived",
-          "required": true,
-          "type": {
-            "ref": "js-uint"
-          }
-        },
-        {
-          "name": "headersSize",
-          "wire": "headersSize",
-          "required": true,
-          "type": {
-            "ref": "js-uint",
-            "nullable": true
-          }
-        },
-        {
-          "name": "bodySize",
-          "wire": "bodySize",
-          "required": true,
-          "type": {
-            "ref": "js-uint",
-            "nullable": true
-          }
-        },
-        {
-          "name": "content",
-          "wire": "content",
-          "required": true,
-          "type": {
-            "ref": "network.ResponseContent"
-          }
-        },
-        {
-          "name": "authChallenges",
-          "wire": "authChallenges",
-          "required": false,
-          "type": {
-            "list": {
-              "ref": "network.AuthChallenge"
-            }
-          }
-        }
-      ],
-      "specHref": "https://w3c.github.io/webdriver-bidi/#type-network-ResponseData",
-      "outbound": false,
-      "inbound": true
-    },
     "network.SetCookieHeader": {
       "kind": "record",
       "fields": [
@@ -10282,7 +10274,23 @@
               }
             ],
             "scalar": "string"
-          }
+          },
+          "tuple": [
+            {
+              "union": [
+                {
+                  "ref": "script.LocalValue"
+                },
+                {
+                  "primitive": "string"
+                }
+              ],
+              "scalar": "string"
+            },
+            {
+              "ref": "script.LocalValue"
+            }
+          ]
         }
       },
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-scriptmappinglocalvalue"
@@ -11234,7 +11242,23 @@
               }
             ],
             "scalar": "string"
-          }
+          },
+          "tuple": [
+            {
+              "union": [
+                {
+                  "ref": "script.RemoteValue"
+                },
+                {
+                  "primitive": "string"
+                }
+              ],
+              "scalar": "string"
+            },
+            {
+              "ref": "script.RemoteValue"
+            }
+          ]
         }
       },
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-scriptmappingremotevalue"
@@ -16810,6 +16834,14 @@
           }
         },
         {
+          "name": "title",
+          "wire": "title",
+          "required": false,
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
           "name": "hasPlannedNavigation",
           "wire": "hasPlannedNavigation",
           "required": false,
@@ -16826,7 +16858,136 @@
       "kind": "alias",
       "type": {
         "ref": "digitalCredentials.SetVirtualWalletBehavior"
-      }
+      },
+      "specHref": "https://w3c-fedid.github.io/digital-credentials/#cddl-type-digitalcredentialscommand"
+    },
+    "network.ResponseData": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "url",
+          "wire": "url",
+          "required": true,
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "protocol",
+          "wire": "protocol",
+          "required": true,
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "status",
+          "wire": "status",
+          "required": true,
+          "type": {
+            "primitive": "integer",
+            "min": -1,
+            "max": 9007199254740991
+          }
+        },
+        {
+          "name": "statusText",
+          "wire": "statusText",
+          "required": true,
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "fromCache",
+          "wire": "fromCache",
+          "required": true,
+          "type": {
+            "primitive": "boolean"
+          }
+        },
+        {
+          "name": "headers",
+          "wire": "headers",
+          "required": true,
+          "type": {
+            "list": {
+              "ref": "network.Header"
+            }
+          }
+        },
+        {
+          "name": "mimeType",
+          "wire": "mimeType",
+          "required": true,
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "name": "bytesReceived",
+          "wire": "bytesReceived",
+          "required": true,
+          "type": {
+            "ref": "js-uint"
+          }
+        },
+        {
+          "name": "headersSize",
+          "wire": "headersSize",
+          "required": true,
+          "type": {
+            "ref": "js-uint",
+            "nullable": true
+          }
+        },
+        {
+          "name": "bodySize",
+          "wire": "bodySize",
+          "required": true,
+          "type": {
+            "ref": "js-uint",
+            "nullable": true
+          }
+        },
+        {
+          "name": "content",
+          "wire": "content",
+          "required": true,
+          "type": {
+            "ref": "network.ResponseContent"
+          }
+        },
+        {
+          "name": "authChallenges",
+          "wire": "authChallenges",
+          "required": false,
+          "type": {
+            "list": {
+              "ref": "network.AuthChallenge"
+            }
+          }
+        }
+      ],
+      "specHref": "https://w3c.github.io/webdriver-bidi/#type-network-ResponseData",
+      "outbound": false,
+      "inbound": true
+    },
+    "session.SubscribeResult": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "subscription",
+          "wire": "subscription",
+          "required": false,
+          "type": {
+            "ref": "session.Subscription"
+          }
+        }
+      ],
+      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-sessionsubscriberesult",
+      "outbound": false,
+      "inbound": true
     },
     "BluetoothEvent": {
       "kind": "union",
@@ -17486,6 +17647,52 @@
       "synthetic": true,
       "owner": "browser.DownloadBehavior",
       "label": "Denied",
+      "outbound": true,
+      "inbound": false
+    },
+    "browser.FileDialogBehavior_Accept": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "type",
+          "wire": "type",
+          "required": true,
+          "type": {
+            "const": "accept"
+          }
+        },
+        {
+          "name": "paths",
+          "wire": "paths",
+          "required": true,
+          "type": {
+            "list": {
+              "primitive": "string"
+            }
+          }
+        }
+      ],
+      "synthetic": true,
+      "owner": "browser.FileDialogBehavior",
+      "label": "Accept",
+      "outbound": true,
+      "inbound": false
+    },
+    "browser.FileDialogBehavior_Dismiss": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "type",
+          "wire": "type",
+          "required": true,
+          "type": {
+            "const": "dismiss"
+          }
+        }
+      ],
+      "synthetic": true,
+      "owner": "browser.FileDialogBehavior",
+      "label": "Dismiss",
       "outbound": true,
       "inbound": false
     },

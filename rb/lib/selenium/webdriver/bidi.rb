@@ -24,12 +24,17 @@ module Selenium
       autoload :LogHandler, 'selenium/webdriver/bidi/log_handler'
       autoload :Browser, 'selenium/webdriver/bidi/browser'
       autoload :BrowsingContext, 'selenium/webdriver/bidi/browsing_context'
+      autoload :ContextTree, 'selenium/webdriver/bidi/context_tree'
       autoload :Struct, 'selenium/webdriver/bidi/struct'
       autoload :Network, 'selenium/webdriver/bidi/network'
       autoload :InterceptedRequest, 'selenium/webdriver/bidi/network/intercepted_request'
       autoload :InterceptedResponse, 'selenium/webdriver/bidi/network/intercepted_response'
       autoload :InterceptedAuth, 'selenium/webdriver/bidi/network/intercepted_auth'
       autoload :InterceptedItem, 'selenium/webdriver/bidi/network/intercepted_item'
+
+      # JRuby raises a Java StackOverflowError, which SystemStackError does not match.
+      STACK_OVERFLOW_ERRORS = [SystemStackError,
+                               (Java::JavaLang::StackOverflowError if RUBY_ENGINE == 'jruby')].compact.freeze
 
       def initialize(url:)
         @ws = WebSocketConnection.new(url: url)

@@ -133,7 +133,7 @@ class ErrorCode:
     NO_SUCH_COOKIE = [62, "no such cookie"]
     UNABLE_TO_CAPTURE_SCREEN = [63, "unable to capture screen"]
     ELEMENT_CLICK_INTERCEPTED = [64, "element click intercepted"]
-    UNKNOWN_METHOD = ["unknown method exception"]
+    UNKNOWN_METHOD = ["unknown method", "unknown method exception"]
     DETACHED_SHADOW_ROOT = [65, "detached shadow root"]
 
     METHOD_NOT_ALLOWED = [405, "unsupported operation"]

@@ -1,0 +1,100 @@
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+module Selenium
+  module WebDriver
+    class Network
+      class InterceptedEvent
+        @settled_by: Symbol?
+
+        @settlement: [Symbol, Hash[Symbol, untyped]]?
+
+        @staged_headers: Hash[String, untyped]?
+
+        @legacy_cookies: Hash[untyped, untyped]?
+
+        @body: untyped
+
+        @original: untyped
+
+        attr_accessor body: untyped
+
+        def initialize: (untyped original) -> void
+
+        def original: () -> untyped
+
+        def id: () -> String
+
+        def settled?: () -> bool
+
+        def settlement: () -> [Symbol, Hash[Symbol, untyped]]
+
+        def failure: () -> [Symbol, Hash[Symbol, untyped]]
+
+        def headers: (?Hash[untyped, untyped]? headers) -> Hash[String, untyped]
+
+        def headers=: (Hash[untyped, untyped] headers) -> Hash[String, untyped]
+
+        def add_header: (String | Symbol name, untyped value) -> nil
+
+        def remove_header: (String | Symbol name) -> nil
+
+        def cookies: (?Hash[untyped, untyped] cookies) -> Hash[untyped, untyped]
+
+        def cookies=: (Hash[untyped, untyped] cookies) -> void
+
+        private
+
+        def staged_headers: () -> Hash[String, untyped]
+
+        def legacy_cookies: () -> Array[Hash[Symbol, String]]?
+
+        def deprecate_cookies: (String old) -> void
+
+        def cookies_replacement: () -> String
+
+        def changed_cookies: () -> Array[Hash[Symbol, untyped]]?
+
+        def settle: (Symbol name, untyped parameters, [Symbol, Hash[Symbol, untyped]] settlement) -> nil
+
+        def default_settlement: () -> [Symbol, Hash[Symbol, untyped]]
+
+        def staged_changes: () -> Hash[Symbol, untyped]
+
+        def original_headers: () -> Hash[String, untyped]
+
+        def headers_from: (Array[untyped] list) -> Hash[String, untyped]
+
+        def header_value: (untyped name, untyped value) -> (String | Array[String])
+
+        def wire_headers: (Hash[untyped, untyped] headers) -> Array[BiDi::Protocol::Network::Header]
+
+        def text: (untyped bytes) -> String
+
+        def wire_cookie: (Hash[Symbol, untyped] cookie) -> untyped
+
+        def cookie_value: (Hash[Symbol, untyped] cookie) -> (BiDi::Protocol::Network::StringValue | BiDi::Protocol::Network::Base64Value)
+
+        def wire_changes: (Hash[Symbol, untyped] changes) -> Hash[Symbol, untyped]
+
+        def wire_body: (untyped content) -> Hash[Symbol, untyped]
+
+        def bytes_value: (String content) -> (BiDi::Protocol::Network::StringValue | BiDi::Protocol::Network::Base64Value)
+      end
+    end
+  end
+end
