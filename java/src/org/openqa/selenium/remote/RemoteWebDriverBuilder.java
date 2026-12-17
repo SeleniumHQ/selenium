@@ -402,7 +402,13 @@ public class RemoteWebDriverBuilder {
     if (result.isRight()) {
       try {
         CommandExecutor executor = result.map(res -> createExecutor(handler, res));
-        return new RemoteWebDriver(executor, new ImmutableCapabilities(), clientConfig);
+        // The session already exists, so the driver only needs to know whether the request
+        // required BiDi
+        Capabilities requested =
+            isBiDiRequested()
+                ? new ImmutableCapabilities("webSocketUrl", true)
+                : new ImmutableCapabilities();
+        return new RemoteWebDriver(executor, requested, clientConfig);
       } catch (Throwable t) {
         try (client) {
           throw t;
@@ -490,6 +496,16 @@ public class RemoteWebDriverBuilder {
         };
 
     return stopService;
+  }
+
+  // The response does not say which firstMatch entry matched, so BiDi is required only if
+  // alwaysMatch or every firstMatch entry asks for it
+  private boolean isBiDiRequested() {
+    if (Boolean.TRUE.equals(additionalCapabilities.get("webSocketUrl"))) {
+      return true;
+    }
+    return !requestedCapabilities.isEmpty()
+        && requestedCapabilities.stream().allMatch(RemoteWebDriver::isBiDiRequested);
   }
 
   private Set<String> getClobberedCapabilities() {
