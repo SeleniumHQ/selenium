@@ -23,7 +23,6 @@ import warnings
 
 import pytest
 
-from selenium.webdriver.common import _network_handlers
 from selenium.webdriver.common._bidi.dispatcher import EventDispatcher, handling_event
 from selenium.webdriver.common._bidi.network import (
     AuthRequiredParameters,
@@ -147,20 +146,6 @@ class FakeDriver:
 def commands_for(conn):
     """The protocol-layer network commands an event wrapper issues."""
     return NetworkProtocol(Transport(conn))
-
-
-@pytest.fixture(autouse=True)
-def adr_18279_dispatch(monkeypatch):
-    """Most tests pin the ``ADR_18279_DISPATCH`` behavior that a later release switches on.
-
-    Tests of the behavior that ships until then request ``earlier_dispatch``.
-    """
-    monkeypatch.setattr(_network_handlers, "ADR_18279_DISPATCH", True)
-
-
-@pytest.fixture
-def earlier_dispatch(monkeypatch):
-    monkeypatch.setattr(_network_handlers, "ADR_18279_DISPATCH", False)
 
 
 _TIMING_NAMES = (
@@ -2149,111 +2134,6 @@ def test_intercepts_is_deprecated_and_lists_the_handlers_intercepts():
 
 
 # --------------------------------------------------------------------------
-# Until ADR_18279_DISPATCH is switched on
-# --------------------------------------------------------------------------
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_every_matching_handler_still_runs_in_registration_order():
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-    order = []
-
-    network.add_request_handler(lambda request: order.append("first"))
-    network.add_request_handler(lambda request: order.append("second"))
-    dispatch_event(conn, make_before_request_event(intercepts=("intercept-1", "intercept-2")))
-
-    assert order == ["first", "second"]
-    assert len(conn.commands_named("network.continueRequest")) == 1
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_a_failure_still_outranks_a_stub_whichever_handler_asked():
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-
-    network.add_request_handler(lambda request: request.fail())
-    network.add_request_handler(lambda request: request.respond(200))
-    dispatch_event(conn, make_before_request_event(intercepts=("intercept-1", "intercept-2")))
-
-    assert len(conn.commands_named("network.failRequest")) == 1
-    assert conn.commands_named("network.provideResponse") == []
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_the_first_stub_still_wins():
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-
-    network.add_request_handler(lambda request: request.respond(200))
-    network.add_request_handler(lambda request: request.respond(404))
-    dispatch_event(conn, make_before_request_event(intercepts=("intercept-1", "intercept-2")))
-
-    provides = conn.commands_named("network.provideResponse")
-    assert [p["params"]["statusCode"] for p in provides] == [200]
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_submit_is_still_sent_straight_away_and_wins():
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-
-    network.add_request_handler(lambda request: request.submit(method="PUT"))
-    network.add_request_handler(lambda request: request.fail())
-    dispatch_event(conn, make_before_request_event(intercepts=("intercept-1", "intercept-2")))
-
-    continues = conn.commands_named("network.continueRequest")
-    assert [c["params"]["method"] for c in continues] == ["PUT"]
-    assert conn.commands_named("network.failRequest") == []
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_a_cancel_still_outranks_credentials():
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-
-    network.add_authentication_handler(lambda auth: auth.cancel())
-    network.add_authentication_handler(lambda auth: auth.authenticate("user", "secret"))
-    dispatch_event(conn, make_auth_required_event(intercepts=("intercept-1", "intercept-2")))
-
-    continues = conn.commands_named("network.continueWithAuth")
-    assert [c["params"]["action"] for c in continues] == ["cancel"]
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_a_handler_exception_is_still_logged_and_processing_continues(caplog):
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-    seen = []
-
-    def broken(request):
-        raise RuntimeError("boom")
-
-    network.add_request_handler(broken)
-    network.add_request_handler(lambda request: seen.append(request.url))
-    with caplog.at_level("WARNING"):
-        dispatch_event(conn, make_before_request_event(intercepts=("intercept-1", "intercept-2")))
-
-    assert seen == ["https://example.com/api/data"]
-    assert len(conn.commands_named("network.continueRequest")) == 1
-    assert "will fail the event" in caplog.text
-    # Nothing is re-raised from the next call.
-    network.clear_request_handlers()
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_a_second_handler_in_a_family_warns_once_that_ordering_changes():
-    network = Network(FakeDriver(FakeConnection()))
-    network.add_request_handler(lambda request: None, window_handle="window-1")
-
-    with pytest.warns(DeprecationWarning, match="More than one request handler"):
-        network.add_request_handler(lambda request: None, window_handle="window-1")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        network.add_request_handler(lambda request: None, window_handle="window-1")
-
-
-# --------------------------------------------------------------------------
 # Registration failures and races
 # --------------------------------------------------------------------------
 
@@ -2337,34 +2217,43 @@ def test_a_rejected_continue_fails_the_request_and_surfaces_the_error():
         network.clear_request_handlers()
 
 
-def test_a_rejected_continue_fails_the_request_without_raising_in_earlier_dispatch(earlier_dispatch):
+def test_a_rejected_request_submit_fails_the_request_instead_of_leaving_it_blocked():
     conn = FakeConnection(fail_methods={"network.continueRequest"})
     network = Network(FakeDriver(conn))
 
-    network.add_request_handler(lambda request: request.set_method("BREW"))
+    network.add_request_handler(lambda request: request.submit(method="BREW"))
     dispatch_event(conn, make_before_request_event())
 
-    assert len(conn.commands_named("network.failRequest")) == 1
-    network.clear_request_handlers()
+    assert [c["params"]["request"] for c in conn.commands_named("network.failRequest")] == ["req-1"]
+    with pytest.raises(RuntimeError, match="continueRequest"):
+        network.clear_request_handlers()
+
+
+def test_a_rejected_response_submit_fails_the_response_instead_of_leaving_it_blocked():
+    conn = FakeConnection(fail_methods={"network.continueResponse"})
+    network = Network(FakeDriver(conn))
+
+    network.add_response_handler(lambda response: response.submit(status=204))
+    dispatch_event(conn, make_response_started_event())
+
+    assert [c["params"]["request"] for c in conn.commands_named("network.failRequest")] == ["req-1"]
+    with pytest.raises(RuntimeError, match="continueResponse"):
+        network.clear_response_handlers()
+
+
+def test_an_accepted_submit_is_not_sent_again():
+    conn = FakeConnection()
+    network = Network(FakeDriver(conn))
+
+    network.add_request_handler(lambda request: request.submit())
+    dispatch_event(conn, make_before_request_event())
+
+    assert len(conn.commands_named("network.continueRequest")) == 1
 
 
 # --------------------------------------------------------------------------
 # Extra headers and explicit submission
 # --------------------------------------------------------------------------
-
-
-def test_extra_headers_reach_a_request_a_handler_submits_in_earlier_dispatch(earlier_dispatch):
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-
-    network.add_extra_header("x-test", "value")
-    network.add_request_handler(lambda request: request.submit(method="POST"))
-    dispatch_event(conn, make_before_request_event(intercepts=("intercept-1", "intercept-2")))
-
-    continues = conn.commands_named("network.continueRequest")
-    assert len(continues) == 1
-    assert continues[0]["params"]["method"] == "POST"
-    assert {"name": "x-test", "value": {"type": "string", "value": "value"}} in continues[0]["params"]["headers"]
 
 
 def test_extra_headers_reach_a_request_a_handler_submits():
@@ -2516,39 +2405,6 @@ def test_an_event_blocked_by_the_removed_extra_headers_intercept_is_still_contin
     listener(make_before_request_event(intercepts=("intercept-1",)))
 
     assert [c["params"]["request"] for c in conn.commands_named("network.continueRequest")] == ["req-1"]
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_a_rejected_request_submit_fails_the_request_instead_of_leaving_it_blocked():
-    conn = FakeConnection(fail_methods={"network.continueRequest"})
-    network = Network(FakeDriver(conn))
-
-    network.add_request_handler(lambda request: request.submit(url="https://example.com/elsewhere"))
-    dispatch_event(conn, make_before_request_event())
-
-    assert [c["params"]["request"] for c in conn.commands_named("network.failRequest")] == ["req-1"]
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_a_rejected_response_submit_fails_the_response_instead_of_leaving_it_blocked():
-    conn = FakeConnection(fail_methods={"network.continueResponse"})
-    network = Network(FakeDriver(conn))
-
-    network.add_response_handler(lambda response: response.submit(status=204))
-    dispatch_event(conn, make_response_started_event())
-
-    assert [c["params"]["request"] for c in conn.commands_named("network.failRequest")] == ["req-1"]
-
-
-@pytest.mark.usefixtures("earlier_dispatch")
-def test_an_accepted_submit_is_not_sent_again():
-    conn = FakeConnection()
-    network = Network(FakeDriver(conn))
-
-    network.add_request_handler(lambda request: request.submit())
-    dispatch_event(conn, make_before_request_event())
-
-    assert len(conn.commands_named("network.continueRequest")) == 1
 
 
 def test_a_handler_added_while_the_last_one_is_removed_keeps_its_listener():

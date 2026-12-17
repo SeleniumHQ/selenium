@@ -113,7 +113,6 @@ class Network:
         add_command_guard = getattr(self._connection, "add_command_guard", None)
         if add_command_guard is not None:
             add_command_guard(self._raise_pending_handler_error)
-        self._warned: set[str] = set()
         self._protocol_module: Any = None
         self._request_handlers = RequestHandlerRegistry(self)
         self._response_handlers = ResponseHandlerRegistry(self)
@@ -495,13 +494,6 @@ class Network:
         """
         if not on_event_thread():
             self._drain_handler_errors()
-
-    def _warn_once(self, key: str, message: str) -> None:
-        if key in self._warned:
-            return
-        self._warned.add(key)
-        # Points past the registry and the driver.network method at the caller.
-        warnings.warn(message, DeprecationWarning, stacklevel=5)
 
     def _add_intercept(self, phase, url_patterns, contexts) -> str:
         result = self._commands.add_intercept(

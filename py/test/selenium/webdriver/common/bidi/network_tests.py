@@ -20,7 +20,6 @@ import time
 import pytest
 
 from selenium.common.exceptions import WebDriverException
-from selenium.webdriver.common import _network_handlers
 from selenium.webdriver.common.bidi.browsing_context import ReadinessState
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.network import Request, Response
@@ -29,12 +28,6 @@ from selenium.webdriver.common.window import WindowTypes
 
 def test_network_initialized(driver):
     assert driver.network is not None
-
-
-@pytest.fixture
-def adr_18279_dispatch(monkeypatch):
-    """Pins the ``ADR_18279_DISPATCH`` behavior a later release switches on."""
-    monkeypatch.setattr(_network_handlers, "ADR_18279_DISPATCH", True)
 
 
 def test_add_and_remove_request_handler(driver, pages):
@@ -245,7 +238,6 @@ def test_change_request_url(driver, pages):
         driver.network.remove_request_handler(handler_id)
 
 
-@pytest.mark.usefixtures("adr_18279_dispatch")
 def test_last_registered_handler_settles_the_request(driver, pages):
     """Handlers are consulted last-registered first and the first to settle wins."""
     mutated = []
@@ -268,7 +260,6 @@ def test_last_registered_handler_settles_the_request(driver, pages):
         pages.load("blank.html")
 
 
-@pytest.mark.usefixtures("adr_18279_dispatch")
 def test_locally_registered_handler_overrides_a_shared_one(driver, pages):
     """A handler registered later can override what an earlier one staged."""
     seen = []
@@ -283,7 +274,6 @@ def test_locally_registered_handler_overrides_a_shared_one(driver, pages):
         driver.network.clear_request_handlers()
 
 
-@pytest.mark.usefixtures("adr_18279_dispatch")
 def test_handler_exception_fails_the_request_and_surfaces(driver, pages):
     def broken(request: Request):
         raise RuntimeError("handler blew up")
@@ -301,7 +291,6 @@ def test_handler_exception_fails_the_request_and_surfaces(driver, pages):
         pages.load("blank.html")
 
 
-@pytest.mark.usefixtures("adr_18279_dispatch")
 def test_handler_reads_the_original_request_value(driver, pages):
     seen = []
 
@@ -400,13 +389,15 @@ def test_collect_body_does_not_stall_a_submitted_form(driver, pages):
         [target], lambda request: seen.append(request.body), collect_body=True
     )
     try:
-        started = time.time()
+        # Submitted well after the script command returns: ChromeDriver stops answering
+        # when a navigation is intercepted while a classic command is still in flight.
         driver.execute_script(
             "const f = document.createElement('form'); f.method = 'POST'; f.action = arguments[0];"
             "const i = document.createElement('input'); i.name = 'hello'; i.value = 'world'; f.appendChild(i);"
-            "document.body.appendChild(f); setTimeout(() => f.submit(), 0);",
+            "document.body.appendChild(f); setTimeout(() => f.submit(), 500);",
             target,
         )
+        started = time.time()
         deadline = started + 20
         while not seen and time.time() < deadline:
             time.sleep(0.2)
