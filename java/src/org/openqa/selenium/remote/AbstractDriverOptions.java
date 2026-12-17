@@ -49,7 +49,7 @@ public abstract class AbstractDriverOptions<DO extends AbstractDriverOptions<DO>
     extends MutableCapabilities {
 
   // Kept out of the capabilities: the path is local and is never sent to the remote end.
-  private @Nullable String recordPath;
+  private @Nullable String traceRecordingPath;
 
   public DO setBrowserVersion(String browserVersion) {
     setCapability(BROWSER_VERSION, Require.nonNull("Browser version", browserVersion));
@@ -128,8 +128,8 @@ public abstract class AbstractDriverOptions<DO extends AbstractDriverOptions<DO>
    * @return these options
    */
   @Beta
-  public DO setRecord(String path) {
-    this.recordPath = Require.nonNull("Record path", path);
+  public DO enableTraceRecording(String path) {
+    this.traceRecordingPath = Require.nonNull("Trace path", path);
     return self();
   }
 
@@ -137,13 +137,13 @@ public abstract class AbstractDriverOptions<DO extends AbstractDriverOptions<DO>
    * @return where the session's trace archive is written, or {@code null} if it is not recorded
    */
   @Beta
-  public @Nullable String getRecordPath() {
-    return recordPath;
+  public @Nullable String getTraceRecordingPath() {
+    return traceRecordingPath;
   }
 
   /**
-   * Carries the settings that are not capabilities, such as {@link #setRecord(String)}, into the
-   * result of {@code merge}. As with capabilities, the merged-in options win.
+   * Carries the settings that are not capabilities, such as {@link #enableTraceRecording(String)},
+   * into the result of {@code merge}. As with capabilities, the merged-in options win.
    *
    * @param merged the new options that {@code merge} built from these and {@code extra}
    * @param extra the capabilities merged into these options
@@ -152,9 +152,10 @@ public abstract class AbstractDriverOptions<DO extends AbstractDriverOptions<DO>
   protected <T extends AbstractDriverOptions<?>> T keepLocalSettings(T merged, Capabilities extra) {
     String fromExtra =
         extra instanceof AbstractDriverOptions
-            ? ((AbstractDriverOptions<?>) extra).recordPath
+            ? ((AbstractDriverOptions<?>) extra).traceRecordingPath
             : null;
-    ((AbstractDriverOptions<?>) merged).recordPath = fromExtra != null ? fromExtra : recordPath;
+    ((AbstractDriverOptions<?>) merged).traceRecordingPath =
+        fromExtra != null ? fromExtra : traceRecordingPath;
     return merged;
   }
 

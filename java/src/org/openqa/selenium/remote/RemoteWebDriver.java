@@ -164,7 +164,7 @@ public class RemoteWebDriver
 
   @Nullable private HasWebExtensions webExtensions;
 
-  @Nullable private String recordPath;
+  @Nullable private String traceRecordingPath;
 
   @Nullable private TraceRecorder recorder;
 
@@ -541,8 +541,8 @@ public class RemoteWebDriver
     if (!(capabilities instanceof AbstractDriverOptions)) {
       return capabilities;
     }
-    recordPath = ((AbstractDriverOptions<?>) capabilities).getRecordPath();
-    if (recordPath == null || capabilities.getCapability("webSocketUrl") != null) {
+    traceRecordingPath = ((AbstractDriverOptions<?>) capabilities).getTraceRecordingPath();
+    if (traceRecordingPath == null || capabilities.getCapability("webSocketUrl") != null) {
       return capabilities;
     }
     // Console and network data come from the bidirectional connection, so ask for it.
@@ -552,7 +552,7 @@ public class RemoteWebDriver
   }
 
   private void startRecording() {
-    if (recordPath == null) {
+    if (traceRecordingPath == null) {
       return;
     }
     Platform platform = capabilities.getPlatformName();
@@ -605,7 +605,7 @@ public class RemoteWebDriver
 
   private void writeRecording() {
     TraceRecorder finished = recorder;
-    String path = recordPath;
+    String path = traceRecordingPath;
     recorder = null;
     if (finished == null || path == null) {
       return;

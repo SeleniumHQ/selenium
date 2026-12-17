@@ -34,7 +34,7 @@ import org.openqa.selenium.ie.InternetExplorerOptions;
 import org.openqa.selenium.safari.SafariOptions;
 
 @Tag("UnitTests")
-class RecordOptionTest {
+class TraceRecordingOptionTest {
 
   static Stream<Supplier<AbstractDriverOptions<?>>> options() {
     return Stream.<Supplier<AbstractDriverOptions<?>>>of(
@@ -49,7 +49,7 @@ class RecordOptionTest {
   @ParameterizedTest
   @MethodSource("options")
   void isNotACapability(Supplier<AbstractDriverOptions<?>> options) {
-    AbstractDriverOptions<?> recording = options.get().setRecord("/traces/run.zip");
+    AbstractDriverOptions<?> recording = options.get().enableTraceRecording("/traces/run.zip");
 
     assertThat(recording.asMap().toString()).doesNotContain("/traces/run.zip");
     assertThat(recording).isEqualTo(options.get());
@@ -58,21 +58,21 @@ class RecordOptionTest {
   @ParameterizedTest
   @MethodSource("options")
   void survivesMergingOtherCapabilities(Supplier<AbstractDriverOptions<?>> options) {
-    AbstractDriverOptions<?> recording = options.get().setRecord("/traces/run.zip");
+    AbstractDriverOptions<?> recording = options.get().enableTraceRecording("/traces/run.zip");
 
     AbstractDriverOptions<?> merged =
         (AbstractDriverOptions<?>) recording.merge(new ImmutableCapabilities("se:name", "x"));
 
-    assertThat(merged.getRecordPath()).isEqualTo("/traces/run.zip");
+    assertThat(merged.getTraceRecordingPath()).isEqualTo("/traces/run.zip");
   }
 
   @ParameterizedTest
   @MethodSource("options")
   void isTakenFromTheMergedOptions(Supplier<AbstractDriverOptions<?>> options) {
-    AbstractDriverOptions<?> recording = options.get().setRecord("/traces/run.zip");
+    AbstractDriverOptions<?> recording = options.get().enableTraceRecording("/traces/run.zip");
 
     AbstractDriverOptions<?> merged = (AbstractDriverOptions<?>) options.get().merge(recording);
 
-    assertThat(merged.getRecordPath()).isEqualTo("/traces/run.zip");
+    assertThat(merged.getTraceRecordingPath()).isEqualTo("/traces/run.zip");
   }
 }

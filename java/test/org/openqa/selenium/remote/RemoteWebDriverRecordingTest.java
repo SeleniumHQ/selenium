@@ -120,7 +120,8 @@ class RemoteWebDriverRecordingTest {
   void writesATraceWithTheStepsWhenTheSessionQuits() throws IOException {
     Path trace = dir.resolve("trace.zip");
     RemoteWebDriver driver =
-        new RemoteWebDriver(this::answer, new ChromeOptions().setRecord(trace.toString()));
+        new RemoteWebDriver(
+            this::answer, new ChromeOptions().enableTraceRecording(trace.toString()));
 
     driver.get("https://example.com");
     driver.getTitle();
@@ -154,7 +155,7 @@ class RemoteWebDriverRecordingTest {
     RemoteWebDriver driver =
         new RemoteWebDriver(
             this::answer,
-            new ChromeOptions().setRecord(dir.resolve("trace.zip").toString()),
+            new ChromeOptions().enableTraceRecording(dir.resolve("trace.zip").toString()),
             config -> browserWithBiDi(),
             ClientConfig.defaultConfig());
 
@@ -217,7 +218,8 @@ class RemoteWebDriverRecordingTest {
   @Test
   void asksForBiDiButDoesNotSendTheTracePath() {
     Path trace = dir.resolve("trace.zip");
-    new RemoteWebDriver(this::answer, new ChromeOptions().setRecord(trace.toString())).quit();
+    new RemoteWebDriver(this::answer, new ChromeOptions().enableTraceRecording(trace.toString()))
+        .quit();
 
     Capabilities requested = requestedCapabilities();
     assertThat(requested.getCapability("webSocketUrl")).isEqualTo(true);
@@ -230,7 +232,7 @@ class RemoteWebDriverRecordingTest {
     RemoteWebDriver driver =
         new RemoteWebDriver(
             this::answer,
-            new ChromeOptions().setRecord(trace.toString()),
+            new ChromeOptions().enableTraceRecording(trace.toString()),
             ClientConfig.defaultConfig().baseUri(URI.create("http://grid.example.com:4444")));
 
     driver.quit();
@@ -257,7 +259,8 @@ class RemoteWebDriverRecordingTest {
     Files.writeString(blocked, "not a directory");
     RemoteWebDriver driver =
         new RemoteWebDriver(
-            this::answer, new ChromeOptions().setRecord(blocked.resolve("trace.zip").toString()));
+            this::answer,
+            new ChromeOptions().enableTraceRecording(blocked.resolve("trace.zip").toString()));
 
     driver.quit();
 

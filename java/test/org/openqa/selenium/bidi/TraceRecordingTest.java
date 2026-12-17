@@ -53,7 +53,8 @@ class TraceRecordingTest extends JupiterTestBase {
   void recordsStepsScreenshotsConsoleAndNetwork() throws Exception {
     Path trace = traceFile();
     AbstractDriverOptions<?> options =
-        ((AbstractDriverOptions<?>) Browser.detect().getCapabilities()).setRecord(trace.toString());
+        ((AbstractDriverOptions<?>) Browser.detect().getCapabilities())
+            .enableTraceRecording(trace.toString());
     localDriver = new WebDriverBuilder().get(options);
 
     localDriver.get(pages.formPage);
