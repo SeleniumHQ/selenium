@@ -111,7 +111,8 @@ RSpec.configure do |c|
   c.run_all_when_everything_filtered = true
   c.default_formatter = c.files_to_run.count > 1 ? 'progress' : 'doc'
 
-  c.around do |procsy|
+  # `c.around` would run inside RSpec's own aggregate_failures hook, before it sets the example's exception
+  c.hooks.register(:append, :around, :example) do |procsy|
     @guards = create_guards(procsy)
 
     # our `c.before` hook runs here before the example body
