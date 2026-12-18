@@ -252,6 +252,7 @@ class PinnedScript(str):
     _realm: str | None
     _key: str | None
     _sandbox: str | None
+    _arity: int | None
 
     def __new__(
         cls,
@@ -260,6 +261,7 @@ class PinnedScript(str):
         realm: str | None = None,
         key: str | None = None,
         sandbox: str | None = None,
+        arity: int | None = None,
     ):
         instance = super().__new__(cls, script_id)
         instance._source = source
@@ -267,6 +269,8 @@ class PinnedScript(str):
         # Where each page keeps the pinned function; None for a script not pinned through driver.script.
         instance._key = key
         instance._sandbox = sandbox
+        # How many parameters the pinned function declares.
+        instance._arity = arity
         return instance
 
     @property
@@ -493,14 +497,12 @@ def _preload(source: str, key: str, run_on_load: bool) -> str:
     )
 
 
-def _invoke(key: str, code_given: bool) -> str:
-    # A function that declares no parameters has no use for a lone string argument, which is how code to run
-    # alongside a pinned script used to be passed, so it is reported instead of called.
-    legacy = "    if (pinned.length === 0) return ['legacy'];\n" if code_given else ""
+def _invoke(key: str) -> str:
     return (
         "function (...args) {\n"
         "    const pinned = " + _PINNED + "?.get(" + json.dumps(key) + ");\n"
-        "    if (!pinned) return ['missing'];\n" + legacy + "    const value = pinned(...args);\n"
+        "    if (!pinned) return ['missing'];\n"
+        "    const value = pinned(...args);\n"
         "    return typeof value?.then === 'function'\n"
         "      ? Promise.resolve(value).then((resolved) => ['called', resolved])\n"
         "      : ['called', value];\n"
@@ -566,15 +568,18 @@ class Script:
     def _context(self, window_handle: str | None) -> str | None:
         if window_handle is not None or self._driver is None:
             return window_handle
-        # BiDi does not know which frame the driver has switched into; the Classic session does.
-        try:
-            window = self._driver.execute_script("return window")
-        except WebDriverException:
-            window = None
-        if isinstance(window, dict):
-            context = window.get(_FRAME_KEY) or window.get(_WINDOW_KEY)
-            if isinstance(context, str):
-                return context
+        # BiDi does not know which frame the driver has switched into; the Classic session does. It is only
+        # asked inside a frame, since a Classic script handles an open user prompt and reading the handle does not.
+        if getattr(self._driver, "_switched_into_frame", False) is True:
+            try:
+                window = self._driver.execute_script("return window")
+            except WebDriverException:
+                logger.debug("Could not read the current frame; running in the top-level window", exc_info=True)
+                window = None
+            if isinstance(window, dict):
+                context = window.get(_FRAME_KEY) or window.get(_WINDOW_KEY)
+                if isinstance(context, str):
+                    return context
         return self._driver.current_window_handle
 
     def _send(self, method: str, params: dict, **kwargs: Any) -> Any:
@@ -680,7 +685,8 @@ class Script:
 
     def _node(self, remote: dict) -> Any:
         shared_id = remote.get("sharedId")
-        properties = remote.get("value") if isinstance(remote.get("value"), dict) else {}
+        value = remote.get("value")
+        properties: dict = value if isinstance(value, dict) else {}
         if shared_id and self._driver is not None:
             if properties.get("nodeType") == _ELEMENT_NODE:
                 return self._driver.create_web_element(shared_id)
@@ -739,9 +745,18 @@ class Script:
         source = function_declaration.strip()
         while source.endswith(";"):
             source = source[:-1].rstrip()
-        # The browser only evaluates a preload script on a later load, so it compiles the source here; the
-        # early return keeps it from running.
-        self._call("function () { return; (\n" + source + "\n); }", [], self._context(window_handle), _SANDBOX)
+        # The browser only evaluates a preload script on a later load, so it compiles the source here. The
+        # function is created, not called, to read how many parameters it declares.
+        declared = self._call(
+            "function () { const pinned = (\n" + source + "\n); "
+            "return typeof pinned === 'function' ? pinned.length : null; }",
+            [],
+            self._context(window_handle),
+            _SANDBOX,
+        )
+        arity = declared.get("value") if declared.get("type") == "number" else None
+        if not isinstance(arity, int):
+            raise InvalidArgumentException("pin() takes a JavaScript function expression, such as '(a, b) => a + b'")
         key = uuid.uuid4().hex
         params: dict[str, Any] = {"functionDeclaration": _preload(source, key, run_on_load)}
         if window_handle is not None:
@@ -749,7 +764,7 @@ class Script:
         if sandbox is not None:
             params["sandbox"] = sandbox
         result = self._send("script.addPreloadScript", params)
-        return PinnedScript(result["script"], source=function_declaration, key=key, sandbox=sandbox)
+        return PinnedScript(result["script"], source=function_declaration, key=key, sandbox=sandbox, arity=arity)
 
     def unpin(self, script_id: PinnedScript | str) -> None:
         """Stop a pinned script from reaching pages loaded from now on; pages it already reached keep it.
@@ -827,14 +842,16 @@ class Script:
         return self._run(declaration, args, self._context(window_handle), sandbox)
 
     def _execute_pinned(self, pinned: PinnedScript, args: tuple[Any, ...], window_handle: str | None) -> Any:
-        # Code to run alongside the pinned source used to be the one argument, a string.
+        # Code to run alongside the pinned source used to be the one argument, a string. Only a function that
+        # declares no parameters, which has no use for an argument, is still read that way, so a string meant
+        # for a pinned function is never run as code.
         code_given = len(args) == 1 and isinstance(args[0], str)
-        state: list[Any] = ["missing"]
-        if pinned._key is not None:
-            state = self._run(_invoke(pinned._key, code_given), args, self._context(window_handle), pinned._sandbox)
-        if state[0] == "called":
-            return state[1]
-        if not code_given:
+        if not (code_given and (pinned._key is None or pinned._arity == 0)):
+            if pinned._key is None:
+                raise InvalidArgumentException("the script was not pinned with driver.script.pin()")
+            state = self._run(_invoke(pinned._key), args, self._context(window_handle), pinned._sandbox)
+            if state[0] == "called":
+                return state[1]
             raise InvalidArgumentException(
                 "the pinned script is not on this page; pages loaded before pin(), or outside its window, "
                 "do not have it"

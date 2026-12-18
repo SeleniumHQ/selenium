@@ -360,6 +360,8 @@ class WebDriver(BaseWebDriver):
 
         self._websocket_connection: WebSocketConnection | None = None
         self._script: Script | None = None
+        # Kept by switch_to, so driver.script.execute() knows when to ask which frame is current.
+        self._switched_into_frame = False
         # Milliseconds, or None for no limit; unset until a timeout is set through this driver.
         self._script_timeout_set: dict[str, int | None] = {}
         self._accessibility_snapshotter: AccessibilitySnapshotter | None = None

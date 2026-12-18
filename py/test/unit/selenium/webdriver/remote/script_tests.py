@@ -261,12 +261,23 @@ def test_execute_uses_given_window(script, conn, driver):
 
 
 def test_execute_runs_in_the_frame_the_driver_switched_into(script, conn, driver):
+    driver._switched_into_frame = True
     driver.execute_script.return_value = {FRAME_KEY: "frame-1"}
     conn.reply("script.callFunction", success(cloned({"type": "null"})))
 
     script.execute("() => {}")
 
     assert conn.sent[0][1]["target"] == {"context": "frame-1"}
+
+
+def test_execute_does_not_run_a_classic_script_outside_a_frame(script, conn, driver):
+    driver._switched_into_frame = False
+    conn.reply("script.callFunction", success(cloned({"type": "null"})))
+
+    script.execute("() => {}")
+
+    driver.execute_script.assert_not_called()
+    assert conn.sent[0][1]["target"] == {"context": "context-1"}
 
 
 def test_execute_runs_in_a_sandbox(script, conn):
@@ -379,7 +390,7 @@ def test_execute_returns_a_window_as_execute_script_does(script, conn, parent, k
 def test_execute_times_out_after_the_script_timeout(script, conn):
     conn.reply("script.callFunction", TimeoutException("Timed out waiting for response to BiDi command 1"))
 
-    with pytest.raises(TimeoutException, match="within 30.0 seconds"):
+    with pytest.raises(TimeoutException, match=r"within 30\.0 seconds"):
         script.execute("() => new Promise(() => {})")
 
 
@@ -403,13 +414,14 @@ def test_script_timeout_of_zero_only_times_out_a_promise(script, conn, driver):
 
 
 def test_pin_registers_a_preload_script(script, conn):
+    conn.reply("script.callFunction", success(number(1)))
     conn.reply("script.addPreloadScript", {"script": "preload-1"})
 
     pinned = script.pin("(el) => el.offsetParent !== null")
 
     compiled, preload = conn.params("script.callFunction")[0], conn.params("script.addPreloadScript")[0]
     assert compiled["target"] == {"context": "context-1", "sandbox": "selenium"}
-    assert "return; (\n(el) => el.offsetParent !== null\n)" in compiled["functionDeclaration"]
+    assert "const pinned = (\n(el) => el.offsetParent !== null\n)" in compiled["functionDeclaration"]
     assert "(el) => el.offsetParent !== null" in preload["functionDeclaration"]
     assert "if (pinned.length === 0) pinned();" in preload["functionDeclaration"]
     assert "contexts" not in preload
@@ -420,6 +432,7 @@ def test_pin_registers_a_preload_script(script, conn):
 
 
 def test_pin_can_be_narrowed_sandboxed_and_kept_from_running_on_load(script, conn):
+    conn.reply("script.callFunction", success(number(0)))
     conn.reply("script.addPreloadScript", {"script": "preload-1"})
 
     script.pin("() => document.links.length", window_handle="context-9", sandbox="mine", run_on_load=False)
@@ -439,7 +452,16 @@ def test_pin_raises_when_the_source_does_not_compile(script, conn):
     assert conn.params("script.addPreloadScript") == []
 
 
+def test_pin_rejects_what_is_not_a_function(script, conn):
+    conn.reply("script.callFunction", success({"type": "null"}))
+
+    with pytest.raises(InvalidArgumentException, match="function expression"):
+        script.pin("42")
+    assert conn.params("script.addPreloadScript") == []
+
+
 def test_pin_accepts_a_trailing_semicolon(script, conn):
+    conn.reply("script.callFunction", success(number(0)))
     conn.reply("script.addPreloadScript", {"script": "preload-1"})
 
     script.pin("() => {};\n")
@@ -455,8 +477,18 @@ def test_unpin_removes_the_preload_script(script, conn):
 
 @pytest.fixture
 def pinned(script, conn):
+    conn.reply("script.callFunction", success(number(1)))
     conn.reply("script.addPreloadScript", {"script": "preload-1"})
     pinned = script.pin("(el) => el.offsetParent !== null", sandbox="mine")
+    conn.sent.clear()
+    return pinned
+
+
+@pytest.fixture
+def pinned_without_parameters(script, conn):
+    conn.reply("script.callFunction", success(number(0)))
+    conn.reply("script.addPreloadScript", {"script": "preload-2"})
+    pinned = script.pin("function f() { return 1 }")
     conn.sent.clear()
     return pinned
 
@@ -488,9 +520,8 @@ def test_execute_raises_on_a_page_the_pinned_script_has_not_reached(script, conn
         script.execute(pinned, 1)
 
 
-@pytest.mark.parametrize("state", ["missing", "legacy"])
-def test_execute_with_code_for_a_pinned_script_is_deprecated(script, conn, implementation, pinned, state):
-    conn.reply("script.callFunction", not_called(state))
+def test_execute_with_code_for_a_pinned_script_is_deprecated(script, conn, implementation, pinned_without_parameters):
+    pinned = pinned_without_parameters
     implementation.execute.return_value = ScriptResult(value=number(1), realm="realm-1")
 
     with pytest.warns(DeprecationWarning, match="code to run alongside a pinned script"):
@@ -499,6 +530,20 @@ def test_execute_with_code_for_a_pinned_script_is_deprecated(script, conn, imple
     implementation.execute.assert_called_once_with(pinned, "return f();", context_id="context-9")
     assert result.value == 1
     assert result.error is None
+    assert conn.sent == []
+
+
+def test_string_for_a_pinned_script_is_never_run_as_code(script, conn, implementation, pinned):
+    conn.reply("script.callFunction", not_called("missing"))
+
+    with pytest.raises(InvalidArgumentException, match="not on this page"):
+        script.execute(pinned, "alert(1)")
+    implementation.execute.assert_not_called()
+
+
+def test_execute_rejects_a_script_pinned_elsewhere_without_code(script):
+    with pytest.raises(InvalidArgumentException, match=r"not pinned with driver\.script\.pin"):
+        script.execute(PinnedScript("preload-1"), 1)
 
 
 def test_execute_passes_a_string_to_a_pinned_script_that_takes_one(script, conn, implementation, pinned, recwarn):
@@ -513,7 +558,7 @@ def test_execute_with_code_for_a_script_pinned_elsewhere_is_deprecated(script, c
     pinned = PinnedScript("preload-1", source="function f() { return 1 }")
     implementation.execute.return_value = ScriptResult(value=number(1))
 
-    with pytest.warns(DeprecationWarning):
+    with pytest.warns(DeprecationWarning, match="code to run alongside a pinned script"):
         assert script.execute(pinned, "return f();").value == 1
     assert conn.sent == []
 
@@ -526,7 +571,7 @@ def test_execute_rejects_options_a_pinned_script_cannot_take(script, pinned, opt
 
 def test_keyword_arguments_keep_their_previous_names(script, conn):
     conn.reply("script.addPreloadScript", {"script": "preload-1"})
-    conn.reply("script.callFunction", {}, success(cloned(number(1))))
+    conn.reply("script.callFunction", success(number(0)), success(cloned(number(1))))
 
     script.pin(function_declaration="() => {}")
     script.unpin(script_id="preload-1")
