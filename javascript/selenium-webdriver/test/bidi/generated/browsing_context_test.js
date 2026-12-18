@@ -199,6 +199,7 @@ suite(
         const stopped = await browsingContext.stopScreencast({ screencast })
 
         assert.ok(fs.existsSync(stopped.path), `screencast should exist at ${stopped.path}`)
+        assert.ok(fs.statSync(stopped.path).size > 0, 'screencast file should not be empty')
         assert.strictEqual(fs.realpathSync(path.dirname(stopped.path)), fs.realpathSync(directory))
       })
     })

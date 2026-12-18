@@ -276,7 +276,8 @@ suite(
       })
     })
 
-    // Firefox returns unknown command for emulation.setTextLayoutModeOverride.
+    // Firefox returns unknown command for emulation.setTextLayoutModeOverride. Desktop Chrome accepts
+    // it but renders text the same, so there is no effect to assert.
     ignore(env.browsers(Browser.FIREFOX)).describe('setTextLayoutModeOverride', function () {
       it('can set and clear the text layout mode override', async function () {
         const contextId = await driver.getWindowHandle()
@@ -286,7 +287,6 @@ suite(
           contexts: [contextId],
         })
 
-        // Clear by passing null
         await emulation.setTextLayoutModeOverride({
           textLayoutMode: null,
           contexts: [contextId],
