@@ -543,7 +543,7 @@ module Selenium
 
           mutation = mutations.pop(timeout: 5)
           expect(mutation.kind).to eq(:child_list)
-          expect(mutation.added_nodes).to eq([driver.find_element(id: 'added')])
+          expect(mutation.added_elements).to eq([driver.find_element(id: 'added')])
         ensure
           driver.script.remove_dom_mutation_handler(handle) if handle
         end

@@ -33,22 +33,22 @@ module Selenium
       #   @return [String, nil] the attribute's value, or the text, before the change
       # @!attribute [r] new_value
       #   @return [String, nil] the attribute's value, or the text, when the change was observed
-      # @!attribute [r] added_nodes
+      # @!attribute [r] added_elements
       #   @return [Array<Element>, nil] the elements added
-      # @!attribute [r] removed_nodes
+      # @!attribute [r] removed_elements
       #   @return [Array<Element>, nil] the elements removed
       # @!attribute [r] window_handle
       #   @return [String, nil] the window the change happened in, also for a change in one of its frames
       #
 
-      DomMutation = Data.define(:kind, :element, :attribute_name, :old_value, :new_value, :added_nodes, :removed_nodes,
-                                :window_handle) do
+      DomMutation = Data.define(:kind, :element, :attribute_name, :old_value, :new_value, :added_elements,
+                                :removed_elements, :window_handle) do
         # @api private
         def self.from(value, window_handle)
           element = value['element']
           new(kind: value['kind'].to_sym, element: (element if element.is_a?(Element)),
               attribute_name: value['attributeName'], old_value: value['oldValue'], new_value: value['newValue'],
-              added_nodes: elements(value['addedNodes']), removed_nodes: elements(value['removedNodes']),
+              added_elements: elements(value['addedNodes']), removed_elements: elements(value['removedNodes']),
               window_handle: window_handle)
         end
 

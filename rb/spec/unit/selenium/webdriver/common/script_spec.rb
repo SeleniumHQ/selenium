@@ -552,7 +552,7 @@ module Selenium
 
           mutation = take
           expect(mutation).to have_attributes(kind: :attributes, attribute_name: 'class', old_value: nil,
-                                              new_value: 'shown', added_nodes: nil, window_handle: 'win-1')
+                                              new_value: 'shown', added_elements: nil, window_handle: 'win-1')
           expect(mutation.element).to have_attributes(ref: [:element, 'el-1'])
         end
 
@@ -577,8 +577,8 @@ module Selenium
                       removedNodes: {'type' => 'array', 'value' => [text]}))
 
           mutation = take
-          expect(mutation).to have_attributes(kind: :child_list, attribute_name: nil, removed_nodes: [])
-          expect(mutation.added_nodes.map { |node| node.ref.last }).to eq(['el-2'])
+          expect(mutation).to have_attributes(kind: :child_list, attribute_name: nil, removed_elements: [])
+          expect(mutation.added_elements.map { |element| element.ref.last }).to eq(['el-2'])
         end
 
         it 'is removed only as a DOM mutation handler' do

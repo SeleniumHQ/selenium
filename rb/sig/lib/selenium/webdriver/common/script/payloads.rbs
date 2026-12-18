@@ -90,14 +90,14 @@ module Selenium
 
         attr_reader new_value: String?
 
-        attr_reader added_nodes: Array[Element]?
+        attr_reader added_elements: Array[Element]?
 
-        attr_reader removed_nodes: Array[Element]?
+        attr_reader removed_elements: Array[Element]?
 
         attr_reader window_handle: String?
 
         def self.new: (kind: Symbol, element: Element?, attribute_name: String?, old_value: String?,
-                       new_value: String?, added_nodes: Array[Element]?, removed_nodes: Array[Element]?,
+                       new_value: String?, added_elements: Array[Element]?, removed_elements: Array[Element]?,
                        window_handle: String?) -> DomMutation
 
         def self.from: (Hash[String, untyped] value, String? window_handle) -> DomMutation
