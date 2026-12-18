@@ -16,12 +16,14 @@
 # under the License.
 
 import json
+import sys
 import threading
 import time
 
 import pytest
 
 from selenium.common import WebDriverException
+from selenium.webdriver.remote import websocket_connection
 from selenium.webdriver.remote.websocket_connection import WebSocketConnection
 
 
@@ -68,6 +70,45 @@ def test_returns_reply_without_waiting_for_poll_interval(monkeypatch):
 
     assert response["result"] == {"echo": {"value": 1}}
     assert time.monotonic() - start < 5
+
+
+def test_recursion_error_in_message_callback_does_not_close_socket(monkeypatch, caplog):
+    class CallbackSocket:
+        def __init__(self, url, *, on_open, on_message, on_error):
+            self.on_open = on_open
+            self.on_message = on_message
+            self.on_error = on_error
+            self.closed = threading.Event()
+
+        def run_forever(self, **kwargs):
+            self.on_open(self)
+            self.closed.wait()
+
+        def receive(self, message):
+            try:
+                self.on_message(self, message)
+            except Exception as error:
+                self.on_error(self, error)
+
+        def send(self, data):
+            self.receive(json.dumps(echo(json.loads(data))))
+
+        def close(self):
+            self.closed.set()
+
+    monkeypatch.setattr(websocket_connection, "WebSocketApp", CallbackSocket)
+    connection = WebSocketConnection("ws://localhost", timeout=5)
+
+    try:
+        socket = connection._ws
+        depth = sys.getrecursionlimit() + 1
+        socket.receive("[" * depth + "0" + "]" * depth)
+
+        assert not socket.closed.is_set()
+        assert "exceeded Python's recursion limit" in caplog.text
+        assert connection.send_cmd("session.status", {})["result"] == {"echo": {}}
+    finally:
+        connection.close()
 
 
 def test_correlates_concurrent_replies_by_id(monkeypatch):

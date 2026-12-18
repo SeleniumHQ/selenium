@@ -27,7 +27,9 @@ the replies queued behind it, which is what the timing assertions below detect.
 import json
 import logging
 import queue
+import sys
 import threading
+from dataclasses import dataclass, field
 
 import pytest
 
@@ -35,6 +37,7 @@ from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common._bidi.browsing_context import BrowsingContext, NavigationInfo
 from selenium.webdriver.common._bidi.dispatcher import EventDispatcher
 from selenium.webdriver.common._bidi.network import Network
+from selenium.webdriver.common._bidi.serialization import Record, meta, register
 from selenium.webdriver.common._bidi.transport import Transport
 from selenium.webdriver.remote import websocket_connection
 from selenium.webdriver.remote.websocket_connection import WebSocketConnection
@@ -242,6 +245,35 @@ def test_a_payload_that_fails_validation_is_logged_and_delivered_to_no_listener(
     record = logged.get(timeout=5)
     assert record.levelname == "ERROR"
     assert record.getMessage().startswith("Dropped a browsingContext.load payload that failed validation: ")
+
+
+def test_a_payload_that_exceeds_recursion_limit_is_dropped_and_dispatch_continues(logged):
+    received = queue.Queue()
+
+    @register("test.NestedPayload")
+    @dataclass(frozen=True)
+    class NestedPayload(Record):
+        children: list["NestedPayload"] = field(
+            metadata=meta("children", required=True, ref="test.NestedPayload", is_list=True)
+        )
+
+    dispatcher = EventDispatcher()
+    dispatcher.add_listener("script.message", NestedPayload, received.put)
+    params = {"children": []}
+    for _ in range(sys.getrecursionlimit()):
+        params = {"children": [params]}
+
+    dispatcher.receive("script.message", params)
+    dispatcher.receive("script.message", {"children": []})
+
+    payload = received.get(timeout=5)
+    assert isinstance(payload, NestedPayload)
+    assert payload.children == ()
+    assert_nothing_arrives(received)
+    record = logged.get(timeout=5)
+    assert record.levelname == "ERROR"
+    assert record.exc_info[0] is RecursionError
+    assert "Dropped a script.message payload" in record.getMessage()
 
 
 def test_a_payload_for_an_event_with_no_listener_is_dropped_silently(connection, remote_end, logged):
