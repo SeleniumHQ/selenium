@@ -33,7 +33,7 @@ module Selenium
           'session.subscribe' => ->(n) { {'subscription' => "subscription-#{n}"} }
         }.freeze
 
-        attr_reader :errors, :results, :raises
+        attr_reader :errors, :results, :raises, :reply_limit
 
         def initialize
           @sent = []
@@ -44,6 +44,15 @@ module Selenium
           @mutex = Mutex.new
           @arrived = ConditionVariable.new
           @last_id = 0
+          @reply_limit = WebSocketConnection::RESPONSE_WAIT_TIMEOUT
+        end
+
+        def reply_within(seconds)
+          previous = @reply_limit
+          @reply_limit = seconds
+          yield
+        ensure
+          @reply_limit = previous
         end
 
         def send_cmd(**payload)
@@ -52,11 +61,12 @@ module Selenium
             @arrived.broadcast
             raise raises[payload[:method]] if raises.key?(payload[:method])
 
-            error = errors[payload[:method]]
+            error = answer(errors[payload[:method]], payload)
             next {'error' => error, 'message' => 'refused'} if error
 
             @last_id += 1
             result = results.fetch(payload[:method]) { RESULTS.fetch(payload[:method], ->(_) { {} }).call(@last_id) }
+            result = answer(result, payload)
             @intercepts << result['intercept'] if result.key?('intercept')
             {'result' => result}
           end
@@ -94,6 +104,10 @@ module Selenium
             end
           end
         end
+
+        private
+
+        def answer(value, payload) = value.respond_to?(:call) ? value.call(payload[:params]) : value
       end
 
       # The parts of a BiDi bridge the network handlers use

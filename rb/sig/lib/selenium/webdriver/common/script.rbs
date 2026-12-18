@@ -19,20 +19,85 @@
 module Selenium
   module WebDriver
     class Script
-      @bidi: BiDi
-      @log_entry_subscribed: bool
+      REFERENCE: String
 
-      @log_handler: BiDi::LogHandler
+      MUTATION_TYPES: Array[Symbol]
 
-      def initialize: (Remote::Bridge bidi) -> void
+      SANDBOX: String
 
-      def add_console_message_handler: ?{ (untyped) -> untyped } -> Integer
+      PINNED: String
 
-      def add_javascript_error_handler: ?{ (untyped) -> untyped } -> Integer
+      class Pin < Data
+        attr_reader id: String
 
-      def remove_console_message_handler: (Integer id) -> bool?
+        attr_reader key: String
 
-      alias remove_javascript_error_handler remove_console_message_handler
+        attr_reader sandbox: String?
+
+        def self.new: (String id, String key, String? sandbox) -> Pin
+      end
+
+      @bridge: untyped
+
+      @script: BiDi::Protocol::Script
+
+      @values: Values
+
+      @handlers: Handlers
+
+      @pins: Hash[Object, Pin]
+
+      def self.check: (untyped result) -> untyped
+
+      def self.classic_errors: () { () -> untyped } -> untyped
+
+      def initialize: (untyped bridge) -> void
+
+      def execute: (String | Object script, *untyped args, ?window_handle: String?, ?sandbox: String?,
+                    ?body: bool, ?timeout: Numeric?) -> untyped
+
+      def pin: (String script, ?window_handle: String?, ?sandbox: String?, ?run_on_load: bool) -> Object
+
+      def unpin: (Object handle) -> nil
+
+      def add_console_message_handler: (?window_handle: String?) { (ConsoleMessage) -> untyped } -> Object
+
+      def remove_console_message_handler: (Object handle) -> nil
+
+      def add_javascript_error_handler: (?window_handle: String?) { (JavaScriptError) -> untyped } -> Object
+
+      def remove_javascript_error_handler: (Object handle) -> nil
+
+      def add_dom_mutation_handler: (?types: Array[Symbol]?, ?window_handle: String?)
+                                    { (DomMutation) -> untyped } -> Object
+
+      def remove_dom_mutation_handler: (Object handle) -> nil
+
+      def add_event_handler: (String script, ?window_handle: String?, ?sandbox: String?, ?persistent: bool)
+                             { (untyped, String?) -> untyped } -> Object
+
+      def remove_event_handler: (Object handle) -> nil
+
+      private
+
+      def run: (String declaration, Array[untyped] args, String context, String? sandbox, Numeric? timeout) -> untyped
+
+      def call: (String declaration, Array[untyped] args, String context, String? sandbox, Numeric? timeout) -> untyped
+
+      def execute_pinned: (Object handle, Array[untyped] args, String context, String? sandbox,
+                           Numeric? timeout) -> untyped
+
+      def preload: (String source, String key, bool run_on_load) -> String
+
+      def invoke: (String key) -> String
+
+      def compile: (String source, String context) -> untyped
+
+      def mutation_observer: (Array[Symbol] types) -> String
+
+      def promise?: (untyped result) -> bool
+
+      def unset: () -> untyped
     end
   end
 end

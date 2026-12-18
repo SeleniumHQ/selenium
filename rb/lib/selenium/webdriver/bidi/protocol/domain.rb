@@ -36,6 +36,10 @@ module Selenium
             @transport.remove_listener(id)
           end
 
+          def reply_within(seconds, &block)
+            @transport.reply_within(seconds, &block)
+          end
+
           private
 
           # The connection this domain runs over, so a generated vendor accessor can build its

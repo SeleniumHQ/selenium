@@ -32,6 +32,8 @@ module Selenium
 
         def remove_listener: (String id) -> void
 
+        def reply_within: [T] (Numeric? seconds) { () -> T } -> T
+
         private
 
         def dispatcher: () -> Dispatcher

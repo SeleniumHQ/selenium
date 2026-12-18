@@ -10,7 +10,6 @@ target :lib do
     'lib/selenium/webdriver/bidi/network/**/*.rb',
     'lib/selenium/webdriver/bidi/browser.rb',
     'lib/selenium/webdriver/bidi/browsing_context.rb',
-    'lib/selenium/webdriver/bidi/log_handler.rb',
     'lib/selenium/webdriver/bidi/network.rb',
     'lib/selenium/webdriver/bidi/session.rb',
     'lib/selenium/webdriver/bidi/struct.rb',

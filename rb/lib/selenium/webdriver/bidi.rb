@@ -21,7 +21,6 @@ module Selenium
   module WebDriver
     class BiDi
       autoload :Session, 'selenium/webdriver/bidi/session'
-      autoload :LogHandler, 'selenium/webdriver/bidi/log_handler'
       autoload :Browser, 'selenium/webdriver/bidi/browser'
       autoload :BrowsingContext, 'selenium/webdriver/bidi/browsing_context'
       autoload :ContextTree, 'selenium/webdriver/bidi/context_tree'

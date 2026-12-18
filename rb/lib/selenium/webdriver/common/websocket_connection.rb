@@ -119,6 +119,15 @@ module Selenium
       # Callables given each command's payload before it is sent; one may raise to refuse it
       attr_reader :before_send
 
+      # The limit is kept per thread, since callbacks send commands from their own threads meanwhile
+      def reply_within(seconds)
+        previous = Thread.current[:selenium_reply_limit]
+        Thread.current[:selenium_reply_limit] = seconds || Float::INFINITY
+        yield
+      ensure
+        Thread.current[:selenium_reply_limit] = previous
+      end
+
       def send_cmd(**payload)
         # IOError to match what writing to an already-closed socket raises
         raise IOError, 'WebSocket connection is closed' if @closing
@@ -162,15 +171,16 @@ module Selenium
       end
 
       def await_response(id)
-        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + RESPONSE_WAIT_TIMEOUT
+        limit = Thread.current[:selenium_reply_limit] || RESPONSE_WAIT_TIMEOUT
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + limit
         @messages_mtx.synchronize do
           until messages.key?(id)
             raise IOError, 'WebSocket connection closed while waiting for a response' if @closing
 
             remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
-            raise Error::TimeoutError, "timed out after #{RESPONSE_WAIT_TIMEOUT} seconds" if remaining <= 0
+            raise Error::TimeoutError, "timed out after #{limit} seconds" if remaining <= 0
 
-            pending_responses[id].wait(@messages_mtx, remaining)
+            pending_responses[id].wait(@messages_mtx, (remaining if remaining.finite?))
           end
           messages.delete(id)
         end
