@@ -20,15 +20,33 @@ module Selenium
   module WebDriver
     class Network
       class HandlerRegistry
+        type event = InterceptedRequest | InterceptedResponse | AuthenticationChallenge
+
+        type block = ^(untyped) -> untyped
+
         class Handler
           attr_reader intercept: String
 
-          attr_reader block: ^(AuthenticationChallenge) -> untyped
+          attr_reader block: HandlerRegistry::block
 
           attr_reader user_context: String?
 
-          def self.new: (String intercept, ^(AuthenticationChallenge) -> untyped block, String? user_context) -> Handler
+          attr_reader collector: String?
+
+          def self.new: (String intercept, HandlerRegistry::block block, String? user_context, String? collector) -> Handler
         end
+
+        BODY_SIZE_LIMIT: Integer
+
+        WITHOUT_HELD_NAVIGATION_BODIES: Array[Symbol]
+
+        @held_navigation_bodies: bool
+
+        @event: String
+
+        @phase: Symbol
+
+        @type: singleton(InterceptedRequest) | singleton(InterceptedResponse) | singleton(AuthenticationChallenge)
 
         @network: untyped
 
@@ -42,9 +60,9 @@ module Selenium
 
         @mutex: Thread::Mutex
 
-        def initialize: (untyped bridge) -> void
+        def initialize: (untyped bridge, Symbol phase, singleton(InterceptedRequest) | singleton(InterceptedResponse) | singleton(AuthenticationChallenge) type) -> void
 
-        def add: ((^(AuthenticationChallenge) -> untyped)? block, ?url_patterns: untyped, ?window_handle: String?, ?user_context: String?) -> Object
+        def add: (block? block, ?url_patterns: untyped, ?window_handle: String?, ?user_context: String?, ?collect_body: bool) -> Object
 
         def remove: (Object handle) -> nil
 
@@ -60,15 +78,27 @@ module Selenium
 
         def unsubscribe: () -> void
 
-        def dispatch: (BiDi::Protocol::Network::AuthRequiredParameters params) -> void
+        def dispatch: (untyped params) -> void
 
-        def consult: (AuthenticationChallenge challenge, Array[Handler] handlers) -> bool
+        def add_intercept: (untyped contexts, untyped patterns, String? user_context, bool collect_body) -> [String, String?]
 
-        def settle: (AuthenticationChallenge challenge, Hash[Symbol, untyped] given) -> void
+        def add_collector: (untyped contexts, String? user_context) -> String
 
-        def answer: (AuthenticationChallenge challenge, Symbol action) -> void
+        def collected_body: (untyped params, Array[String] collectors) -> untyped
 
-        def log_gone: (AuthenticationChallenge challenge, Error::WebDriverError error) -> void
+        def disown: (String collector, String request) -> void
+
+        def consult: (event event, Array[Handler] handlers) -> bool
+
+        def settle: (event event) -> void
+
+        def left_to_browser?: (event event) -> bool
+
+        def abandon: (event event) -> void
+
+        def store: (event event, Exception error, String action) -> void
+
+        def log_gone: (event event, Error::WebDriverError error) -> void
       end
     end
   end

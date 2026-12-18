@@ -240,6 +240,9 @@ class Builder {
 
     /** @private {http.Agent} */
     this.agent_ = null
+
+    /** @private {!Object} */
+    this.clientConfig_ = {}
   }
 
   /**
@@ -316,6 +319,42 @@ class Builder {
    */
   getHttpAgent() {
     return this.agent_
+  }
+
+  /**
+   * Sets how long this client waits for the WebDriver server and the browser.
+   * All values are in milliseconds, and every setting is optional. Calling this
+   * again replaces all earlier settings.
+   *
+   *     new Builder()
+   *         .forBrowser('firefox')
+   *         .usingClientConfig({ connectionTimeout: 5000, readTimeout: 120000 })
+   *         .build()
+   *
+   * An HTTP timeout throws a {@link error.TimeoutError}. A BiDi connection
+   * timeout only emits a process warning, and the session continues without BiDi.
+   *
+   * @param {{connectionTimeout: (number|undefined),
+   *          readTimeout: (number|undefined),
+   *          webSocketTimeout: (number|undefined)}} config
+   *     - `connectionTimeout`: opening an HTTP connection or the BiDi WebSocket.
+   *       Defaults to no timeout for HTTP and 30 seconds for BiDi. Does not
+   *       cover an HTTP agent that connects before it assigns a socket, as some
+   *       proxy agents do.
+   *     - `readTimeout`: waiting for a complete HTTP response. Defaults to no
+   *       timeout. Set it higher than the page load and script timeouts. If it
+   *       expires while a new session waits in a Grid queue, that session can be
+   *       left running, because the client never learns its ID.
+   *     - `webSocketTimeout`: waiting for a BiDi command response. Defaults to
+   *       30 seconds.
+   * @return {!Builder} A self reference.
+   * @throws {error.InvalidArgumentError} If a setting is unknown, or is not a
+   *     whole number from 1 to 2147483647.
+   */
+  usingClientConfig(config) {
+    checkClientConfig(config)
+    this.clientConfig_ = { ...config }
+    return this
   }
 
   /**
@@ -653,6 +692,9 @@ class Builder {
     checkOptions(capabilities, 'moz:firefoxOptions', firefox.Options, 'setFirefoxOptions')
     checkOptions(capabilities, 'safari.options', safari.Options, 'setSafariOptions')
 
+    // The HTTP client is created later, when the builder may already have a new config.
+    const clientConfig = this.clientConfig_
+
     // Check for a remote browser.
     let url = this.url_
     if (!this.ignoreEnv_) {
@@ -672,24 +714,24 @@ class Builder {
         capabilities.set('se:remoteUrl', url)
       }
 
-      let client = Promise.resolve(url).then((url) => new _http.HttpClient(url, this.agent_, this.proxy_))
+      let client = Promise.resolve(url).then((url) => new _http.HttpClient(url, this.agent_, this.proxy_, clientConfig))
       let executor = new _http.Executor(client)
 
       if (browser === Browser.CHROME) {
         const driver = ensureFileDetectorsAreEnabled(chrome.Driver)
-        return createDriver(driver, capabilities, executor)
+        return createDriver(driver, capabilities, executor, clientConfig)
       }
 
       if (browser === Browser.EDGE) {
         const driver = ensureFileDetectorsAreEnabled(edge.Driver)
-        return createDriver(driver, capabilities, executor)
+        return createDriver(driver, capabilities, executor, clientConfig)
       }
 
       if (browser === Browser.FIREFOX) {
         const driver = ensureFileDetectorsAreEnabled(firefox.Driver)
-        return createDriver(driver, capabilities, executor)
+        return createDriver(driver, capabilities, executor, clientConfig)
       }
-      return createDriver(WebDriver, executor, capabilities)
+      return createDriver(WebDriver, executor, capabilities, undefined, clientConfig)
     }
 
     // Check for a native browser.
@@ -699,7 +741,7 @@ class Builder {
         if (this.chromeService_) {
           service = this.chromeService_.build()
         }
-        return createDriver(chrome.Driver, capabilities, service)
+        return createDriver(chrome.Driver, capabilities, service, clientConfig)
       }
 
       case Browser.FIREFOX: {
@@ -707,7 +749,7 @@ class Builder {
         if (this.firefoxService_) {
           service = this.firefoxService_.build()
         }
-        return createDriver(firefox.Driver, capabilities, service)
+        return createDriver(firefox.Driver, capabilities, service, clientConfig)
       }
 
       case Browser.INTERNET_EXPLORER: {
@@ -715,7 +757,7 @@ class Builder {
         if (this.ieService_) {
           service = this.ieService_.build()
         }
-        return createDriver(ie.Driver, capabilities, service)
+        return createDriver(ie.Driver, capabilities, service, clientConfig)
       }
 
       case Browser.EDGE: {
@@ -723,14 +765,41 @@ class Builder {
         if (this.edgeService_) {
           service = this.edgeService_.build()
         }
-        return createDriver(edge.Driver, capabilities, service)
+        return createDriver(edge.Driver, capabilities, service, clientConfig)
       }
 
       case Browser.SAFARI:
-        return createDriver(safari.Driver, capabilities)
+        return createDriver(safari.Driver, capabilities, clientConfig)
 
       default:
         throw new Error('Do not know how to build driver: ' + browser + '; did you forget to call usingServer(url)?')
+    }
+  }
+}
+
+const CLIENT_CONFIG_KEYS = ['connectionTimeout', 'readTimeout', 'webSocketTimeout']
+
+// Node fires a timer with a longer delay than this immediately.
+const MAX_TIMEOUT = 2 ** 31 - 1
+
+/**
+ * @param {*} config
+ * @throws {error.InvalidArgumentError}
+ */
+function checkClientConfig(config) {
+  if (config === null || typeof config !== 'object' || Array.isArray(config)) {
+    throw new error.InvalidArgumentError('The client config must be an object')
+  }
+  for (const [key, value] of Object.entries(config)) {
+    if (!CLIENT_CONFIG_KEYS.includes(key)) {
+      throw new error.InvalidArgumentError(
+        `Unknown client config setting "${key}"; expected one of ${CLIENT_CONFIG_KEYS.join(', ')}`,
+      )
+    }
+    if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > MAX_TIMEOUT)) {
+      throw new error.InvalidArgumentError(
+        `${key} must be a whole number of milliseconds from 1 to ${MAX_TIMEOUT}, but was ${String(value)}`,
+      )
     }
   }
 }

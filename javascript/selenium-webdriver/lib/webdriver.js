@@ -737,9 +737,12 @@ class WebDriver {
    * @param {(function(this: void): ?)=} onQuit A callback to invoke when
    *    the newly created session is terminated. This should be used to clean
    *    up any resources associated with the session.
+   * @param {Object=} clientConfig The client settings, as described by
+   *     {@link ./index.Builder#usingClientConfig}. The HTTP
+   *     timeouts do not apply to a preconfigured executor.
    * @return {!WebDriver} The driver for the newly created session.
    */
-  static createSession(executor, capabilities, onQuit = undefined) {
+  static createSession(executor, capabilities, onQuit = undefined, clientConfig = undefined) {
     let cmd = new command.Command(command.Name.NEW_SESSION)
 
     // For W3C remote ends.
@@ -749,7 +752,7 @@ class WebDriver {
     })
 
     let session = executeCommand(executor, cmd).then(async (s) => {
-      await openBidiConnection(s)
+      await openBidiConnection(s, clientConfig)
       return s
     })
     if (typeof onQuit === 'function') {

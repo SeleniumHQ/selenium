@@ -26,12 +26,8 @@ module Selenium
       include NetworkSpecSupport
 
       let(:connection) { NetworkSpecSupport::RecordingConnection.new }
-      let(:legacy_bidi) do
-        instance_double(BiDi).as_null_object.tap do |bidi|
-          allow(bidi).to receive_messages(session: BiDi::Session.new(bidi), send_cmd: {'intercept' => 'intercept-id'})
-        end
-      end
-      let(:network) { described_class.new(NetworkSpecSupport::RecordingBridge.over(connection, bidi: legacy_bidi)) }
+      let(:network) { described_class.new(NetworkSpecSupport::RecordingBridge.over(connection, bidi: Object.new)) }
+      let(:noop) { proc {} }
 
       def intercepts
         connection.sent('network.addIntercept').map { |payload| payload[:params] }
@@ -98,11 +94,13 @@ module Selenium
           expect(connection.sent).to be_empty
         end
 
-        it 'deprecates a pattern type given with url patterns, using the url patterns' do
+        it 'ignores the deprecated filters and pattern type when given url patterns' do
           url = 'https://example.com/'
 
-          expect { network.add_authentication_handler(url_patterns: url, pattern_type: :string, &:cancel) }
-            .to have_deprecated(:network_url_filters)
+          expect {
+            network.add_authentication_handler(nil, nil, 'https://other.test/', url_patterns: url, pattern_type: :url,
+                                               &:cancel)
+          }.to have_deprecated([])
           expect(intercepts.first['urlPatterns']).to eq([{'type' => 'string', 'pattern' => 'https://example.com/'}])
         end
 
@@ -110,13 +108,6 @@ module Selenium
           expect { network.add_authentication_handler(pattern_type: :string, &:cancel) }
             .to have_deprecated(:network_url_filters)
           expect(intercepts).to eq([{'phases' => ['authRequired']}])
-        end
-
-        it 'refuses url patterns given with the deprecated filters' do
-          url = 'https://example.com/'
-
-          expect { network.add_authentication_handler(nil, nil, url, url_patterns: url, &:cancel) }
-            .to raise_error(ArgumentError, /not both/)
         end
       end
 
@@ -145,54 +136,108 @@ module Selenium
         end
       end
 
-      describe '#remove_handler' do
-        it 'takes an authentication handle as well as the others, without deprecations' do
+      describe '#add_request_handler and #add_response_handler' do
+        let(:url) { 'https://example.com:8443/a?b=c' }
+
+        def add_both(*filter, **, &block)
+          block ||= proc {}
+          [network.add_request_handler(*filter, **, &block), network.add_response_handler(*filter, **, &block)]
+        end
+
+        it 'add an intercept for their patterns and window in their own phase' do
+          add_both(url_patterns: url, window_handle: 'window-2')
+
+          scope = {'contexts' => ['window-2'], 'urlPatterns' => [{'type' => 'string', 'pattern' => url}]}
+          expect(intercepts).to eq([{'phases' => ['beforeRequestSent'], **scope},
+                                    {'phases' => ['responseStarted'], **scope}])
+        end
+
+        it 'take the deprecated positional filters as authentication handlers do' do
+          expect { add_both(url) }.to have_deprecated(:network_url_filters)
+
+          expect(intercepts.map(&:keys)).to all(eq(['phases']))
+        end
+      end
+
+      describe 'the remove and clear methods of each family' do
+        it 'remove the handlers of their own family without deprecations' do
           expect {
-            request = network.add_request_handler(&:continue)
-            auth = network.add_authentication(username: 'user', password: 'pass')
-            network.remove_handler(request)
-            network.remove_handler(auth)
+            request = network.add_request_handler(&noop)
+            network.add_request_handler(&noop)
+            response = network.add_response_handler(&noop)
+            network.add_response_handler(&noop)
+            network.add_authentication(username: 'user', password: 'pass')
+
+            network.remove_request_handler(request)
+            network.remove_response_handler(response)
+            network.clear_request_handlers
+            network.clear_response_handlers
           }.to have_deprecated([])
 
-          expect(connection.sent('network.removeIntercept').size).to eq(1)
-          expect(connection.sent('session.unsubscribe').size).to eq(1)
+          expect(connection.sent('network.removeIntercept').size).to eq(4)
+          expect(connection.sent('session.unsubscribe').size).to eq(2)
+        end
+
+        it 'ignore a handle already removed' do
+          handle = network.add_request_handler(&noop)
+          network.remove_request_handler(handle)
+
+          expect { network.remove_request_handler(handle) }.not_to(change { connection.sent.size })
+        end
+
+        it 'refuse a handle of another family, naming the method that removes it' do
+          request = network.add_request_handler(&noop)
+          auth = network.add_authentication(username: 'user', password: 'pass')
+
+          expect { network.remove_response_handler(request) }
+            .to raise_error(ArgumentError, /request handler; remove it with #remove_request_handler/)
+          expect { network.remove_request_handler(auth) }
+            .to raise_error(ArgumentError, /#remove_authentication_handler/)
+          expect(connection.sent('network.removeIntercept')).to be_empty
+        end
+      end
+
+      describe '#remove_handler' do
+        it 'is deprecated, and removes a handler of any family' do
+          handles = [network.add_request_handler(&noop), network.add_response_handler(&noop),
+                     network.add_authentication(username: 'user', password: 'pass')]
+
+          expect { handles.each { |handle| network.remove_handler(handle) } }
+            .to have_deprecated(:network_remove_handler)
+          expect(connection.sent('network.removeIntercept').size).to eq(3)
         end
       end
 
       describe '#clear_handlers' do
-        it 'removes authentication handlers as well as the others, without deprecations' do
-          expect {
-            network.add_request_handler(&:continue)
-            network.add_authentication(username: 'user', password: 'pass')
-            network.clear_handlers
-          }.to have_deprecated([])
+        it 'is deprecated, and removes the handlers of every family' do
+          network.add_request_handler(&noop)
+          network.add_response_handler(&noop)
+          network.add_authentication_handler(&:cancel)
 
-          expect(connection.sent('network.removeIntercept').size).to eq(1)
-          expect(connection.sent('session.unsubscribe').size).to eq(1)
+          expect { network.clear_handlers }.to have_deprecated(:network_clear_handlers)
+          expect(connection.sent('network.removeIntercept').size).to eq(3)
         end
       end
 
       describe '#callbacks' do
         it 'is deprecated, and lists every handler with the intercept it added' do
-          request = network.add_request_handler(&:continue)
+          request = network.add_request_handler(&noop)
           auth = network.add_authentication(username: 'user', password: 'pass')
 
           expect {
-            expect(network.callbacks).to eq(auth => {'intercept' => connection.intercepts.last},
-                                            request => {'intercept' => 'intercept-id'})
+            expect(network.callbacks).to eq(request => {'intercept' => connection.intercepts.first},
+                                            auth => {'intercept' => connection.intercepts.last})
           }.to have_deprecated(:network_callbacks)
         end
       end
 
       describe '#continue_with_auth' do
         it 'is deprecated, and still answers the challenge it names' do
-          allow(legacy_bidi).to receive(:send_cmd)
-
           expect { network.continue_with_auth('request-1', 'user', 'pass') }
             .to have_deprecated(:network_continue_with_auth)
-          expect(legacy_bidi).to have_received(:send_cmd)
-            .with('network.continueWithAuth', request: 'request-1', action: 'provideCredentials',
-                                              credentials: {type: 'password', username: 'user', password: 'pass'})
+          expect(connection.sent('network.continueWithAuth').first[:params])
+            .to eq('request' => 'request-1', 'action' => 'provideCredentials',
+                   'credentials' => {'type' => 'password', 'username' => 'user', 'password' => 'pass'})
         end
       end
 
