@@ -22,6 +22,7 @@ import static org.openqa.selenium.bidi.generator.Fragments.CLIENT_WINDOW_INFO;
 import static org.openqa.selenium.bidi.generator.Fragments.FORCED_COLORS_MODE_THEME;
 import static org.openqa.selenium.bidi.generator.Fragments.GET_CLIENT_WINDOWS_RESULT;
 import static org.openqa.selenium.bidi.generator.Fragments.INTEGER_ALIAS;
+import static org.openqa.selenium.bidi.generator.Fragments.JS_UINT;
 import static org.openqa.selenium.bidi.generator.Fragments.NODE_PROPERTIES;
 import static org.openqa.selenium.bidi.generator.Fragments.NODE_PROPERTIES_ATTRIBUTES;
 import static org.openqa.selenium.bidi.generator.Fragments.SET_FORCED_COLORS_MODE_THEME_OVERRIDE_PARAMETERS;
@@ -142,5 +143,56 @@ class CollectionGenerationTest {
                 + ".collect(java.util.stream.Collectors.toMap(java.util.Map.Entry::getKey,"
                 + " e -> java.util.Objects.requireNonNull(e.getValue(), \"attributes value must"
                 + " not be null\"), (a, b) -> b, java.util.LinkedHashMap::new))));");
+  }
+
+  @Test
+  void receivedListRejectsNullElementsUnlessTheyAreNullable() {
+    Generated out =
+        new Schema()
+            .receives("input.FileDialogInfo")
+            .type(
+                "input.FileDialogInfo",
+                "{'kind': 'record', 'fields': ["
+                    + "{'name': 'files', 'wire': 'files', 'required': true,"
+                    + " 'type': {'list': {'primitive': 'string'}}},"
+                    + "{'name': 'names', 'wire': 'names', 'required': false,"
+                    + " 'type': {'list': {'primitive': 'string', 'nullable': true}}}]}")
+            .generate();
+
+    assertThat(out.type("input.FileDialogInfo"))
+        .contains("throw new BiDiException(\"files element must not be null\");")
+        .doesNotContain("names element must not be null");
+  }
+
+  @Test
+  void unionListElementsAreHeldToTheirArms() {
+    Generated out =
+        new Schema()
+            .sends("browsingContext.PrintParameters")
+            .receives("browsingContext.PrintParameters")
+            .type(
+                "browsingContext.PrintParameters",
+                "{'kind': 'record', 'fields': ["
+                    + "{'name': 'pageRanges', 'wire': 'pageRanges', 'required': true,"
+                    + " 'type': {'list': {'union': [{'ref': 'js-uint'}, {'primitive': 'string'}],"
+                    + " 'scalar': 'string'}}},"
+                    + "{'name': 'nullableRanges', 'wire': 'nullableRanges', 'required': false,"
+                    + " 'type': {'list': {'union': [{'primitive': 'integer'}, {'primitive':"
+                    + " 'string'}], 'nullable': true}}}]}")
+            .type("js-uint", JS_UINT)
+            .generate();
+
+    assertThat(out.type("browsingContext.PrintParameters"))
+        .contains("for (Object element : pageRanges) {")
+        .contains(
+            "if (!((element instanceof Number && ConverterFunctions.isInteger((Number) element)"
+                + " && ((Number) element).doubleValue() >= 0d"
+                + " && ((Number) element).doubleValue() <= 9007199254740991d)"
+                + " || element instanceof String)) {")
+        .contains("for (Object element : nullableRanges.get()) {")
+        .contains(
+            "if (!(element == null || (element instanceof Number"
+                + " && ConverterFunctions.isInteger((Number) element))"
+                + " || element instanceof String)) {");
   }
 }

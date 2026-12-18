@@ -1172,9 +1172,9 @@ public class BiDiGenerator {
         if (fields.isEmpty() && !needsExtrasSend) {
           sb.append(m).append("  return Collections.emptyMap();\n");
         } else {
-          // The caller still holds the entry lists, so check again what is about to be sent.
+          // The caller may still hold a list it passed in, so check what is about to be sent.
           for (FieldInfo f : fields) {
-            appendTupleValidation(sb, f, domain, false, m + "  ");
+            appendListValidation(sb, f, domain, false, false, m + "  ");
           }
           sb.append(m).append("  Map<String, Object> map = new LinkedHashMap<>();\n");
           for (FieldInfo f : required) {
@@ -1697,20 +1697,27 @@ public class BiDiGenerator {
       sb.append(bodyIndent).append("}\n");
     }
 
-    // A BiDi map is a list of fixed-length entries, which List<List<Object>> cannot express. The
-    // schema describes each position under "tuple".
+    // The Java type of a list does not say everything the schema does about its elements:
+    //  - A BiDi map is a list of fixed-length entries, which List<List<Object>> cannot express. The
+    //    schema describes each position under "tuple".
+    //  - An element that is an inline union is a plain Object.
+    //  - Any List can hold a null. toMap() rejects that for every list as it converts the elements,
+    //    so rejectNulls is only needed for a list that can be received.
     @SuppressWarnings("unchecked")
-    private void appendTupleValidation(
-        StringBuilder sb, FieldInfo f, String domain, boolean mayBeNull, String bodyIndent) {
-      Map<String, Object> type = f.typeRef;
-      while (type != null && type.containsKey("ref")) {
-        Map<String, Object> named = types.get(str(type, "ref"));
-        type = named != null && "alias".equals(str(named, "kind")) ? mapField(named, "type") : null;
-      }
+    private void appendListValidation(
+        StringBuilder sb,
+        FieldInfo f,
+        String domain,
+        boolean mayBeNull,
+        boolean rejectNulls,
+        String bodyIndent) {
+      Map<String, Object> type = resolveAlias(f.typeRef);
       if (type == null || !type.containsKey("list")) return;
-      List<Map<String, Object>> tuple =
-          (List<Map<String, Object>>) mapField(type, "list").get("tuple");
-      if (tuple == null) return;
+      Map<String, Object> element = mapField(type, "list");
+      List<Map<String, Object>> tuple = (List<Map<String, Object>>) element.get("tuple");
+      boolean union = element.containsKey("union") && !isScalarUnion(element);
+      boolean nullCheckOnly = tuple == null && !union;
+      if (nullCheckOnly && (!rejectNulls || isNullable(element))) return;
 
       String value = f.required ? f.name : f.name + ".get()";
       // Guarding a field already known to be non-null fails SpotBugs.
@@ -1725,80 +1732,146 @@ public class BiDiGenerator {
       }
       sb.append("{\n");
       sb.append(bodyIndent)
-          .append("  for (java.util.List<Object> entry : ")
+          .append("  for (")
+          .append(tuple != null ? "java.util.List<Object> entry" : "Object element")
+          .append(" : ")
           .append(value)
           .append(") {\n");
-      sb.append(in)
-          .append("if (entry == null || entry.size() != ")
-          .append(tuple.size())
-          .append(") {\n");
-      sb.append(in)
-          .append("  throw new BiDiException(\"")
-          .append(f.wire)
-          .append(" entries must have ")
-          .append(tuple.size())
-          .append(" items, got: \" + entry);\n");
-      sb.append(in).append("}\n");
-      for (int i = 0; i < tuple.size(); i++) {
-        Set<String> classes = new LinkedHashSet<>();
-        Set<String> refs = new LinkedHashSet<>();
-        collectTupleClasses(tuple.get(i), domain, classes, refs);
-        if (refs.size() > 1) {
-          throw new IllegalStateException("Cannot tell which of " + refs + " a map is: " + f.wire);
-        }
-        String item = "entry.get(" + i + ")";
-        String instanceOfAny =
-            classes.stream()
-                .map(cls -> item + " instanceof " + cls)
-                .collect(Collectors.joining(" || "));
-        String reject =
-            "throw new BiDiException(\""
-                + f.wire
-                + " entry item "
-                + i
-                + " must be one of its declared types, got: \" + "
-                + item;
-        // A ref arrives off the wire as a plain Map, which has to decode as that type.
-        for (String ref : refs) {
-          sb.append(in).append("if (").append(item).append(" instanceof java.util.Map) {\n");
-          sb.append(in).append("  try {\n");
-          sb.append(in)
-              .append("    org.openqa.selenium.bidi.ConverterFunctions.JSON.convert(")
-              .append(item)
-              .append(", ")
-              .append(ref)
-              .append(".class);\n");
-          sb.append(in).append("  } catch (RuntimeException e) {\n");
-          sb.append(in).append("    ").append(reject).append(", e);\n");
-          sb.append(in).append("  }\n");
-          sb.append(in).append("} else ");
-        }
-        if (refs.isEmpty()) {
-          sb.append(in);
-        }
-        sb.append("if (!(").append(instanceOfAny).append(")) {\n");
-        sb.append(in).append("  ").append(reject).append(");\n");
+      if (nullCheckOnly) {
+        sb.append(in).append("if (element == null) {\n");
+        sb.append(in)
+            .append("  throw new BiDiException(\"")
+            .append(f.wire)
+            .append(" element must not be null\");\n");
         sb.append(in).append("}\n");
+      } else if (tuple == null) {
+        appendItemValidation(sb, f, element, "element", "element", domain, in);
+      } else {
+        sb.append(in)
+            .append("if (entry == null || entry.size() != ")
+            .append(tuple.size())
+            .append(") {\n");
+        sb.append(in)
+            .append("  throw new BiDiException(\"")
+            .append(f.wire)
+            .append(" entries must have ")
+            .append(tuple.size())
+            .append(" items, got: \" + entry);\n");
+        sb.append(in).append("}\n");
+        for (int i = 0; i < tuple.size(); i++) {
+          appendItemValidation(
+              sb, f, tuple.get(i), "entry.get(" + i + ")", "entry item " + i, domain, in);
+        }
       }
       sb.append(bodyIndent).append("  }\n");
       sb.append(bodyIndent).append("}\n");
     }
 
-    // The Java classes one position of an entry may hold, and which of them are refs.
+    // Holds an item whose Java type is Object to the type the schema declares for it.
+    private void appendItemValidation(
+        StringBuilder sb,
+        FieldInfo f,
+        Map<String, Object> type,
+        String item,
+        String label,
+        String domain,
+        String in) {
+      Set<String> checks = new LinkedHashSet<>();
+      Set<String> refs = new LinkedHashSet<>();
+      collectItemChecks(type, item, domain, f, checks, refs);
+      if (refs.size() > 1) {
+        throw new IllegalStateException("Cannot tell which of " + refs + " a map is: " + f.wire);
+      }
+      String reject =
+          "throw new BiDiException(\""
+              + f.wire
+              + " "
+              + label
+              + " must be one of its declared types, got: \" + "
+              + item;
+      // A ref arrives off the wire as a plain Map, which has to decode as that type.
+      for (String ref : refs) {
+        sb.append(in).append("if (").append(item).append(" instanceof java.util.Map) {\n");
+        sb.append(in).append("  try {\n");
+        sb.append(in)
+            .append("    org.openqa.selenium.bidi.ConverterFunctions.JSON.convert(")
+            .append(item)
+            .append(", ")
+            .append(ref)
+            .append(".class);\n");
+        sb.append(in).append("  } catch (RuntimeException e) {\n");
+        sb.append(in).append("    ").append(reject).append(", e);\n");
+        sb.append(in).append("  }\n");
+        sb.append(in).append("} else ");
+      }
+      if (refs.isEmpty()) {
+        sb.append(in);
+      }
+      sb.append("if (!(").append(String.join(" || ", checks)).append(")) {\n");
+      sb.append(in).append("  ").append(reject).append(");\n");
+      sb.append(in).append("}\n");
+    }
+
+    // One condition per type the item may hold, and the Java classes of those that are refs.
     @SuppressWarnings("unchecked")
-    private void collectTupleClasses(
-        Map<String, Object> type, String domain, Set<String> classes, Set<String> refs) {
-      if (type.containsKey("union")) {
-        for (Map<String, Object> arm : (List<Map<String, Object>>) type.get("union")) {
-          collectTupleClasses(arm, domain, classes, refs);
+    private void collectItemChecks(
+        Map<String, Object> type,
+        String item,
+        String domain,
+        FieldInfo f,
+        Set<String> checks,
+        Set<String> refs) {
+      if (isNullable(type)) {
+        checks.add(item + " == null");
+      }
+      Map<String, Object> resolved = resolveAlias(type);
+      if (numericPrimitive(type) != null) {
+        checks.add(numericCheck(type, item, f));
+      } else if (resolved.containsKey("union") && !isScalarUnion(resolved)) {
+        for (Map<String, Object> arm : (List<Map<String, Object>>) resolved.get("union")) {
+          collectItemChecks(arm, item, domain, f, checks, refs);
         }
-      } else if (type.containsKey("ref")) {
-        String cls = resolveRefToJavaClass(str(type, "ref"), domain);
-        classes.add(cls);
+      } else if (resolved.containsKey("ref")) {
+        String cls = resolveRefToJavaClass(str(resolved, "ref"), domain);
+        checks.add(item + " instanceof " + cls);
         refs.add(cls);
       } else {
-        classes.add(primitiveToJava(str(type, "primitive"), true));
+        checks.add(item + " instanceof " + primitiveToJava(str(resolved, "primitive"), true));
       }
+    }
+
+    // An Object item is boxed as whatever the caller wrote (a bare 1 is an Integer) or the JSON
+    // parser produced (5.0 is a Double), so an integer is recognized by value, not by class. Its
+    // bounds can be compared as doubles: each is a safe integer, which a double holds exactly.
+    private String numericCheck(Map<String, Object> type, String item, FieldInfo f) {
+      String operand = "((Number) " + item + ").doubleValue()";
+      List<String> conditions = new ArrayList<>();
+      conditions.add(item + " instanceof Number");
+      if ("integer".equals(numericPrimitive(type))) {
+        conditions.add("ConverterFunctions.isInteger((Number) " + item + ")");
+      }
+      Bounds bounds = bounds(type);
+      if (bounds.min != null) {
+        String limit = numericLiteral(bounds.min, false, f);
+        conditions.add(operand + (bounds.exclusiveMin ? " > " : " >= ") + limit);
+      }
+      if (bounds.max != null) {
+        String limit = numericLiteral(bounds.max, false, f);
+        conditions.add(operand + (bounds.exclusiveMax ? " < " : " <= ") + limit);
+      }
+      return "(" + String.join(" && ", conditions) + ")";
+    }
+
+    /** Follows plain aliases; a scalar-union alias has a class of its own, so it stays a ref. */
+    private Map<String, Object> resolveAlias(Map<String, Object> type) {
+      while (type != null && type.containsKey("ref")) {
+        Map<String, Object> named = types.get(str(type, "ref"));
+        if (named == null || !"alias".equals(str(named, "kind")) || isScalarUnionAlias(named)) {
+          return type;
+        }
+        type = mapField(named, "type");
+      }
+      return type;
     }
 
     private void appendRangeValidation(
@@ -1877,7 +1950,7 @@ public class BiDiGenerator {
         // only checks the value's shape when one is actually present, so a missing/null value
         // still gets that check's own, more specific message instead of this one's.
         appendInlineUnionValidation(sb, f, f.name, domain, true, bodyIndent);
-        appendTupleValidation(sb, f, domain, true, bodyIndent);
+        appendListValidation(sb, f, domain, true, isReceivable, bodyIndent);
         String copyExpr = isReceivable ? immutableCopyExpr(f.name, f.typeRef) : null;
         if (isPrimitive(f.typeRef) || nullable) {
           sb.append(bodyIndent)
@@ -1913,7 +1986,7 @@ public class BiDiGenerator {
             f.name + ".get()",
             f.name + " != null && " + f.name + ".isPresent()",
             bodyIndent);
-        appendTupleValidation(sb, f, domain, true, bodyIndent);
+        appendListValidation(sb, f, domain, true, isReceivable, bodyIndent);
         String copyExpr = isReceivable ? immutableCopyExpr("v", f.typeRef) : null;
         if (copyExpr != null) {
           // A plain (a != null ? a : Optional.empty()).map(...) infers fine on its own, but once
