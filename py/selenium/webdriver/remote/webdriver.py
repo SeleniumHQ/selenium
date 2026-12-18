@@ -360,6 +360,8 @@ class WebDriver(BaseWebDriver):
 
         self._websocket_connection: WebSocketConnection | None = None
         self._script: Script | None = None
+        # Milliseconds, or None for no limit; unset until a timeout is set through this driver.
+        self._script_timeout_set: dict[str, int | None] = {}
         self._accessibility_snapshotter: AccessibilitySnapshotter | None = None
         self._network: Network | None = None
         self._browser: Browser | None = None
@@ -926,7 +928,22 @@ class WebDriver(BaseWebDriver):
         Example:
             `driver.set_script_timeout(30)`
         """
-        self.execute(Command.SET_TIMEOUTS, {"script": int(float(time_to_wait) * 1000)})
+        milliseconds = int(float(time_to_wait) * 1000)
+        self.execute(Command.SET_TIMEOUTS, {"script": milliseconds})
+        self._script_timeout_set["script"] = milliseconds
+
+    def _script_timeout(self) -> float | None:
+        """Seconds a script may run before it times out, or ``None`` for no limit.
+
+        BiDi has no script timeout, so ``driver.script.execute()`` enforces the
+        session's own: the one last set through this driver, or else the one
+        the session started with.
+        """
+        if "script" in self._script_timeout_set:
+            milliseconds = self._script_timeout_set["script"]
+        else:
+            milliseconds = (self.caps.get("timeouts") or {}).get("script", 30000)
+        return None if milliseconds is None else milliseconds / 1000
 
     def set_page_load_timeout(self, time_to_wait: float) -> None:
         """Set the timeout for page load completion.
@@ -982,7 +999,10 @@ class WebDriver(BaseWebDriver):
             driver.timeouts = my_timeouts
             ```
         """
-        _ = self.execute(Command.SET_TIMEOUTS, timeouts._to_json())["value"]
+        payload = timeouts._to_json()
+        _ = self.execute(Command.SET_TIMEOUTS, payload)["value"]
+        if "script" in payload:
+            self._script_timeout_set["script"] = payload["script"]
 
     def find_element(self, by: str | By | RelativeBy = By.ID, value: str | None = None) -> WebElement:
         """Find an element given a By strategy and locator.

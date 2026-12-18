@@ -15,11 +15,16 @@
 # specific language governing permissions and limitations
 # under the License.
 
-import math
 
 import pytest
 
-from selenium.common.exceptions import JavascriptException, WebDriverException
+from selenium.common.exceptions import (
+    InvalidArgumentException,
+    JavascriptException,
+    StaleElementReferenceException,
+    TimeoutException,
+    WebDriverException,
+)
 from selenium.webdriver.common.bidi.log import LogLevel
 from selenium.webdriver.common.bidi.script import RealmType, ResultOwnership
 from selenium.webdriver.common.by import By
@@ -701,7 +706,8 @@ def test_execute_script_with_nan(driver, pages):
         float("nan"),
     )
 
-    assert math.isnan(result)
+    # JSON has no NaN, so it comes back as execute_script returns it.
+    assert result is None
 
 
 def test_execute_script_with_inf(driver, pages):
@@ -717,7 +723,7 @@ def test_execute_script_with_inf(driver, pages):
         float("inf"),
     )
 
-    assert result == math.inf
+    assert result is None
 
 
 def test_execute_script_with_minus_inf(driver, pages):
@@ -733,7 +739,7 @@ def test_execute_script_with_minus_inf(driver, pages):
         float("-inf"),
     )
 
-    assert result == -math.inf
+    assert result is None
 
 
 def test_execute_script_with_bigint_argument(driver, pages):
@@ -746,12 +752,12 @@ def test_execute_script_with_bigint_argument(driver, pages):
         """(arg) => {
             if(arg !== 9007199254740992n)
                 throw Error("Argument should be 9007199254740992n (BigInt), but was "+arg+" (type: "+typeof arg+")");
-            return arg;
+            return arg.toString();
         }""",
         large_int,
     )
 
-    assert result == large_int
+    assert result == str(large_int)
 
 
 def test_execute_script_with_boolean_argument(driver, pages):
@@ -800,12 +806,12 @@ def test_execute_script_with_date_argument(driver, pages):
                     Object.prototype.toString.call(arg));
             if(arg.getFullYear() !== 2023)
                 throw Error("Year should be 2023, but was "+arg.getFullYear());
-            return arg;
+            return arg.toISOString();
         }""",
         date,
     )
 
-    assert "2023-12-25T10:30:45" in result
+    assert result.startswith("2023-12-2")
 
 
 def test_execute_script_with_array_argument(driver, pages):
@@ -1652,7 +1658,8 @@ class TestBidiScriptAlignment:
         pinned = driver.script.pin("function getTitle() { return document.title; }")
 
         try:
-            result = driver.script.execute(pinned, "return getTitle();")
+            with pytest.warns(DeprecationWarning, match="code to run alongside a pinned script"):
+                result = driver.script.execute(pinned, "return getTitle();")
 
             assert isinstance(result, ScriptResult)
             assert result.error is None
@@ -1667,10 +1674,160 @@ class TestBidiScriptAlignment:
         pinned = driver.script.pin("function getTitle() { return document.title; }")
 
         try:
-            result = driver.script.execute(pinned, "return missingFunction();")
+            with pytest.warns(DeprecationWarning, match="code to run alongside a pinned script"):
+                result = driver.script.execute(pinned, "return missingFunction();")
 
             assert result.value is None
             assert isinstance(result.error, ScriptError)
             assert "missingFunction" in result.error.message
         finally:
             driver.script.unpin(pinned)
+
+
+class TestScriptDecisionRecord:
+    """driver.script as docs/decisions/17776-bidi-script.md defines it."""
+
+    def test_execute_takes_a_function_body(self, driver, pages):
+        pages.load("xhtmlTest.html")
+
+        assert driver.script.execute("return document.title", body=True) == "XHTML Test Page"
+        assert driver.script.execute("return arguments[0] + arguments[1]", 1, 2, body=True) == 3
+
+    def test_execute_raises_for_a_body_sent_as_a_function(self, driver, pages):
+        pages.load("blank.html")
+
+        with pytest.raises(JavascriptException):
+            driver.script.execute("return document.title")
+
+    def test_execute_raises_for_an_element_no_longer_on_the_page(self, driver, pages):
+        pages.load("xhtmlTest.html")
+
+        with pytest.raises(StaleElementReferenceException):
+            driver.script.execute("() => document.createElement('div')")
+
+    def test_execute_runs_in_the_frame_the_driver_switched_into(self, driver, pages):
+        pages.load("iframes.html")
+        driver.switch_to.frame("iframe1")
+
+        try:
+            assert driver.script.execute("() => window !== window.top") is True
+        finally:
+            driver.switch_to.default_content()
+
+    def test_execute_times_out_after_the_script_timeout(self, driver, pages):
+        pages.load("blank.html")
+        driver.set_script_timeout(0.5)
+
+        try:
+            with pytest.raises(TimeoutException):
+                driver.script.execute("() => new Promise(() => {})")
+        finally:
+            driver.set_script_timeout(30)
+
+    def test_sandbox_keeps_its_own_globals(self, driver, pages):
+        pages.load("blank.html")
+
+        driver.script.execute("() => { window.onlyInSandbox = 1 }", sandbox="mine")
+
+        assert driver.script.execute("() => window.onlyInSandbox", sandbox="mine") == 1
+        assert driver.script.execute("() => typeof window.onlyInSandbox") == "undefined"
+
+    def test_pinned_script_with_parameters_waits_to_be_called(self, driver, pages):
+        pinned = driver.script.pin("(el) => { window.pinnedCalls = (window.pinnedCalls || 0) + 1; return el.tagName }")
+
+        try:
+            pages.load("xhtmlTest.html")
+
+            assert driver.script.execute("() => window.pinnedCalls") is None
+            assert driver.script.execute(pinned, driver.find_element(By.TAG_NAME, "body")) == "BODY"
+            assert driver.script.execute("() => window.pinnedCalls") == 1
+        finally:
+            driver.script.unpin(pinned)
+
+    def test_pinned_script_without_parameters_runs_on_each_load(self, driver, pages):
+        pinned = driver.script.pin("() => (window.pinnedRuns = (window.pinnedRuns || 0) + 1)")
+
+        try:
+            pages.load("blank.html")
+
+            assert driver.script.execute("() => window.pinnedRuns") == 1
+            assert driver.script.execute(pinned) == 2
+        finally:
+            driver.script.unpin(pinned)
+
+    def test_run_on_load_false_keeps_a_pinned_script_from_running(self, driver, pages):
+        pinned = driver.script.pin("() => document.links.length", run_on_load=False)
+
+        try:
+            pages.load("xhtmlTest.html")
+
+            assert driver.script.execute(pinned) > 0
+        finally:
+            driver.script.unpin(pinned)
+
+    def test_execute_raises_on_a_page_loaded_before_pin(self, driver, pages):
+        pages.load("blank.html")
+        pinned = driver.script.pin("(a) => a")
+
+        try:
+            with pytest.raises(InvalidArgumentException):
+                driver.script.execute(pinned, 1)
+        finally:
+            driver.script.unpin(pinned)
+
+    def test_pin_raises_when_the_source_does_not_compile(self, driver, pages):
+        pages.load("blank.html")
+
+        with pytest.raises(JavascriptException):
+            driver.script.pin("return 1")
+
+    def test_event_handler_receives_emitted_values(self, driver, pages):
+        pages.load("blank.html")
+        events = []
+        handler = driver.script.add_event_handler(
+            "(emit) => { window.emitToSelenium = emit }",
+            lambda value, window_handle: events.append((value, window_handle)),
+        )
+
+        try:
+            driver.script.execute("() => window.emitToSelenium({answer: 42, where: document.body})")
+            WebDriverWait(driver, 5).until(lambda _: events)
+
+            value, window_handle = events[0]
+            assert value["answer"] == 42
+            assert isinstance(value["where"], WebElement)
+            assert window_handle == driver.current_window_handle
+        finally:
+            driver.script.remove_event_handler(handler)
+
+    def test_event_handler_is_armed_again_on_each_load(self, driver, pages):
+        events = []
+        handler = driver.script.add_event_handler(
+            "(emit) => emit(location.pathname)", lambda value, window_handle: events.append(value)
+        )
+
+        try:
+            pages.load("blank.html")
+            WebDriverWait(driver, 5).until(lambda _: any("blank.html" in value for value in events))
+        finally:
+            driver.script.remove_event_handler(handler)
+
+    def test_console_handler_given_a_window_ignores_other_windows(self, driver, pages):
+        pages.load("bidi/logEntryAdded.html")
+        original = driver.current_window_handle
+        messages = []
+        handler = driver.script.add_console_message_handler(messages.append, window_handle=original)
+
+        try:
+            driver.switch_to.new_window("tab")
+            other = driver.current_window_handle
+            driver.script.execute("() => console.log('from the other tab')")
+            driver.close()
+            driver.switch_to.window(original)
+            driver.find_element(By.ID, "consoleLog").click()
+            WebDriverWait(driver, 5).until(lambda _: messages)
+
+            assert other != original
+            assert [message.text for message in messages] == ["Hello, world!"]
+        finally:
+            driver.script.remove_console_message_handler(handler)

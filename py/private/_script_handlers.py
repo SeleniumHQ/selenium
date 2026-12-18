@@ -612,6 +612,13 @@ class DomMutationRegistry:
         self._handlers: dict[int, frozenset[str]] = {}
         self._preload_script_ids: list[str] = []
         self._active_types: set[str] = set()
+        self._windows: WindowResolver | None = None
+
+    def _window_of(self, message: dict) -> str | None:
+        # An iframe has no window handle, so its mutations report the window that holds it.
+        if self._windows is None:
+            self._windows = WindowResolver(self._script._conn)
+        return self._windows.window_of(_source_context(message))
 
     def _normalize_types(self, mutation_types: str | Iterable[str] | None) -> frozenset[str]:
         if mutation_types is None:
@@ -682,6 +689,7 @@ class DomMutationRegistry:
             if mutation.type == "attributes" and not mutation.element_id and mutation.element_id != "0":
                 return
             if mutation.type in types:
+                mutation.window_handle = self._window_of(message)
                 callback(mutation)
 
         conn = self._script._conn

@@ -17,25 +17,42 @@
 
 """The supported script API, returned by ``driver.script``.
 
-Pinned scripts, script execution and console, JavaScript-error and DOM-mutation
-handlers. Nothing here hands back a protocol type: results are plain Python
-values and elements come back as ``WebElement``, as with ``execute_script``.
+Pinned scripts, script execution and console, JavaScript-error, DOM-mutation
+and page-defined event handlers. Nothing here hands back a protocol type:
+results are plain Python values and elements come back as ``WebElement``, as
+with ``execute_script``.
 See https://github.com/SeleniumHQ/selenium/blob/trunk/docs/decisions/17670-bidi-implementation-boundaries.md
+and https://github.com/SeleniumHQ/selenium/blob/trunk/docs/decisions/17776-bidi-script.md
 """
 
 from __future__ import annotations
 
 import datetime
+import json
+import logging
 import math
+import pkgutil
+import threading
+import uuid
 import warnings
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Generator, Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from selenium.common.exceptions import JavascriptException
+from selenium.common.exceptions import (
+    DetachedShadowRootException,
+    InvalidArgumentException,
+    JavascriptException,
+    NoSuchWindowException,
+    StaleElementReferenceException,
+    TimeoutException,
+    WebDriverException,
+)
 
 if TYPE_CHECKING:
     from selenium.webdriver.remote.webdriver import WebDriver
+
+logger = logging.getLogger(__name__)
 
 BIDI_IMPLEMENTATION_DOC_URL = "https://www.selenium.dev/documentation/warnings/bidi-implementation/"
 
@@ -44,6 +61,23 @@ _SPECIAL_NUMBERS = {"NaN": math.nan, "-0": -0.0, "Infinity": math.inf, "-Infinit
 _LIST_TYPES = ("array", "set", "nodelist", "htmlcollection")
 _ELEMENT_NODE = 1
 _DOCUMENT_FRAGMENT_NODE = 11
+
+# JSON has no NaN or Infinity, so execute_script returns them as null, and -0 as 0.
+_JSON_SPECIAL_NUMBERS: dict[str, Any] = {"NaN": None, "-0": 0, "Infinity": None, "-Infinity": None}
+_JSON_LIST_TYPES = ("array", "nodelist", "htmlcollection")
+_WINDOW_KEY = "window-fcc6-11e5-b4f8-330a88ab9d7f"
+_FRAME_KEY = "frame-075b-4da1-b6ba-e579c2d3230a"
+_CLONE_ERRORS: dict[str, type[WebDriverException]] = {
+    "stale element reference": StaleElementReferenceException,
+    "detached shadow root": DetachedShadowRootException,
+    "javascript error": JavascriptException,
+}
+
+# Scripts Selenium injects on its own behalf stay out of the page's globals.
+_SANDBOX = "selenium"
+_PINNED = "globalThis[Symbol.for('selenium.pinned')]"
+_STARTED = "(globalThis[Symbol.for('selenium.started')] ??= new Set())"
+_MESSAGE_EVENT = "script.message"
 
 # Replacements named in the warning when a removed protocol command is called
 # through driver.script; anything not listed has no supported replacement.
@@ -189,6 +223,9 @@ class DomMutation:
             (a ``data-__webdriver_id`` value); other nodes carry
             ``nodeType``/``nodeName``/``value``.
         removed_nodes: Node descriptors removed by a ``childList`` mutation.
+        window_handle: Handle of the window the mutation happened in, also
+            for a mutation in one of its iframes, or ``None`` if the window
+            closed before it could be identified.
     """
 
     element_id: str | None = None
@@ -199,24 +236,37 @@ class DomMutation:
     target: str | None = None
     added_nodes: list[Any] = field(default_factory=list)
     removed_nodes: list[Any] = field(default_factory=list)
+    window_handle: str | None = None
 
 
 class PinnedScript(str):
-    """Identifier of a pinned script, as returned by ``driver.script.pin()``.
+    """A pinned script, as returned by ``driver.script.pin()``.
 
-    Subclasses ``str`` so existing code that treats the return value of
-    ``pin()`` as a plain script ID string keeps working. Pass it to
-    ``driver.script.execute()`` to run code with the pinned source in scope,
-    and to ``driver.script.unpin()`` to remove it.
+    Pass it to ``driver.script.execute()`` to call the pinned function, and to
+    ``driver.script.unpin()`` to remove it. Subclasses ``str`` so existing
+    code that treats the return value of ``pin()`` as a plain script ID string
+    keeps working.
     """
 
     _source: str | None
     _realm: str | None
+    _key: str | None
+    _sandbox: str | None
 
-    def __new__(cls, script_id: str, source: str | None = None, realm: str | None = None):
+    def __new__(
+        cls,
+        script_id: str,
+        source: str | None = None,
+        realm: str | None = None,
+        key: str | None = None,
+        sandbox: str | None = None,
+    ):
         instance = super().__new__(cls, script_id)
         instance._source = source
         instance._realm = realm
+        # Where each page keeps the pinned function; None for a script not pinned through driver.script.
+        instance._key = key
+        instance._sandbox = sandbox
         return instance
 
     @property
@@ -349,8 +399,158 @@ def _warn_deprecated_method(name: str, replacement: str) -> None:
     )
 
 
+def _command(method: str, params: dict) -> Generator[dict, Any, Any]:
+    result = yield {"method": method, "params": params}
+    return result
+
+
+class _Event:
+    """The event wrapper a websocket connection's callbacks take."""
+
+    def __init__(self, event_class: str) -> None:
+        self.event_class = event_class
+
+    def from_json(self, params: Any) -> Any:
+        return params
+
+
+_clone_atom_source: str | None = None
+
+
+def _clone_atom() -> str:
+    """The WebDriver specification's JSON clone, as a JavaScript function expression.
+
+    It runs in the page, which alone can tell whether an element is still
+    attached, call a ``toJSON`` or read the properties of a typed array.
+    """
+    global _clone_atom_source
+    if _clone_atom_source is None:
+        data = pkgutil.get_data(__package__ or "selenium.webdriver.remote", "bidiJsonClone.js")
+        if data is None:
+            raise FileNotFoundError("Could not find bidiJsonClone.js in the selenium package")
+        _clone_atom_source = data.decode("utf8").strip()
+    return _clone_atom_source
+
+
+def _cloning(declaration: str) -> str:
+    # Only a thenable is awaited, so a script timeout of 0 lets any other result return. The arguments are cloned
+    # only to refuse, before the script runs, what a Classic driver refuses, such as an element no longer on the page.
+    return (
+        "function () {\n"
+        "  return ((declaration, clone, self, args) => {\n"
+        "    const checked = clone(args);\n"
+        "    if (checked[0] !== 'success') return checked;\n"
+        "    const result = declaration.apply(self, args);\n"
+        "    return typeof result?.then === 'function' ? Promise.resolve(result).then(clone) : clone(result);\n"
+        "  })(\n" + declaration + "\n,\n" + _clone_atom() + "\n, this, arguments);\n"
+        "}"
+    )
+
+
+def _emitting(source: str) -> str:
+    return (
+        "function () {\n"
+        "  return ((handler, clone, emit) => handler((value) => emit(clone(value))))(\n"
+        + source
+        + "\n,\n"
+        + _clone_atom()
+        + "\n, arguments[0]);\n"
+        "}"
+    )
+
+
+def _once(source: str, channel: str) -> str:
+    # A document that replaces the page while the handler is added can be reached by the preload script and by
+    # the run on the documents already loaded.
+    name = json.dumps(channel)
+    return (
+        "function () {\n"
+        "  return ((handler, emit, started) => {\n"
+        "    if (started.has(" + name + ")) return;\n"
+        "    started.add(" + name + ");\n"
+        "    return handler(emit);\n"
+        "  })(\n" + source + "\n, arguments[0], " + _STARTED + ");\n"
+        "}"
+    )
+
+
+def _preload(source: str, key: str, run_on_load: bool) -> str:
+    # The source is evaluated as an argument, outside the wrapper's own names, so it still reads the page's globals.
+    run = "    if (pinned.length === 0) pinned();\n" if run_on_load else ""
+    return (
+        "function () {\n"
+        "  ((pinned) => {\n"
+        "    ("
+        + _PINNED
+        + " ??= new Map()).set("
+        + json.dumps(key)
+        + ", pinned);\n"
+        + run
+        + "  })(\n"
+        + source
+        + "\n);\n"
+        "}"
+    )
+
+
+def _invoke(key: str, code_given: bool) -> str:
+    # A function that declares no parameters has no use for a lone string argument, which is how code to run
+    # alongside a pinned script used to be passed, so it is reported instead of called.
+    legacy = "    if (pinned.length === 0) return ['legacy'];\n" if code_given else ""
+    return (
+        "function (...args) {\n"
+        "    const pinned = " + _PINNED + "?.get(" + json.dumps(key) + ");\n"
+        "    if (!pinned) return ['missing'];\n" + legacy + "    const value = pinned(...args);\n"
+        "    return typeof value?.then === 'function'\n"
+        "      ? Promise.resolve(value).then((resolved) => ['called', resolved])\n"
+        "      : ['called', value];\n"
+        "}"
+    )
+
+
+def _javascript_exception(raw: dict) -> JavascriptException:
+    details = raw.get("exceptionDetails")
+    if not isinstance(details, dict):
+        return JavascriptException(str(details))
+    trace = details.get("stackTrace")
+    frames = str(StackTrace(trace)).splitlines() if isinstance(trace, dict) else []
+    return JavascriptException(details.get("text", str(details)), stacktrace=frames or None)
+
+
+def _each_context(contexts: Any) -> Iterable[str]:
+    for info in contexts or []:
+        if not isinstance(info, dict):
+            continue
+        if info.get("context"):
+            yield info["context"]
+        yield from _each_context(info.get("children"))
+
+
+def _guarded(callback: Callable[..., Any], kind: str, window_handle: str | None = None) -> Callable[..., Any]:
+    """Wrap a handler so it only sees its own window, and so an exception it raises is logged, not raised.
+
+    A passive monitor must not fail the session or stall the page.
+    """
+
+    def handler(payload: Any) -> None:
+        if window_handle is not None and getattr(payload, "window_handle", None) != window_handle:
+            return
+        try:
+            callback(payload)
+        except Exception:
+            logger.exception("A %s handler raised an exception", kind)
+
+    return handler
+
+
 class Script:
-    """Pinned scripts, script execution and script event handlers.
+    """Pinned scripts, script execution and page event handlers.
+
+    A script is a JavaScript function expression, such as ``"(a, b) => a + b"``.
+    A ``window_handle`` limits an operation to one window and its frames;
+    without one, ``execute()`` runs in the current window or frame, and
+    ``pin()`` and the handlers apply to every window. A ``sandbox`` names an
+    isolated world, which shares the page's DOM but not its globals.
 
     Obtain it with ``driver.script``; do not construct it directly.
     """
@@ -358,65 +558,252 @@ class Script:
     def __init__(self, script: Any, driver: WebDriver | None = None) -> None:
         self._script = script
         self._driver = driver
+        self._lock = threading.Lock()
+        self._windows: Any = None
+        # registration -> (subscription id, preload script id) of each page-defined event handler
+        self._event_handlers: dict[int, tuple[str | None, str | None]] = {}
 
     def _context(self, window_handle: str | None) -> str | None:
-        if window_handle is None and self._driver is not None:
-            return self._driver.current_window_handle
-        return window_handle
+        if window_handle is not None or self._driver is None:
+            return window_handle
+        # BiDi does not know which frame the driver has switched into; the Classic session does.
+        try:
+            window = self._driver.execute_script("return window")
+        except WebDriverException:
+            window = None
+        if isinstance(window, dict):
+            context = window.get(_FRAME_KEY) or window.get(_WINDOW_KEY)
+            if isinstance(context, str):
+                return context
+        return self._driver.current_window_handle
 
-    def pin(self, function_declaration: str) -> PinnedScript:
-        """Pin a script so it runs in every new document and can be reused by ``execute()``.
+    def _send(self, method: str, params: dict, **kwargs: Any) -> Any:
+        try:
+            return self._script._conn.execute(_command(method, params), **kwargs)
+        except TimeoutException:
+            raise
+        except WebDriverException as error:
+            # The errors a Classic command raises for the same condition.
+            message = error.msg or ""
+            if message.startswith("no such node"):
+                raise StaleElementReferenceException(message) from None
+            if message.startswith("no such frame"):
+                raise NoSuchWindowException(message) from None
+            raise
+
+    def _call(
+        self,
+        declaration: str,
+        arguments: list[Any],
+        context: str | None,
+        sandbox: str | None,
+        await_promise: bool = False,
+        **kwargs: Any,
+    ) -> dict:
+        """Call a function in the page and return its result, raising if it threw."""
+        target: dict[str, Any] = {"context": context} if context else {}
+        if sandbox is not None:
+            target["sandbox"] = sandbox
+        params: dict[str, Any] = {
+            "functionDeclaration": declaration,
+            "awaitPromise": await_promise,
+            "target": target,
+        }
+        if arguments:
+            params["arguments"] = arguments
+        raw = self._send("script.callFunction", params, **kwargs)
+        if not isinstance(raw, dict):
+            return {}
+        if raw.get("type") == "exception":
+            raise _javascript_exception(raw)
+        result = raw.get("result")
+        return result if isinstance(result, dict) else {}
+
+    def _run(self, declaration: str, args: tuple[Any, ...], context: str | None, sandbox: str | None) -> Any:
+        """Run a function with the session's script timeout and convert its result as Execute Script does."""
+        timeout = self._driver._script_timeout() if self._driver is not None else None
+        arguments = [serialize_argument(arg) for arg in args]
+        declaration = _cloning(declaration)
+        if timeout == 0:
+            # No reply arrives within 0 seconds, so a result is still waited for and only a promise times out,
+            # as with execute_script.
+            result = self._call(declaration, arguments, context, sandbox)
+            if result.get("type") == "promise":
+                raise TimeoutException("script did not return a result within 0 seconds")
+            return self._cloned(result)
+        try:
+            result = self._call(declaration, arguments, context, sandbox, await_promise=True, timeout=timeout)
+        except TimeoutException:
+            # The script keeps running in the browser; the client has no way to stop it.
+            raise TimeoutException(f"script did not return a result within {timeout} seconds") from None
+        return self._cloned(result)
+
+    def _cloned(self, remote: dict) -> Any:
+        """The value the in-page JSON clone reported, or the error it refused the value with."""
+        outcome = self._from_remote(remote, (), {})
+        if not isinstance(outcome, list) or len(outcome) != 2:
+            raise WebDriverException(f"unexpected script result: {outcome!r}")
+        status, value = outcome
+        if status == "success":
+            return value
+        raise _CLONE_ERRORS.get(status, WebDriverException)(value)
+
+    def _from_remote(self, remote: Any, ancestors: tuple[str, ...], seen: dict[str, dict]) -> Any:
+        if not isinstance(remote, dict):
+            return remote
+        # A value sent more than once carries its contents only the first time, and one that repeats an
+        # ancestor is a cycle.
+        internal_id = remote.get("internalId")
+        if internal_id is not None:
+            if internal_id in ancestors:
+                raise JavascriptException("cyclic object value")
+            remote = seen.setdefault(internal_id, remote)
+            ancestors = (*ancestors, internal_id)
+        kind = remote.get("type")
+        value = remote.get("value")
+        if kind in ("string", "boolean"):
+            return value
+        if kind == "number":
+            return _JSON_SPECIAL_NUMBERS.get(value, value) if isinstance(value, str) else value
+        if kind in ("undefined", "null"):
+            return None
+        if kind == "node":
+            return self._node(remote)
+        if kind == "window":
+            return self._window(value.get("context") if isinstance(value, dict) else None)
+        if kind in _JSON_LIST_TYPES:
+            return [self._from_remote(item, ancestors, seen) for item in value or []]
+        if kind == "object":
+            return {str(key): self._from_remote(item, ancestors, seen) for key, item in value or []}
+        # Anything else has no enumerable properties the protocol reports.
+        return {}
+
+    def _node(self, remote: dict) -> Any:
+        shared_id = remote.get("sharedId")
+        properties = remote.get("value") if isinstance(remote.get("value"), dict) else {}
+        if shared_id and self._driver is not None:
+            if properties.get("nodeType") == _ELEMENT_NODE:
+                return self._driver.create_web_element(shared_id)
+            # Only a shadow root carries a mode.
+            if properties.get("nodeType") == _DOCUMENT_FRAGMENT_NODE and "mode" in properties:
+                return self._driver._shadowroot_cls(self._driver, shared_id)
+        return {}
+
+    def _window(self, context: str | None) -> dict:
+        """A window as ``execute_script`` returns it: a reference keyed as a window or as a frame."""
+        try:
+            tree = self._send("browsingContext.getTree", {"root": context, "maxDepth": 0})
+        except NoSuchWindowException:
+            raise StaleElementReferenceException(f"the browsing context of window {context} is gone") from None
+        contexts = tree.get("contexts") if isinstance(tree, dict) else None
+        parent = contexts[0].get("parent") if contexts and isinstance(contexts[0], dict) else None
+        return {(_WINDOW_KEY if parent is None else _FRAME_KEY): context}
+
+    def pin(
+        self,
+        function_declaration: str,
+        *,
+        window_handle: str | None = None,
+        sandbox: str | None = None,
+        run_on_load: bool = True,
+    ) -> PinnedScript:
+        """Keep a function on every page loaded from now on, before the page's own scripts.
+
+        A function that declares parameters waits for ``execute()`` to call it.
+        One that declares none also runs on each load; rest and defaulted
+        parameters do not count. The page already loaded does not get it.
 
         Args:
-            function_declaration: The JavaScript function declaration to pin,
-                e.g. ``"() => { window.helper = () => 42 }"``.
+            function_declaration: The JavaScript function expression to pin,
+                e.g. ``"(el) => el.offsetParent !== null"``.
+            window_handle: Limits it to one window and its frames. Defaults to
+                every window, including ones opened later.
+            sandbox: Name of the isolated world to keep it in.
+            run_on_load: ``False`` keeps a function that declares no
+                parameters from running on each load.
 
         Returns:
             A ``PinnedScript`` to pass to ``execute()`` and ``unpin()``.
+
+        Raises:
+            JavascriptException: If the script does not compile, such as a
+                function body.
+
+        Example:
+            ```
+            displayed = driver.script.pin("(el) => el.offsetParent !== null")
+            driver.get("https://example.com")
+            driver.script.execute(displayed, driver.find_element(By.ID, "menu"))
+            ```
         """
-        return self._script.pin(function_declaration)
+        source = function_declaration.strip()
+        while source.endswith(";"):
+            source = source[:-1].rstrip()
+        # The browser only evaluates a preload script on a later load, so it compiles the source here; the
+        # early return keeps it from running.
+        self._call("function () { return; (\n" + source + "\n); }", [], self._context(window_handle), _SANDBOX)
+        key = uuid.uuid4().hex
+        params: dict[str, Any] = {"functionDeclaration": _preload(source, key, run_on_load)}
+        if window_handle is not None:
+            params["contexts"] = [window_handle]
+        if sandbox is not None:
+            params["sandbox"] = sandbox
+        result = self._send("script.addPreloadScript", params)
+        return PinnedScript(result["script"], source=function_declaration, key=key, sandbox=sandbox)
 
     def unpin(self, script_id: PinnedScript | str) -> None:
-        """Remove a pinned script.
+        """Stop a pinned script from reaching pages loaded from now on; pages it already reached keep it.
 
         Args:
             script_id: The ``PinnedScript`` returned by ``pin()``.
         """
-        self._script.unpin(script_id)
+        self._send("script.removePreloadScript", {"script": str(script_id)})
 
     def execute(
         self,
         function_declaration: str | PinnedScript,
         *args: Any,
         window_handle: str | None = None,
+        sandbox: str | None = None,
+        body: bool = False,
         context_id: str | None = None,
     ) -> Any:
-        """Execute JavaScript in the current window and return its result.
+        """Run a script and return its result, waiting for a promise it returns.
 
-        Arguments and return values are converted as by ``execute_script``:
-        ``WebElement`` arguments are passed to the page as elements, and
-        elements in the result come back as ``WebElement``.
+        Arguments, results and errors are those of the WebDriver
+        specification's Execute Script: a ``WebElement`` argument reaches the
+        script as its DOM node, a DOM node returned comes back as a
+        ``WebElement``, and a script that throws raises the same exception as
+        ``execute_script``.
 
         Args:
-            function_declaration: The function to run, e.g. ``"(a, b) => a + b"``,
-                or a ``PinnedScript`` returned by ``pin()``.
-            *args: Arguments passed to the function. When ``function_declaration`` is a
-                ``PinnedScript``, the single argument is the code to run with
-                the pinned source in scope, e.g. ``"return helper();"``.
-            window_handle: The handle of the window to run in. Defaults to the
-                current window.
+            function_declaration: The function expression to run, e.g.
+                ``"(a, b) => a + b"``, or a ``PinnedScript`` returned by
+                ``pin()``.
+            *args: Arguments passed to the function.
+            window_handle: The handle of the window to run in. Defaults to
+                the current window, or the frame the driver has switched into.
+            sandbox: Name of the isolated world to run in. A pinned script
+                runs in the sandbox it was pinned with.
+            body: ``True`` takes the script as a function body, as
+                ``execute_script`` does, e.g. ``"return document.title"``.
             context_id: Deprecated; use ``window_handle`` instead.
 
         Returns:
-            The function's return value. When ``function_declaration`` is a ``PinnedScript``,
-            a ``ScriptResult`` instead, which reports failures through
-            ``ScriptResult.error``.
+            The function's return value.
 
         Raises:
             JavascriptException: If the script throws.
+            StaleElementReferenceException: If an element given or returned
+                is no longer on the page.
+            TimeoutException: If the result does not arrive within the
+                session's script timeout; the script keeps running.
+            InvalidArgumentException: If the page has no such pinned script,
+                such as a page loaded before ``pin()``.
 
-        Example:
+        Examples:
             `total = driver.script.execute("(a, b) => a + b", 1, 2)`
+            `title = driver.script.execute("return document.title", body=True)`
         """
         if context_id is not None:
             if window_handle is not None:
@@ -429,26 +816,50 @@ class Script:
             )
             window_handle = context_id
         if isinstance(function_declaration, PinnedScript):
-            result = self._script.execute(function_declaration, *args, context_id=window_handle)
-            result.value = deserialize_result(result.value, self._driver)
-            return result
-        context = self._context(window_handle)
-        raw = self._script.call_function(
-            function_declaration=function_declaration,
-            await_promise=True,
-            target={"context": context} if context else {},
-            arguments=[serialize_argument(a) for a in args] if args else None,
-        )
-        if isinstance(raw, dict) and raw.get("type") == "exception":
-            details = raw.get("exceptionDetails")
-            message = details.get("text", str(details)) if isinstance(details, dict) else str(details)
-            raise JavascriptException(message)
-        if isinstance(raw, dict) and raw.get("type") == "success":
-            raw = raw.get("result")
-        return deserialize_result(raw, self._driver)
+            if body:
+                raise TypeError("body applies to a script source, not to a pinned script")
+            if sandbox is not None:
+                raise TypeError("a pinned script runs in the sandbox it was pinned with")
+            return self._execute_pinned(function_declaration, args, window_handle)
+        if not isinstance(function_declaration, str):
+            raise TypeError(f"{function_declaration!r} is not a script source or a pinned script")
+        declaration = "function () {\n" + function_declaration + "\n}" if body else function_declaration
+        return self._run(declaration, args, self._context(window_handle), sandbox)
 
-    def add_console_message_handler(self, callback: Callable[[ConsoleMessage], Any]) -> Registration:
+    def _execute_pinned(self, pinned: PinnedScript, args: tuple[Any, ...], window_handle: str | None) -> Any:
+        # Code to run alongside the pinned source used to be the one argument, a string.
+        code_given = len(args) == 1 and isinstance(args[0], str)
+        state: list[Any] = ["missing"]
+        if pinned._key is not None:
+            state = self._run(_invoke(pinned._key, code_given), args, self._context(window_handle), pinned._sandbox)
+        if state[0] == "called":
+            return state[1]
+        if not code_given:
+            raise InvalidArgumentException(
+                "the pinned script is not on this page; pages loaded before pin(), or outside its window, "
+                "do not have it"
+            )
+        warnings.warn(
+            "Passing driver.script.execute() code to run alongside a pinned script is deprecated and will be "
+            "removed, along with the ScriptResult it returns; pin a function and pass its arguments instead",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        result = self._script.execute(pinned, *args, context_id=window_handle)
+        result.value = deserialize_result(result.value, self._driver)
+        return result
+
+    def add_console_message_handler(
+        self, callback: Callable[[ConsoleMessage], Any], *, window_handle: str | None = None
+    ) -> Registration:
         """Add a handler called with a ``ConsoleMessage`` for each console message.
+
+        An exception the handler raises is logged, not raised.
+
+        Args:
+            callback: Function called with a ``ConsoleMessage``.
+            window_handle: Limits it to one window and its frames. Defaults to
+                every window, including ones opened later.
 
         Returns:
             A ``Registration`` for ``remove_console_message_handler()``.
@@ -458,7 +869,8 @@ class Script:
         """
         from selenium.webdriver.common.bidi._script_handlers import console_log_message
 
-        return _registration(self._script._log_handlers.add_handler(callback, "console", payload=console_log_message))
+        handler = _guarded(callback, "console message", window_handle)
+        return _registration(self._script._log_handlers.add_handler(handler, "console", payload=console_log_message))
 
     def remove_console_message_handler(self, handler: Registration | int) -> None:
         """Remove a handler added by ``add_console_message_handler()``.
@@ -472,8 +884,17 @@ class Script:
         """Remove every console message handler."""
         self._script.clear_console_handlers()
 
-    def add_javascript_error_handler(self, callback: Callable[[ScriptError], Any]) -> Registration:
+    def add_javascript_error_handler(
+        self, callback: Callable[[ScriptError], Any], *, window_handle: str | None = None
+    ) -> Registration:
         """Add a handler called with a ``ScriptError`` for each uncaught JavaScript error.
+
+        An exception the handler raises is logged, not raised.
+
+        Args:
+            callback: Function called with a ``ScriptError``.
+            window_handle: Limits it to one window and its frames. Defaults to
+                every window, including ones opened later.
 
         Returns:
             A ``Registration`` for ``remove_javascript_error_handler()``.
@@ -483,7 +904,8 @@ class Script:
         """
         from selenium.webdriver.common.bidi._script_handlers import javascript_log_error
 
-        return _registration(self._script._log_handlers.add_handler(callback, "error", payload=javascript_log_error))
+        handler = _guarded(callback, "JavaScript error", window_handle)
+        return _registration(self._script._log_handlers.add_handler(handler, "error", payload=javascript_log_error))
 
     def remove_javascript_error_handler(self, handler: Registration | int) -> None:
         """Remove a handler added by ``add_javascript_error_handler()``.
@@ -518,20 +940,29 @@ class Script:
         self._script.remove_error_handler(callback_id)
 
     def add_dom_mutation_handler(
-        self, callback: Callable[[DomMutation], Any], mutation_types: str | Iterable[str] | None = None
+        self,
+        callback: Callable[[DomMutation], Any],
+        mutation_types: str | Iterable[str] | None = None,
+        *,
+        window_handle: str | None = None,
     ) -> Registration:
         """Add a handler called with a ``DomMutation`` for each observed DOM mutation.
+
+        An exception the handler raises is logged, not raised.
 
         Args:
             callback: Function called with a ``DomMutation``.
             mutation_types: Any of ``attributes``, ``childList`` and
                 ``characterData``, as a string or an iterable of strings.
                 Defaults to ``("attributes",)``.
+            window_handle: Limits it to one window and its frames. Defaults to
+                every window, including ones opened later.
 
         Returns:
             A ``Registration`` for ``remove_dom_mutation_handler()``.
         """
-        return _registration(self._script.add_dom_mutation_handler(callback, mutation_types))
+        handler = _guarded(callback, "DOM mutation", window_handle)
+        return _registration(self._script.add_dom_mutation_handler(handler, mutation_types))
 
     def remove_dom_mutation_handler(self, handler: Registration | int) -> None:
         """Remove a handler added by ``add_dom_mutation_handler()``.
@@ -544,6 +975,128 @@ class Script:
     def clear_dom_mutation_handlers(self) -> None:
         """Remove every DOM mutation handler."""
         self._script.clear_dom_mutation_handlers()
+
+    def add_event_handler(
+        self,
+        script: str,
+        callback: Callable[[Any, str | None], Any],
+        *,
+        window_handle: str | None = None,
+        sandbox: str | None = None,
+        persistent: bool = True,
+    ) -> Registration:
+        """Add a handler for the values a page-side script emits.
+
+        The script is called with an ``emit`` function. Each value it emits
+        reaches the handler converted as an ``execute()`` result, together
+        with the handle of the window it was emitted in. The script runs in
+        the documents already loaded and again on every later load. An
+        exception the handler raises is logged, not raised.
+
+        Args:
+            script: A JavaScript function expression, called with ``emit``.
+            callback: Function called with the emitted value and the handle
+                of the window it came from.
+            window_handle: Limits it to one window and its frames. Defaults to
+                every window, including ones opened later.
+            sandbox: Name of the isolated world to run the script in.
+            persistent: ``False`` runs it only in the documents already loaded.
+
+        Returns:
+            A ``Registration`` for ``remove_event_handler()``.
+
+        Raises:
+            JavascriptException: If the script throws when it is started.
+
+        Example:
+            ```
+            handler = driver.script.add_event_handler(
+                "(emit) => new PerformanceObserver(l => emit(l.getEntries())).observe({type: 'paint'})",
+                lambda entries, window_handle: print(window_handle, entries),
+            )
+            ```
+        """
+        conn = self._script._conn
+        channel = f"selenium.{uuid.uuid4().hex}"
+        argument = {"type": "channel", "value": {"channel": channel}}
+        source = _once(_emitting(script), channel)
+
+        def dispatch(message: Any) -> None:
+            if not isinstance(message, dict) or message.get("channel") != channel:
+                return
+            try:
+                value = self._cloned(message.get("data") or {})
+                origin = message.get("source")
+                window = self._window_of(origin.get("context") if isinstance(origin, dict) else None)
+                if window_handle is None or window == window_handle:
+                    callback(value, window)
+            except Exception:
+                logger.exception("An event handler raised an exception")
+
+        subscribe: dict[str, Any] = {"events": [_MESSAGE_EVENT]}
+        if window_handle is not None:
+            subscribe["contexts"] = [window_handle]
+        subscribed = self._send("session.subscribe", subscribe)
+        subscription = subscribed.get("subscription") if isinstance(subscribed, dict) else None
+        registration = Registration(conn.add_callback(_Event(_MESSAGE_EVENT), dispatch))
+        with self._lock:
+            self._event_handlers[registration] = (subscription, None)
+        try:
+            if persistent:
+                preload: dict[str, Any] = {"functionDeclaration": source, "arguments": [argument]}
+                if window_handle is not None:
+                    preload["contexts"] = [window_handle]
+                if sandbox is not None:
+                    preload["sandbox"] = sandbox
+                added = self._send("script.addPreloadScript", preload)
+                with self._lock:
+                    self._event_handlers[registration] = (subscription, added["script"])
+            self._start_in_loaded_documents(source, argument, window_handle, sandbox)
+        except Exception:
+            self.remove_event_handler(registration)
+            raise
+        return registration
+
+    def remove_event_handler(self, handler: Registration | int) -> None:
+        """Remove a handler added by ``add_event_handler()``.
+
+        The script stops reaching later loads; one already running in a page
+        keeps running until the page navigates, but its values are dropped.
+
+        Args:
+            handler: The ``Registration`` returned when the handler was added.
+        """
+        with self._lock:
+            found = self._event_handlers.pop(int(handler), None)
+        if found is None:
+            return
+        subscription, preload = found
+        self._script._conn.remove_callback(_Event(_MESSAGE_EVENT), int(handler))
+        try:
+            if preload is not None:
+                self._send("script.removePreloadScript", {"script": preload})
+        finally:
+            # A browser that subscribes without returning an id stays subscribed until the session ends.
+            if subscription is not None:
+                self._send("session.unsubscribe", {"subscriptions": [subscription]})
+
+    def _start_in_loaded_documents(
+        self, source: str, argument: dict, window_handle: str | None, sandbox: str | None
+    ) -> None:
+        tree = self._send("browsingContext.getTree", {"root": window_handle} if window_handle is not None else {})
+        for context in _each_context(tree.get("contexts") if isinstance(tree, dict) else None):
+            try:
+                self._call(source, [argument], context, sandbox)
+            except NoSuchWindowException:
+                logger.debug("Not running a handler's script in %s, which is gone", context)
+
+    def _window_of(self, context: str | None) -> str | None:
+        # An iframe has no window handle, so it reports the window that holds it.
+        if self._windows is None:
+            from selenium.webdriver.common.bidi._script_handlers import WindowResolver
+
+            self._windows = WindowResolver(self._script._conn)
+        return self._windows.window_of(context)
 
     def __getattr__(self, name: str) -> Any:
         # Only reached for names Script does not define: the protocol commands
