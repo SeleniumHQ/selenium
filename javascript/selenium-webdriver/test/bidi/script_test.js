@@ -891,30 +891,23 @@ suite(
         assert.strictEqual(await revealed.getAttribute('data-__webdriver_id'), null)
       })
 
-      it('reports the namespace of a namespaced attribute', async function () {
+      it('reports its own value for each of two attributes that differ only by namespace', async function () {
         const { records } = await observe(['attributes'])
         const revealed = driver.findElement({ id: 'revealed' })
         const revealedId = await revealed.getId()
-        const xlink = 'http://www.w3.org/1999/xlink'
 
         await driver.executeScript(
-          "arguments[0].setAttribute('href', 'plain'); arguments[0].setAttributeNS(arguments[1], 'xlink:href', 'linked')",
+          "arguments[0].setAttribute('href', 'plain'); arguments[0].setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', 'linked')",
           revealed,
-          xlink,
         )
-        const linked = await waitForRecord(
-          records,
-          (r) => r.element.sharedId === revealedId && 'attributeNamespace' in r,
-          'Timed out waiting for namespaced attribute record',
-        )
-        const plain = records.find(
-          (r) => r.element.sharedId === revealedId && r.attributeName.value === 'href' && !('attributeNamespace' in r),
-        )
+        const hrefs = () => records.filter((r) => r.element.sharedId === revealedId && r.attributeName.value === 'href')
+        await driver.wait(() => hrefs().length === 2, 5000, 'Timed out waiting for both href records')
 
-        assert.strictEqual(linked.attributeName.value, 'href')
-        assert.strictEqual(linked.attributeNamespace.value, xlink)
-        assert.strictEqual(linked.value.value, 'linked')
-        assert.strictEqual(plain.value.value, 'plain')
+        assert.deepStrictEqual(
+          hrefs().map((r) => r.value.value),
+          ['plain', 'linked'],
+        )
+        assert.ok(records.every((r) => !('attributeNamespace' in r)))
       })
 
       it('reports added and removed elements and each text change but not unrequested kinds', async function () {

@@ -41,9 +41,9 @@ function observeDomMutations(emit, kinds) {
   const isElement = (node) => node !== null && node.nodeType === Node.ELEMENT_NODE
   const elements = (nodes) => Array.from(nodes).filter(isElement)
   const shape = (record, value) => {
-    const { type, target, attributeName, attributeNamespace, oldValue } = record
+    const { type, target, attributeName, oldValue } = record
     if (type === 'attributes') {
-      return { kind: 'attributes', element: target, attributeName, attributeNamespace, oldValue, value }
+      return { kind: 'attributes', element: target, attributeName, oldValue, value }
     }
     if (type === 'characterData') {
       return { kind: 'character_data', element: target.parentElement, oldValue, value }
