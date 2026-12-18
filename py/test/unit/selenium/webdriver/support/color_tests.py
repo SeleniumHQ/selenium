@@ -215,3 +215,66 @@ def test_oklab_and_oklch_reject_invalid_values(css):
 @pytest.mark.parametrize("hue", ["360", "720deg", "1e16turn", "1e308turn", "400grad", "-360deg"])
 def test_oklch_reduces_hue_to_one_revolution(hue):
     assert Color.from_string(f"oklch(0.7 0.1 {hue})") == Color.from_string("oklch(0.7 0.1 0)")
+
+
+@pytest.mark.parametrize(
+    ("css", "expected"),
+    [
+        ("lab(54.2917 80.8125 69.8851)", "rgba(255, 0, 0, 1)"),
+        ("lch(54.2917 106.839 40.8526)", "rgba(255, 0, 0, 1)"),
+        ("lab(100% 0 0)", "rgba(255, 255, 255, 1)"),
+        ("lch(54.2917 106.839 0.11348turn / 50%)", "rgba(255, 0, 0, 0.5)"),
+        ("color(srgb 0.4 0 0.4)", "rgba(102, 0, 102, 1)"),
+        ("color(srgb 40% 0% 40% / 0.5)", "rgba(102, 0, 102, 0.5)"),
+        ("color(srgb-linear 1 1 1)", "rgba(255, 255, 255, 1)"),
+        ("color(display-p3 1 1 1)", "rgba(255, 255, 255, 1)"),
+        ("color(display-p3 1 0 0)", "rgba(255, 0, 0, 1)"),
+        ("COLOR(Display-P3 0 1 none)", "rgba(0, 255, 0, 1)"),
+    ],
+)
+def test_lab_lch_and_color_function_to_rgba(css, expected):
+    assert Color.from_string(css).rgba == expected
+
+
+@pytest.mark.parametrize(
+    ("css", "clamped"),
+    [
+        ("lab(120 10 10)", "lab(100 10 10)"),
+        ("lab(-5 10 10)", "lab(0 10 10)"),
+        ("lch(50 -10 30)", "lch(50 0 30)"),
+        ("lch(50 30 720)", "lch(50 30 0)"),
+    ],
+)
+def test_lab_and_lch_clamp_like_css(css, clamped):
+    assert Color.from_string(css) == Color.from_string(clamped)
+
+
+@pytest.mark.parametrize(
+    "css",
+    [
+        "lab(50 20deg 0)",
+        "lch(50 20 30%)",
+        "color(rec2020 1 0 0)",
+        "color(srgb 1 0 0deg)",
+        "color(srgb 1 0)",
+        "lab(50 1e300 0)",
+        "color(display-p3 1e300 0 0)",
+    ],
+)
+def test_lab_lch_and_color_function_reject_invalid_values(css):
+    with pytest.raises(ValueError):
+        Color.from_string(css)
+
+
+@pytest.mark.parametrize(
+    ("css", "expected"),
+    [
+        ("lab(0 100 100)", "rgba(0, 0, 0, 1)"),
+        ("lab(-10% -80 60 / 0.5)", "rgba(0, 0, 0, 0.5)"),
+        ("lab(100 -50 50)", "rgba(255, 255, 255, 1)"),
+        ("lch(0 80 30)", "rgba(0, 0, 0, 1)"),
+        ("lch(120% 80 30)", "rgba(255, 255, 255, 1)"),
+    ],
+)
+def test_lab_and_lch_lightness_endpoints_are_black_and_white(css, expected):
+    assert Color.from_string(css).rgba == expected
