@@ -22,6 +22,7 @@ import time
 import pytest
 
 from selenium.common import WebDriverException
+from selenium.webdriver.common._bidi.dispatcher import on_event_thread
 from selenium.webdriver.remote.websocket_connection import WebSocketConnection
 
 
@@ -134,3 +135,44 @@ def test_closes_socket_when_connection_does_not_start(monkeypatch):
         WebSocketConnection("ws://localhost", timeout=0.05)
 
     assert sockets[0].closed
+
+
+def test_a_command_guard_runs_before_every_command_is_sent(monkeypatch):
+    connection = connect(monkeypatch, reply=echo)
+    calls = []
+    connection.add_command_guard(lambda: calls.append("guard"))
+
+    connection.send_cmd("session.status", {})
+
+    assert calls == ["guard"]
+
+
+def test_a_command_guard_that_raises_stops_the_command(monkeypatch):
+    sent = []
+    connection = connect(monkeypatch, reply=lambda payload: sent.append(payload) or echo(payload))
+
+    def guard():
+        raise RuntimeError("pending handler error")
+
+    connection.add_command_guard(guard)
+
+    with pytest.raises(RuntimeError, match="pending handler error"):
+        connection.send_cmd("session.status", {})
+    assert sent == []
+
+
+def test_an_event_callback_runs_marked_as_handling_an_event(monkeypatch):
+    connection = connect(monkeypatch)
+    seen = []
+    done = threading.Event()
+
+    def callback(params):
+        seen.append(on_event_thread())
+        done.set()
+
+    connection.callbacks["log.entryAdded"] = [callback]
+    connection._process_message(json.dumps({"method": "log.entryAdded", "params": {}}))
+
+    assert done.wait(5)
+    assert seen == [True]
+    assert not on_event_thread()

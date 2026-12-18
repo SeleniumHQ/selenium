@@ -32,13 +32,32 @@ from __future__ import annotations
 import itertools
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common._bidi.serialization import BiDiSerializationError
 
 logger = logging.getLogger(__name__)
+
+_event_thread = threading.local()
+
+
+def on_event_thread() -> bool:
+    """Whether the current thread is handling a BiDi event rather than running user code."""
+    return getattr(_event_thread, "active", False)
+
+
+@contextmanager
+def handling_event() -> Iterator[None]:
+    """Mark the current thread as handling an event for the duration of the block."""
+    previous = on_event_thread()
+    _event_thread.active = True
+    try:
+        yield
+    finally:
+        _event_thread.active = previous
 
 
 class _Listener:
@@ -62,7 +81,8 @@ class _Listener:
         if not self._active:
             return
         try:
-            self._listener(payload)
+            with handling_event():
+                self._listener(payload)
         # Nothing above a listener's thread can handle what escapes it, and pytest.fail() is not an Exception.
         except BaseException:
             logger.exception("A listener for %s raised", self.event)
