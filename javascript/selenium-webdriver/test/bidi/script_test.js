@@ -898,7 +898,7 @@ suite(
         assert.strictEqual(plain.newValue.value, 'plain')
       })
 
-      it('reports added nodes and text changes but not unrequested kinds', async function () {
+      it('reports added elements and text changes but not unrequested kinds', async function () {
         const records = await observe(['child_list', 'character_data'])
 
         await driver.executeScript(`
@@ -916,16 +916,18 @@ suite(
           'Timed out waiting for character data record',
         )
         const childList = records.find(
-          (r) => r.kind.value === 'child_list' && r.addedNodes.value.some((node) => node.sharedId === addedId),
+          (r) => r.kind.value === 'child_list' && r.addedElements.value.some((node) => node.sharedId === addedId),
         )
+        const textOnly = records.find((r) => r.kind.value === 'child_list' && r.element.sharedId === addedId)
 
         assert.strictEqual(characterData.oldValue.value, 'old')
         assert.strictEqual(characterData.newValue.value, 'new')
-        const [element, text] = childList.addedNodes.value
-        assert.strictEqual(childList.addedNodes.value.length, 2)
-        assert.strictEqual(element.sharedId, addedId)
-        assert.strictEqual(text.value.nodeType, 3)
-        assert.strictEqual(text.value.nodeValue, 'text')
+        assert.deepStrictEqual(
+          childList.addedElements.value.map((node) => node.sharedId),
+          [addedId],
+        )
+        assert.deepStrictEqual(textOnly.addedElements.value, [])
+        assert.deepStrictEqual(textOnly.removedElements.value, [])
         assert.ok(!records.some((r) => r.kind.value === 'attributes'))
       })
     })

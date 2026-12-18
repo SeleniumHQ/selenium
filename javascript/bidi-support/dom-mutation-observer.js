@@ -38,6 +38,7 @@ function observeDomMutations(emit, kinds) {
     }
     return values
   }
+  const elements = (nodes) => Array.from(nodes).filter((node) => node.nodeType === Node.ELEMENT_NODE)
   const shape = (record, newValue) => {
     const { type, target, attributeName, attributeNamespace, oldValue } = record
     if (type === 'attributes') {
@@ -49,8 +50,8 @@ function observeDomMutations(emit, kinds) {
     return {
       kind: 'child_list',
       element: target,
-      addedNodes: Array.from(record.addedNodes),
-      removedNodes: Array.from(record.removedNodes),
+      addedElements: elements(record.addedNodes),
+      removedElements: elements(record.removedNodes),
     }
   }
   const present = (record) => Object.fromEntries(Object.entries(record).filter(([, value]) => value !== null))
