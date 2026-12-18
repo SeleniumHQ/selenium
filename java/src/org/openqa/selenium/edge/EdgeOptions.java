@@ -148,6 +148,6 @@ public class EdgeOptions extends ChromiumOptions<EdgeOptions> {
     newInstance.mergeInPlace(extraCapabilities);
     newInstance.mergeInOptionsFromCaps(CAPABILITY, extraCapabilities);
 
-    return newInstance;
+    return keepLocalSettings(newInstance, extraCapabilities);
   }
 }

@@ -106,7 +106,7 @@ public class InternetExplorerOptions extends AbstractDriverOptions<InternetExplo
     InternetExplorerOptions newInstance = new InternetExplorerOptions();
     this.asMap().forEach(newInstance::setCapability);
     extraCapabilities.asMap().forEach(newInstance::setCapability);
-    return newInstance;
+    return keepLocalSettings(newInstance, extraCapabilities);
   }
 
   public InternetExplorerOptions withAttachTimeout(long duration, TimeUnit unit) {

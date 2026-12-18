@@ -414,7 +414,7 @@ public class FirefoxOptions extends AbstractDriverOptions<FirefoxOptions> {
       }
     }
 
-    return newInstance;
+    return keepLocalSettings(newInstance, capabilities);
   }
 
   @SuppressWarnings("unchecked")
