@@ -17,15 +17,6 @@
 
 
 import importlib
-import os
-import os.path
-import sys
-
-# If extensions (or modules to document with autodoc) are in another directory,
-# add these directories to sys.path here. If the directory is relative to the
-# documentation root, use os.path.abspath to make it absolute, like shown here.
-# sys.path.insert(0, os.path.abspath('.'))
-sys.path.insert(0, os.path.join(os.getcwd(), "..", ".."))
 
 # -- General configuration -----------------------------------------------------
 
@@ -42,6 +33,7 @@ extensions = [
 ]
 
 # Extension configuration.
+autosummary_generate = True
 autoclass_content = "both"
 autodoc_typehints = "description"
 autodoc_typehints_format = "short"
@@ -71,7 +63,7 @@ master_doc = "index"
 project = "Selenium"
 copyright = "Copyright 2004-2011 Selenium committers, 2011-2026 Software Freedom Conservancy"
 
-# The Bazel docs target overrides these with -D; elsewhere generate_version_module.py writes the module first.
+# The Bazel docs target overrides these with the release from version.bzl.
 release = importlib.import_module("selenium").__version__
 version = ".".join(release.split(".")[:2])
 
