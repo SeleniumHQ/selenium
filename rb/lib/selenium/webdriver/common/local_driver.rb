@@ -50,10 +50,21 @@ module Selenium
         end
 
         finder = WebDriver::DriverFinder.new(options, service)
-        options.binary = finder.browser_path if options.respond_to?(:binary) && finder.browser_path?
         service.executable_path = finder.driver_path
-        options.browser_version = nil if options.respond_to?(:binary) && options.binary
-        options.as_json
+        return options.as_json unless options.respond_to?(:binary)
+
+        binary = finder.browser_path? ? finder.browser_path : options.binary
+        return options.as_json unless binary
+
+        session_options = options.dup
+        session_options.options = options.options.dup
+        session_options.binary = binary
+        if options.browser_version
+          WebDriver.logger.debug("Omitting browserVersion #{options.browser_version.inspect} because a browser " \
+                                 "binary is set: #{binary}", id: :driver_finder)
+          session_options.browser_version = nil
+        end
+        session_options.as_json
       end
 
       private

@@ -127,7 +127,12 @@ public class ChromiumDriver : WebDriver, ISupportsLogs, IDevTools
     /// <exception cref="ArgumentNullException">If <paramref name="service"/> or <paramref name="options"/> are <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">If the Chromium options capability name is <see langword="null"/>.</exception>
     protected ChromiumDriver(ChromiumDriverService service, ChromiumOptions options, TimeSpan commandTimeout)
-        : base(GenerateDriverServiceCommandExecutor(service, options, commandTimeout), ConvertOptionsToCapabilities(options))
+        : this(DriverServiceCommandExecutor.PrepareSession(service, options, commandTimeout), options)
+    {
+    }
+
+    private ChromiumDriver((ICommandExecutor Executor, ICapabilities Capabilities) session, ChromiumOptions options)
+        : base(session.Executor, session.Capabilities)
     {
         this.optionsCapabilityName = options.CapabilityName ?? throw new ArgumentException("No chromium options capability name specified", nameof(options));
     }
@@ -136,56 +141,6 @@ public class ChromiumDriver : WebDriver, ISupportsLogs, IDevTools
     /// Gets the dictionary of custom Chromium commands registered with the driver.
     /// </summary>
     protected static IReadOnlyDictionary<string, CommandInfo> ChromiumCustomCommands => new ReadOnlyDictionary<string, CommandInfo>(chromiumCustomCommands);
-
-    private static ICommandExecutor GenerateDriverServiceCommandExecutor(DriverService service, DriverOptions options, TimeSpan commandTimeout)
-    {
-        return Task.Run(async () =>
-            await GenerateDriverServiceCommandExecutorAsync(service, options, commandTimeout).ConfigureAwait(false))
-            .GetAwaiter().GetResult();
-    }
-
-    private static async Task<ICommandExecutor> GenerateDriverServiceCommandExecutorAsync(DriverService service, DriverOptions options, TimeSpan commandTimeout)
-    {
-        if (service is null)
-        {
-            throw new ArgumentNullException(nameof(service));
-        }
-
-        if (options is null)
-        {
-            throw new ArgumentNullException(nameof(options));
-        }
-
-        if (service.DriverServicePath == null && service.DriverPathFromEnvironment == null)
-        {
-            DriverFinder finder = new DriverFinder(options);
-            string fullServicePath = await finder.GetDriverPathAsync().ConfigureAwait(false);
-            service.DriverServicePath = Path.GetDirectoryName(fullServicePath);
-            service.DriverServiceExecutableName = Path.GetFileName(fullServicePath);
-            string fullBrowserPath = await finder.GetBrowserPathAsync().ConfigureAwait(false);
-            options.BinaryLocation = fullBrowserPath;
-            options.BrowserVersion = null;
-        }
-
-        try
-        {
-            await service.StartAsync().ConfigureAwait(false);
-            return new DriverServiceCommandExecutor(service, commandTimeout);
-        }
-        catch
-        {
-            try
-            {
-                await service.DisposeAsync().ConfigureAwait(false);
-            }
-            catch
-            {
-                // Ignore exceptions thrown while disposing the service to preserve the original exception.
-            }
-
-            throw;
-        }
-    }
 
     /// <summary>
     /// Gets or sets the <see cref="IFileDetector"/> responsible for detecting
@@ -510,15 +465,5 @@ public class ChromiumDriver : WebDriver, ISupportsLogs, IDevTools
         }
 
         await base.DisposeAsyncCore().ConfigureAwait(false);
-    }
-
-    private static ICapabilities ConvertOptionsToCapabilities(ChromiumOptions options)
-    {
-        if (options == null)
-        {
-            throw new ArgumentNullException(nameof(options), "options must not be null");
-        }
-
-        return options.ToCapabilities();
     }
 }

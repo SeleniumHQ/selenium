@@ -107,26 +107,25 @@ public class FirefoxDriver extends RemoteWebDriver
 
   public FirefoxDriver(
       FirefoxDriverService service, FirefoxOptions options, ClientConfig clientConfig) {
-    this(generateExecutor(service, options, clientConfig), options, clientConfig);
+    this(service, getSessionCapabilities(service, options, clientConfig), clientConfig);
   }
 
-  private static FirefoxDriverCommandExecutor generateExecutor(
+  private static Capabilities getSessionCapabilities(
       FirefoxDriverService service, FirefoxOptions options, ClientConfig clientConfig) {
     Require.nonNull("Driver service", service);
     Require.nonNull("Driver options", options);
     Require.nonNull("Driver clientConfig", clientConfig);
     DriverFinder finder = new DriverFinder(service, options);
     service.setExecutable(finder.getDriverPath());
-    if (finder.hasBrowserPath()) {
-      options.setBinary(finder.getBrowserPath());
-      options.setCapability("browserVersion", (Object) null);
-    }
-    return new FirefoxDriverCommandExecutor(service, clientConfig);
+    return finder.getSessionCapabilities(FirefoxOptions.FIREFOX_OPTIONS);
   }
 
   private FirefoxDriver(
-      FirefoxDriverCommandExecutor executor, FirefoxOptions options, ClientConfig clientConfig) {
-    super(executor, checkCapabilitiesAndProxy(options), clientConfig);
+      FirefoxDriverService service, Capabilities options, ClientConfig clientConfig) {
+    super(
+        new FirefoxDriverCommandExecutor(service, clientConfig),
+        checkCapabilitiesAndProxy(options),
+        clientConfig);
     extensions = new AddHasExtensions().getImplementation(getCapabilities(), getExecuteMethod());
     fullPageScreenshot =
         new AddHasFullPageScreenshot().getImplementation(getCapabilities(), getExecuteMethod());

@@ -184,53 +184,15 @@ public class FirefoxDriver : WebDriver
     /// <param name="commandTimeout">The maximum amount of time to wait for each command.</param>
     /// <exception cref="ArgumentNullException">If <paramref name="service"/> or <paramref name="options"/> are <see langword="null"/>.</exception>
     public FirefoxDriver(FirefoxDriverService service, FirefoxOptions options, TimeSpan commandTimeout)
-        : base(GenerateDriverServiceCommandExecutor(service, options, commandTimeout), ConvertOptionsToCapabilities(options))
+        : this(DriverServiceCommandExecutor.PrepareSession(service, options, commandTimeout))
+    {
+    }
+
+    private FirefoxDriver((ICommandExecutor Executor, ICapabilities Capabilities) session)
+        : base(session.Executor, session.Capabilities)
     {
         // Add the custom commands unique to Firefox
         this.AddCustomFirefoxCommands();
-    }
-
-    private static ICommandExecutor GenerateDriverServiceCommandExecutor(DriverService service, DriverOptions options, TimeSpan commandTimeout)
-    {
-        return Task.Run(async () =>
-            await GenerateDriverServiceCommandExecutorAsync(service, options, commandTimeout).ConfigureAwait(false))
-            .GetAwaiter().GetResult();
-    }
-
-    private static async Task<ICommandExecutor> GenerateDriverServiceCommandExecutorAsync(DriverService service, DriverOptions options, TimeSpan commandTimeout)
-    {
-        ArgumentNullException.ThrowIfNull(service);
-        ArgumentNullException.ThrowIfNull(options);
-
-        if (service.DriverServicePath == null && service.DriverPathFromEnvironment == null)
-        {
-            DriverFinder finder = new DriverFinder(options);
-            string fullServicePath = await finder.GetDriverPathAsync().ConfigureAwait(false);
-            service.DriverServicePath = Path.GetDirectoryName(fullServicePath);
-            service.DriverServiceExecutableName = Path.GetFileName(fullServicePath);
-            string fullBrowserPath = await finder.GetBrowserPathAsync().ConfigureAwait(false);
-            options.BinaryLocation = fullBrowserPath;
-            options.BrowserVersion = null;
-        }
-
-        try
-        {
-            await service.StartAsync().ConfigureAwait(false);
-            return new DriverServiceCommandExecutor(service, commandTimeout);
-        }
-        catch
-        {
-            try
-            {
-                await service.DisposeAsync().ConfigureAwait(false);
-            }
-            catch
-            {
-                // Ignore exceptions thrown while disposing the service to preserve the original exception.
-            }
-
-            throw;
-        }
     }
 
     /// <summary>
@@ -405,16 +367,6 @@ public class FirefoxDriver : WebDriver
     protected virtual void PrepareEnvironment()
     {
         // Does nothing, but provides a hook for subclasses to do "stuff"
-    }
-
-    private static ICapabilities ConvertOptionsToCapabilities(FirefoxOptions options)
-    {
-        if (options == null)
-        {
-            throw new ArgumentNullException(nameof(options), "options must not be null");
-        }
-
-        return options.ToCapabilities();
     }
 
     private void AddCustomFirefoxCommands()
