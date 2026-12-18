@@ -832,15 +832,33 @@ suite(
 
       async function observe(kinds) {
         const records = []
+        const batches = []
         manager = await ScriptManager(await driver.getWindowHandle(), driver)
-        await manager.onMessage((message) => records.push(message.data.value))
+        await manager.onMessage((message) => {
+          const batch = message.data.value.map((record) => Object.fromEntries(record.value))
+          // BiDi sends a node repeated within one message only as its internalId
+          const sent = new Map()
+          const resolve = (node) => {
+            if (!node.internalId) return node
+            if (!sent.has(node.internalId)) sent.set(node.internalId, node)
+            return sent.get(node.internalId)
+          }
+          for (const record of batch) {
+            record.element = resolve(record.element)
+            for (const list of [record.addedElements, record.removedElements].filter(Boolean)) {
+              list.value = list.value.map(resolve)
+            }
+          }
+          batches.push(batch)
+          records.push(...batch)
+        })
         await manager.addPreloadScript(
           `(channel) => (${atom})(channel, ${JSON.stringify(kinds)})`,
           [LocalValue.createChannelValue(new ChannelValue('mutations'))],
           'selenium',
         )
         await driver.get(Pages.dynamicPage)
-        return records
+        return { records, batches }
       }
 
       async function waitForRecord(records, predicate, message) {
@@ -848,7 +866,7 @@ suite(
       }
 
       it('reports each attribute change with its own values when changes are batched', async function () {
-        const records = await observe(['attributes'])
+        const { records, batches } = await observe(['attributes'])
         const revealed = driver.findElement({ id: 'revealed' })
         const revealedId = await revealed.getId()
 
@@ -869,11 +887,12 @@ suite(
         assert.strictEqual(added.value.value, 'added')
         assert.strictEqual(removed.oldValue.value, 'added')
         assert.ok(!('value' in removed))
+        assert.ok(batches.some((batch) => batch.includes(added) && batch.includes(removed)))
         assert.strictEqual(await revealed.getAttribute('data-__webdriver_id'), null)
       })
 
       it('reports the namespace of a namespaced attribute', async function () {
-        const records = await observe(['attributes'])
+        const { records } = await observe(['attributes'])
         const revealed = driver.findElement({ id: 'revealed' })
         const revealedId = await revealed.getId()
         const xlink = 'http://www.w3.org/1999/xlink'
@@ -898,33 +917,43 @@ suite(
         assert.strictEqual(plain.value.value, 'plain')
       })
 
-      it('reports added elements and text changes but not unrequested kinds', async function () {
-        const records = await observe(['child_list', 'character_data'])
+      it('reports added and removed elements and each text change but not unrequested kinds', async function () {
+        const { records } = await observe(['child_list', 'character_data'])
+        const revealed = driver.findElement({ id: 'revealed' })
+        const revealedId = await revealed.getId()
 
-        await driver.executeScript(`
+        await driver.executeScript(
+          `
           const added = document.createElement('div')
           added.id = 'added'
           document.body.append(added, 'text')
           added.append('old')
           added.setAttribute('title', 'ignored')
+          arguments[0].remove()
           const orphan = document.body.appendChild(document.createTextNode('orphan'))
           orphan.remove()
           orphan.data = 'edited'
+          added.firstChild.data = 'mid'
           added.firstChild.data = 'new'
-        `)
+        `,
+          revealed,
+        )
         const addedId = await driver.findElement({ id: 'added' }).getId()
-        const characterData = await waitForRecord(
-          records,
-          (r) => r.kind.value === 'character_data' && r.element?.sharedId === addedId,
-          'Timed out waiting for character data record',
+        const textChange = (value) => (r) =>
+          r.kind.value === 'character_data' && r.element?.sharedId === addedId && r.value.value === value
+        const last = await waitForRecord(records, textChange('new'), 'Timed out waiting for character data record')
+        const first = records.find(textChange('mid'))
+        const removal = records.find(
+          (r) => r.kind.value === 'child_list' && r.removedElements.value.some((node) => node.sharedId === revealedId),
         )
         const childList = records.find(
           (r) => r.kind.value === 'child_list' && r.addedElements.value.some((node) => node.sharedId === addedId),
         )
         const textOnly = records.find((r) => r.kind.value === 'child_list' && r.element?.sharedId === addedId)
 
-        assert.strictEqual(characterData.oldValue.value, 'old')
-        assert.strictEqual(characterData.value.value, 'new')
+        assert.strictEqual(first.oldValue.value, 'old')
+        assert.strictEqual(last.oldValue.value, 'mid')
+        assert.ok(removal)
         assert.deepStrictEqual(
           childList.addedElements.value.map((node) => node.sharedId),
           [addedId],
@@ -933,6 +962,28 @@ suite(
         assert.deepStrictEqual(textOnly.removedElements.value, [])
         assert.ok(records.every((r) => 'element' in r))
         assert.ok(!records.some((r) => r.kind.value === 'attributes'))
+      })
+
+      it('observes every kind when none are named', async function () {
+        const { records } = await observe()
+
+        await driver.executeScript(`
+          const added = document.createElement('div')
+          document.body.append(added)
+          added.setAttribute('title', 'set')
+          added.append('old')
+          added.firstChild.data = 'new'
+        `)
+        await waitForRecord(
+          records,
+          (r) => r.kind.value === 'character_data' && r.value.value === 'new',
+          'Timed out waiting for character data record',
+        )
+
+        assert.deepStrictEqual(
+          new Set(records.map((r) => r.kind.value)),
+          new Set(['attributes', 'child_list', 'character_data']),
+        )
       })
     })
   },
