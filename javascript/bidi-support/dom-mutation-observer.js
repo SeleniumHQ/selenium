@@ -38,7 +38,8 @@ function observeDomMutations(emit, kinds) {
     }
     return values
   }
-  const elements = (nodes) => Array.from(nodes).filter((node) => node.nodeType === Node.ELEMENT_NODE)
+  const isElement = (node) => node !== null && node.nodeType === Node.ELEMENT_NODE
+  const elements = (nodes) => Array.from(nodes).filter(isElement)
   const shape = (record, value) => {
     const { type, target, attributeName, attributeNamespace, oldValue } = record
     if (type === 'attributes') {
@@ -57,7 +58,10 @@ function observeDomMutations(emit, kinds) {
   const present = (record) => Object.fromEntries(Object.entries(record).filter(([, value]) => value !== null))
   new MutationObserver((records) => {
     const values = newValues(records)
-    records.forEach((record, i) => emit(present(shape(record, values[i]))))
+    records.forEach((record, i) => {
+      const shaped = shape(record, values[i])
+      if (isElement(shaped.element)) emit(present(shaped))
+    })
   }).observe(document, {
     subtree: true,
     childList: observed.includes('child_list'),

@@ -907,18 +907,21 @@ suite(
           document.body.append(added, 'text')
           added.append('old')
           added.setAttribute('title', 'ignored')
+          const orphan = document.body.appendChild(document.createTextNode('orphan'))
+          orphan.remove()
+          orphan.data = 'edited'
           added.firstChild.data = 'new'
         `)
         const addedId = await driver.findElement({ id: 'added' }).getId()
         const characterData = await waitForRecord(
           records,
-          (r) => r.kind.value === 'character_data' && r.element.sharedId === addedId,
+          (r) => r.kind.value === 'character_data' && r.element?.sharedId === addedId,
           'Timed out waiting for character data record',
         )
         const childList = records.find(
           (r) => r.kind.value === 'child_list' && r.addedElements.value.some((node) => node.sharedId === addedId),
         )
-        const textOnly = records.find((r) => r.kind.value === 'child_list' && r.element.sharedId === addedId)
+        const textOnly = records.find((r) => r.kind.value === 'child_list' && r.element?.sharedId === addedId)
 
         assert.strictEqual(characterData.oldValue.value, 'old')
         assert.strictEqual(characterData.value.value, 'new')
@@ -928,6 +931,7 @@ suite(
         )
         assert.deepStrictEqual(textOnly.addedElements.value, [])
         assert.deepStrictEqual(textOnly.removedElements.value, [])
+        assert.ok(records.every((r) => 'element' in r))
         assert.ok(!records.some((r) => r.kind.value === 'attributes'))
       })
     })
