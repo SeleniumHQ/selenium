@@ -27,7 +27,7 @@ module Selenium
     #
     class ServiceManager
       START_TIMEOUT = 20
-      SOCKET_LOCK_TIMEOUT = 45
+      PORT_LOCK_TIMEOUT = 45
       STOP_TIMEOUT = 20
 
       @running = []
@@ -111,7 +111,7 @@ module Selenium
       def start
         raise "already started: #{uri.inspect} #{@executable_path.inspect}" if process_running?
 
-        socket_lock.locked do
+        port_lock.locked do
           find_free_port
           start_process
           connect_until_stable
@@ -243,8 +243,8 @@ module Selenium
         "unable to connect to #{@executable_path} #{@host}:#{@port}"
       end
 
-      def socket_lock
-        @socket_lock ||= SocketLock.new(@port - 1, SOCKET_LOCK_TIMEOUT)
+      def port_lock
+        @port_lock ||= PortLock.new(@port, PORT_LOCK_TIMEOUT)
       end
     end # Service
   end # WebDriver
