@@ -866,9 +866,9 @@ suite(
         )
 
         assert.strictEqual(added.kind.value, 'attributes')
-        assert.strictEqual(added.newValue.value, 'added')
+        assert.strictEqual(added.value.value, 'added')
         assert.strictEqual(removed.oldValue.value, 'added')
-        assert.ok(!('newValue' in removed))
+        assert.ok(!('value' in removed))
         assert.strictEqual(await revealed.getAttribute('data-__webdriver_id'), null)
       })
 
@@ -894,8 +894,8 @@ suite(
 
         assert.strictEqual(linked.attributeName.value, 'href')
         assert.strictEqual(linked.attributeNamespace.value, xlink)
-        assert.strictEqual(linked.newValue.value, 'linked')
-        assert.strictEqual(plain.newValue.value, 'plain')
+        assert.strictEqual(linked.value.value, 'linked')
+        assert.strictEqual(plain.value.value, 'plain')
       })
 
       it('reports added elements and text changes but not unrequested kinds', async function () {
@@ -921,7 +921,7 @@ suite(
         const textOnly = records.find((r) => r.kind.value === 'child_list' && r.element.sharedId === addedId)
 
         assert.strictEqual(characterData.oldValue.value, 'old')
-        assert.strictEqual(characterData.newValue.value, 'new')
+        assert.strictEqual(characterData.value.value, 'new')
         assert.deepStrictEqual(
           childList.addedElements.value.map((node) => node.sharedId),
           [addedId],

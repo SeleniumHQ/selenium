@@ -39,13 +39,13 @@ function observeDomMutations(emit, kinds) {
     return values
   }
   const elements = (nodes) => Array.from(nodes).filter((node) => node.nodeType === Node.ELEMENT_NODE)
-  const shape = (record, newValue) => {
+  const shape = (record, value) => {
     const { type, target, attributeName, attributeNamespace, oldValue } = record
     if (type === 'attributes') {
-      return { kind: 'attributes', element: target, attributeName, attributeNamespace, oldValue, newValue }
+      return { kind: 'attributes', element: target, attributeName, attributeNamespace, oldValue, value }
     }
     if (type === 'characterData') {
-      return { kind: 'character_data', element: target.parentElement, oldValue, newValue }
+      return { kind: 'character_data', element: target.parentElement, oldValue, value }
     }
     return {
       kind: 'child_list',
