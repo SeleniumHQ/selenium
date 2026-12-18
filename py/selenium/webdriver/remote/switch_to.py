@@ -18,7 +18,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from selenium.common.exceptions import NoSuchElementException, NoSuchFrameException, NoSuchWindowException
 from selenium.webdriver.common.by import By
@@ -33,7 +33,7 @@ class SwitchTo:
     def __init__(self, driver) -> None:
         import weakref
 
-        self._driver = weakref.proxy(driver)
+        self._driver: Any = weakref.proxy(driver)
 
     @property
     def active_element(self) -> WebElement:
@@ -64,6 +64,7 @@ class SwitchTo:
             driver.switch_to.default_content()
         """
         self._driver.execute(Command.SWITCH_TO_FRAME, {"id": None})
+        self._driver._switched_into_frame = False
 
     def frame(self, frame_reference: str | int | WebElement) -> None:
         """Switch focus to the specified frame by index, name, or element.
@@ -87,6 +88,7 @@ class SwitchTo:
                     raise NoSuchFrameException(frame_reference) from exc
 
         self._driver.execute(Command.SWITCH_TO_FRAME, {"id": frame_reference})
+        self._driver._switched_into_frame = True
 
     def new_window(self, type_hint: str | None = None) -> None:
         """Switches to a new top-level browsing context.
@@ -124,6 +126,8 @@ class SwitchTo:
     def _w3c_window(self, window_name: str) -> None:
         def send_handle(h):
             self._driver.execute(Command.SWITCH_TO_WINDOW, {"handle": h})
+            # Switching window always lands on its top-level document.
+            self._driver._switched_into_frame = False
 
         try:
             # Try using it as a handle first.
