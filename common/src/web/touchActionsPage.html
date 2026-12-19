@@ -1,0 +1,492 @@
+<!--
+  Licensed to the Software Freedom Conservancy (SFC) under one
+  or more contributor license agreements.  See the NOTICE file
+  distributed with this work for additional information
+  regarding copyright ownership.  The SFC licenses this file
+  to you under the Apache License, Version 2.0 (the
+  "License"); you may not use this file except in compliance
+  with the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing,
+  software distributed under the License is distributed on an
+  "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+  KIND, either express or implied.  See the License for the
+  specific language governing permissions and limitations
+  under the License.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Touch Actions Test Page</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      margin: 0;
+      padding: 12px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #touchArea {
+      position: relative;
+      width: 600px;
+      height: 400px;
+      margin: 20px auto;
+      background: #eee;
+      border: 2px solid #333;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: hidden;
+    }
+
+    .pointer-dot {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      margin-left: -12px;
+      margin-top: -12px;
+      border-radius: 50%;
+      opacity: 0.75;
+      pointer-events: none;
+    }
+
+    #dropTarget {
+      position: absolute;
+      right: 24px;
+      bottom: 24px;
+      width: 120px;
+      height: 80px;
+      background: #cfe2ff;
+      border: 2px dashed #0d6efd;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
+
+    #dragSource {
+      position: absolute;
+      left: 24px;
+      top: 24px;
+      width: 100px;
+      height: 60px;
+      background: #d1e7dd;
+      border: 2px solid #198754;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
+
+    #gestureSummary, #events {
+      max-width: 600px;
+      margin: 8px auto;
+      font-family: monospace;
+      font-size: 12px;
+    }
+
+    #events {
+      max-height: 180px;
+      overflow-y: auto;
+      border: 1px solid #ccc;
+      padding: 6px;
+    }
+  </style>
+  <script>
+    "use strict";
+
+    var DOT_COLORS = ["#d63384", "#0d6efd", "#198754", "#fd7e14", "#6f42c1", "#20c997"];
+    var allEvents = { events: [], touchEvents: [], gestures: [] };
+    window.allEvents = allEvents;
+
+    var activePointers = new Map();
+    var pointerDots = new Map();
+    var uniquePointerIds = new Set();
+    var peakPointerCount = 0;
+    var pairState = null;
+    var lastTap = null;
+    var maxSingleMove = 0;
+    var cancelledInSequence = false;
+    var sequenceGestureRecorded = false;
+    var initialDistance = null;
+    var finalDistance = null;
+    var scaleRatio = null;
+    var angleDeltaRad = 0;
+    var centroidDeltaX = 0;
+    var centroidDeltaY = 0;
+
+    function distance(a, b) {
+      return Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+    }
+
+    function angle(a, b) {
+      return Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX);
+    }
+
+    function unwrapDelta(delta) {
+      return Math.atan2(Math.sin(delta), Math.cos(delta));
+    }
+
+    function serializeTouch(touch) {
+      return {
+        identifier: touch.identifier,
+        pageX: touch.pageX,
+        pageY: touch.pageY,
+        clientX: touch.clientX,
+        clientY: touch.clientY,
+        radiusX: touch.radiusX || 0,
+        radiusY: touch.radiusY || 0,
+        rotationAngle: touch.rotationAngle || 0,
+        force: touch.force || 0
+      };
+    }
+
+    function serializeTouchList(list) {
+      var out = [];
+      for (var i = 0; i < list.length; i++) {
+        out.push(serializeTouch(list[i]));
+      }
+      return out;
+    }
+
+    function updateDot(event) {
+      var area = document.getElementById("touchArea");
+      var rect = area.getBoundingClientRect();
+      var dot = pointerDots.get(event.pointerId);
+      if (!dot) {
+        dot = document.createElement("div");
+        dot.className = "pointer-dot";
+        dot.style.background = DOT_COLORS[Math.abs(event.pointerId) % DOT_COLORS.length];
+        area.appendChild(dot);
+        pointerDots.set(event.pointerId, dot);
+      }
+      dot.style.left = (event.clientX - rect.left) + "px";
+      dot.style.top = (event.clientY - rect.top) + "px";
+    }
+
+    function removeDot(pointerId) {
+      var dot = pointerDots.get(pointerId);
+      if (dot && dot.parentNode) {
+        dot.parentNode.removeChild(dot);
+      }
+      pointerDots.delete(pointerId);
+    }
+
+    function appendLog(text) {
+      var log = document.getElementById("events");
+      var line = document.createElement("div");
+      line.textContent = text;
+      log.appendChild(line);
+    }
+
+    function updateSummaryPanel() {
+      var panel = document.getElementById("gestureSummary");
+      panel.textContent = JSON.stringify(window.getGestureSummary());
+    }
+
+    function capturePairIfReady() {
+      if (pairState !== null || activePointers.size !== 2) {
+        return;
+      }
+      var entries = Array.from(activePointers.values());
+      var a = entries[0];
+      var b = entries[1];
+      var dist = distance(a, b);
+      var ang = angle(a, b);
+      var cx = (a.clientX + b.clientX) / 2;
+      var cy = (a.clientY + b.clientY) / 2;
+      pairState = {
+        idA: a.pointerId,
+        idB: b.pointerId,
+        startDist: dist,
+        lastAngle: ang,
+        startCentroidX: cx,
+        startCentroidY: cy,
+        maxMoveA: 0,
+        maxMoveB: 0
+      };
+      initialDistance = dist;
+      finalDistance = dist;
+      scaleRatio = dist > 0 ? 1 : null;
+      angleDeltaRad = 0;
+      centroidDeltaX = 0;
+      centroidDeltaY = 0;
+    }
+
+    function updatePairMetrics() {
+      if (pairState === null) {
+        return;
+      }
+      var a = activePointers.get(pairState.idA);
+      var b = activePointers.get(pairState.idB);
+      if (!a || !b) {
+        return;
+      }
+      var dist = distance(a, b);
+      var ang = angle(a, b);
+      finalDistance = dist;
+      if (pairState.startDist > 0) {
+        scaleRatio = dist / pairState.startDist;
+      }
+      angleDeltaRad += unwrapDelta(ang - pairState.lastAngle);
+      pairState.lastAngle = ang;
+      centroidDeltaX = ((a.clientX + b.clientX) / 2) - pairState.startCentroidX;
+      centroidDeltaY = ((a.clientY + b.clientY) / 2) - pairState.startCentroidY;
+      pairState.maxMoveA = Math.max(pairState.maxMoveA, Math.hypot(a.clientX - a.startX, a.clientY - a.startY));
+      pairState.maxMoveB = Math.max(pairState.maxMoveB, Math.hypot(b.clientX - b.startX, b.clientY - b.startY));
+    }
+
+    function classifySinglePointer(state, event) {
+      var duration = event.timeStamp - state.startTime;
+      var dist = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
+      var moved = Math.max(state.maxMove, dist);
+      if (moved >= 25) {
+        if (duration < 180) {
+          allEvents.gestures.push("flick");
+        } else {
+          allEvents.gestures.push("swipe");
+        }
+        allEvents.gestures.push("drag");
+        lastTap = null;
+        return;
+      }
+      if (moved < 10 && duration >= 450) {
+        allEvents.gestures.push("long-press");
+        lastTap = null;
+        return;
+      }
+      if (moved < 10 && duration < 500) {
+        if (lastTap
+            && (event.timeStamp - lastTap.timeStamp) < 400
+            && Math.hypot(event.clientX - lastTap.clientX, event.clientY - lastTap.clientY) < 25) {
+          allEvents.gestures.push("double-tap");
+          lastTap = null;
+        } else {
+          allEvents.gestures.push("tap");
+          lastTap = { clientX: event.clientX, clientY: event.clientY, timeStamp: event.timeStamp };
+        }
+        return;
+      }
+      lastTap = null;
+    }
+
+    function classifyMultiPointer() {
+      lastTap = null;
+      if (pairState !== null) {
+        var maxPairMove = Math.max(pairState.maxMoveA, pairState.maxMoveB);
+        var centroidDist = Math.hypot(centroidDeltaX, centroidDeltaY);
+        if (scaleRatio !== null && scaleRatio < 0.9) {
+          allEvents.gestures.push("pinch");
+          sequenceGestureRecorded = true;
+        } else if (scaleRatio !== null && scaleRatio > 1.1) {
+          allEvents.gestures.push("zoom");
+          sequenceGestureRecorded = true;
+        }
+        if (Math.abs(angleDeltaRad) >= 0.15) {
+          allEvents.gestures.push("rotate");
+          sequenceGestureRecorded = true;
+        }
+        if (scaleRatio !== null && scaleRatio >= 0.85 && scaleRatio <= 1.15 && centroidDist >= 15) {
+          allEvents.gestures.push("two-finger-scroll");
+          sequenceGestureRecorded = true;
+        }
+        if (maxPairMove < 10 && !sequenceGestureRecorded) {
+          allEvents.gestures.push("multi-finger-tap");
+          sequenceGestureRecorded = true;
+        }
+      } else if (peakPointerCount >= 2 && maxSingleMove < 10) {
+        allEvents.gestures.push("multi-finger-tap");
+        sequenceGestureRecorded = true;
+      }
+    }
+
+    function recordPointerEvent(event) {
+      var entry = {
+        type: event.type,
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        isPrimary: event.isPrimary,
+        button: event.button,
+        buttons: event.buttons,
+        pageX: event.pageX,
+        pageY: event.pageY,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        width: event.width,
+        height: event.height,
+        pressure: event.pressure,
+        tangentialPressure: event.tangentialPressure,
+        tiltX: event.tiltX,
+        tiltY: event.tiltY,
+        twist: event.twist,
+        altitudeAngle: event.altitudeAngle,
+        azimuthAngle: event.azimuthAngle,
+        target: event.target ? event.target.id : "",
+        timeStamp: event.timeStamp,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        metaKey: event.metaKey
+      };
+      allEvents.events.push(entry);
+
+      if (event.type === "pointerdown") {
+        if (activePointers.size === 0) {
+          uniquePointerIds.clear();
+          peakPointerCount = 0;
+          maxSingleMove = 0;
+          cancelledInSequence = false;
+          sequenceGestureRecorded = false;
+          pairState = null;
+          initialDistance = null;
+          finalDistance = null;
+          scaleRatio = null;
+          angleDeltaRad = 0;
+          centroidDeltaX = 0;
+          centroidDeltaY = 0;
+        }
+        uniquePointerIds.add(event.pointerId);
+        activePointers.set(event.pointerId, {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          clientX: event.clientX,
+          clientY: event.clientY,
+          startTime: event.timeStamp,
+          maxMove: 0
+        });
+        peakPointerCount = Math.max(peakPointerCount, activePointers.size);
+        updateDot(event);
+        capturePairIfReady();
+      } else if (event.type === "pointermove") {
+        var state = activePointers.get(event.pointerId);
+        if (state) {
+          state.clientX = event.clientX;
+          state.clientY = event.clientY;
+          var moveDist = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
+          state.maxMove = Math.max(state.maxMove, moveDist);
+          maxSingleMove = Math.max(maxSingleMove, state.maxMove);
+          updateDot(event);
+          updatePairMetrics();
+        }
+      } else if (event.type === "pointercancel") {
+        cancelledInSequence = true;
+        lastTap = null;
+        allEvents.gestures.push("cancel");
+        activePointers.delete(event.pointerId);
+        removeDot(event.pointerId);
+        if (activePointers.size === 0) {
+          pairState = null;
+        }
+      } else if (event.type === "pointerup") {
+        var lifted = activePointers.get(event.pointerId);
+        if (lifted) {
+          lifted.clientX = event.clientX;
+          lifted.clientY = event.clientY;
+          updatePairMetrics();
+        }
+        activePointers.delete(event.pointerId);
+        removeDot(event.pointerId);
+        if (activePointers.size === 0) {
+          if (!cancelledInSequence) {
+            if (peakPointerCount >= 2) {
+              classifyMultiPointer();
+            } else if (lifted) {
+              classifySinglePointer(lifted, event);
+            }
+          }
+          pairState = null;
+        }
+      }
+
+      appendLog(event.type + " id=" + event.pointerId + " type=" + event.pointerType
+          + " (" + Math.round(event.clientX) + "," + Math.round(event.clientY) + ")");
+      updateSummaryPanel();
+    }
+
+    function recordTouchEvent(event) {
+      if (event.type === "touchstart" || event.type === "touchmove") {
+        event.preventDefault();
+      }
+      allEvents.touchEvents.push({
+        type: event.type,
+        target: event.target ? event.target.id : "",
+        timeStamp: event.timeStamp,
+        touches: serializeTouchList(event.touches),
+        targetTouches: serializeTouchList(event.targetTouches),
+        changedTouches: serializeTouchList(event.changedTouches)
+      });
+      updateSummaryPanel();
+    }
+
+    window.getGestureSummary = function () {
+      return {
+        peakPointerCount: peakPointerCount,
+        uniquePointerIds: Array.from(uniquePointerIds),
+        initialDistance: initialDistance,
+        finalDistance: finalDistance,
+        scaleRatio: scaleRatio,
+        angleDeltaRad: angleDeltaRad,
+        centroidDeltaX: centroidDeltaX,
+        centroidDeltaY: centroidDeltaY,
+        eventCount: allEvents.events.length,
+        touchEventCount: allEvents.touchEvents.length,
+        gestures: allEvents.gestures.slice()
+      };
+    };
+
+    window.resetEvents = function () {
+      allEvents.events.length = 0;
+      allEvents.touchEvents.length = 0;
+      allEvents.gestures.length = 0;
+      activePointers.clear();
+      pointerDots.forEach(function (dot) {
+        if (dot.parentNode) {
+          dot.parentNode.removeChild(dot);
+        }
+      });
+      pointerDots.clear();
+      uniquePointerIds.clear();
+      peakPointerCount = 0;
+      pairState = null;
+      lastTap = null;
+      maxSingleMove = 0;
+      cancelledInSequence = false;
+      sequenceGestureRecorded = false;
+      initialDistance = null;
+      finalDistance = null;
+      scaleRatio = null;
+      angleDeltaRad = 0;
+      centroidDeltaX = 0;
+      centroidDeltaY = 0;
+      document.getElementById("events").textContent = "";
+      updateSummaryPanel();
+    };
+
+    document.addEventListener("DOMContentLoaded", function () {
+      var area = document.getElementById("touchArea");
+      ["pointerdown", "pointermove", "pointerup", "pointercancel",
+       "pointerover", "pointerenter", "pointerout", "pointerleave"].forEach(function (name) {
+        area.addEventListener(name, recordPointerEvent);
+      });
+      ["touchstart", "touchmove", "touchend", "touchcancel"].forEach(function (name) {
+        area.addEventListener(name, recordTouchEvent, { passive: false });
+      });
+      updateSummaryPanel();
+    });
+  </script>
+</head>
+<body>
+  <div id="touchArea">
+    <div id="dragSource">Drag</div>
+    <div id="dropTarget">Drop</div>
+  </div>
+  <div id="gestureSummary"></div>
+  <div id="events"></div>
+</body>
+</html>
