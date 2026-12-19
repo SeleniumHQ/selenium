@@ -51,8 +51,8 @@ js_library(
 
     http_archive(
         name = "linux_beta_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/163.0b5/linux-x86_64/en-US/firefox-163.0b5.tar.xz",
-        sha256 = "e4191f05738d03d42d7a6e3f906768545edd1eb8b2d2d7b1996a2cbffe12ff78",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/163.0b6/linux-x86_64/en-US/firefox-163.0b6.tar.xz",
+        sha256 = "66407332fe03fd26009087d40add6e01da489de2ca8666b67d1e841652d8ebbb",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -73,8 +73,8 @@ js_library(
 
     dmg_archive(
         name = "mac_beta_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/163.0b5/mac/en-US/Firefox%20163.0b5.dmg",
-        sha256 = "704645e354cbec157e5f5ea1aa33ffe9b6ddcdcc13689eaaedc85fb421aa2485",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/163.0b6/mac/en-US/Firefox%20163.0b6.dmg",
+        sha256 = "3b7b1fa9e1d67716779ba8f09b6247e696c0208e1400347c3364a868485d2dde",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -124,10 +124,10 @@ js_library(
 
     pkg_archive(
         name = "mac_edge",
-        url = "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/511a859a-8e58-4a29-a57e-a2a80dc94ae1/MicrosoftEdge-159.0.4402.55.pkg",
-        sha256 = "69eacea288d49d56826a486b33dfeaed2619f194481440e1b44f4e2de59ac667",
+        url = "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/d3586723-8888-478a-885c-4655671a1ae1/MicrosoftEdge-159.0.4402.72.pkg",
+        sha256 = "3ff8715bf4d0b7ea3960369573da5990eae0b04023d90ec92b1db8de4f42fdd3",
         move = {
-            "MicrosoftEdge-159.0.4402.55.pkg/Payload/Microsoft Edge.app": "Edge.app",
+            "MicrosoftEdge-159.0.4402.72.pkg/Payload/Microsoft Edge.app": "Edge.app",
         },
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
@@ -144,8 +144,8 @@ js_library(
 
     deb_archive(
         name = "linux_edge",
-        url = "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_159.0.4402.55-1_amd64.deb",
-        sha256 = "8795ce60b8125b5d9c8d8a9a2e87553f9fee923de8231ff2eacba2f423f214bb",
+        url = "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_159.0.4402.72-1_amd64.deb",
+        sha256 = "1cb6ff43d6bb9cb388353a1bc905a04c758bcb22a82aae6e7f1cef5ed8e159ea",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -166,8 +166,8 @@ js_library(
 
     http_archive(
         name = "linux_edgedriver",
-        url = "https://msedgedriver.microsoft.com/159.0.4402.55/edgedriver_linux64.zip",
-        sha256 = "ce28333b53e11e68d3fa8593230c35a10dc81ee6570e601955db330ede89a590",
+        url = "https://msedgedriver.microsoft.com/159.0.4402.72/edgedriver_linux64.zip",
+        sha256 = "1d46794b8789149d55eb501cbd3f998e0390127507e7b1ad3789702d2b43528b",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -183,8 +183,8 @@ js_library(
 
     http_archive(
         name = "mac_edgedriver",
-        url = "https://msedgedriver.microsoft.com/159.0.4402.55/edgedriver_mac64_m1.zip",
-        sha256 = "0e0a90f17a9a1ad5f7accb110982c7850a212f2bc4346ef4d0c19ae743b0badd",
+        url = "https://msedgedriver.microsoft.com/159.0.4402.70/edgedriver_mac64_m1.zip",
+        sha256 = "3d4784ed0f33014e3d120a658b683bebc34d624a10459d4641efba3a13066a1e",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
