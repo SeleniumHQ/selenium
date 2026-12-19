@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -161,23 +162,46 @@ public class InputCompatibilityTest {
   }
 
   @Test
-  void rejectsNonIntegerBigDecimalNearJsUintMaxInBiDi() {
+  void handlesBigDecimalAndBigIntegerJsUintBoundariesInBiDi() {
     AtomicReference<String> sentFrame = new AtomicReference<>();
     Input input = new Input(driverWith(sentFrame));
     PointerInput touch = new PointerInput(Kind.TOUCH, "finger1");
-    Interaction rawWidth = new BigDecimalWidthAction(touch, new BigDecimal("9007199254740991.4"));
-    Sequence seq = new Sequence(touch, 0).addAction(rawWidth);
 
-    assertThatThrownBy(() -> input.perform("ctx-1", List.of(seq)))
+    // Valid integer-valued BigDecimal and BigInteger normalize to JSON integers
+    Sequence validDecimals =
+        new Sequence(touch, 0)
+            .addAction(new RawWidthAction(touch, new BigDecimal("12.00")))
+            .addAction(new RawWidthAction(touch, new BigDecimal("-0.0")))
+            .addAction(new RawWidthAction(touch, new BigDecimal("0E+100000000")))
+            .addAction(new RawWidthAction(touch, BigInteger.valueOf(42)));
+    input.perform("ctx-1", List.of(validDecimals));
+    assertThat(sentFrame.get())
+        .contains("\"width\": 12")
+        .contains("\"width\": 0")
+        .contains("\"width\": 42");
+
+    // Fractional BigDecimal and overflowing BigInteger are rejected
+    sentFrame.set(null);
+    Sequence fractional =
+        new Sequence(touch, 0)
+            .addAction(new RawWidthAction(touch, new BigDecimal("9007199254740991.4")));
+    Sequence overflowBigInt =
+        new Sequence(touch, 0)
+            .addAction(new RawWidthAction(touch, new BigInteger("9007199254740992")));
+
+    assertThatThrownBy(() -> input.perform("ctx-1", List.of(fractional)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("width");
+    assertThatThrownBy(() -> input.perform("ctx-1", List.of(overflowBigInt)))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("width");
     assertThat(sentFrame.get()).isNull();
   }
 
-  private static final class BigDecimalWidthAction extends Interaction implements Encodable {
-    private final BigDecimal width;
+  private static final class RawWidthAction extends Interaction implements Encodable {
+    private final Number width;
 
-    BigDecimalWidthAction(PointerInput source, BigDecimal width) {
+    RawWidthAction(PointerInput source, Number width) {
       super(source);
       this.width = width;
     }

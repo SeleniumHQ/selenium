@@ -270,10 +270,13 @@
           allEvents.gestures.push("tap");
           lastTap = { clientX: event.clientX, clientY: event.clientY, timeStamp: event.timeStamp };
         }
+        return;
       }
+      lastTap = null;
     }
 
     function classifyMultiPointer() {
+      lastTap = null;
       if (pairState !== null) {
         var maxPairMove = Math.max(pairState.maxMoveA, pairState.maxMoveB);
         var centroidDist = Math.hypot(centroidDeltaX, centroidDeltaY);
@@ -334,6 +337,7 @@
 
       if (event.type === "pointerdown") {
         if (activePointers.size === 0) {
+          uniquePointerIds.clear();
           peakPointerCount = 0;
           maxSingleMove = 0;
           cancelledInSequence = false;
@@ -372,6 +376,7 @@
         }
       } else if (event.type === "pointercancel") {
         cancelledInSequence = true;
+        lastTap = null;
         allEvents.gestures.push("cancel");
         activePointers.delete(event.pointerId);
         removeDot(event.pointerId);

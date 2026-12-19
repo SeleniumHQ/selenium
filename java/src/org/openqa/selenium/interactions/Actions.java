@@ -612,9 +612,10 @@ public class Actions {
   public Actions touchDown(WebElement target) {
     Require.nonNull("Target", target);
     PointerInput touch = selectTouchPointerForDown();
-    pressedTouchPointer = touch;
-    return tick(touch.createPointerMove(Duration.ZERO, Origin.fromElement(target), 0, 0))
+    tick(touch.createPointerMove(Duration.ZERO, Origin.fromElement(target), 0, 0))
         .tick(touch.createPointerDown(TOUCH.asArg()));
+    pressedTouchPointer = touch;
+    return this;
   }
 
   /**
@@ -631,14 +632,16 @@ public class Actions {
     Require.nonNull("Origin", origin);
     Require.nonNull("Pointer event properties", eventProperties);
     PointerInput touch = selectTouchPointerForDown();
-    pressedTouchPointer = touch;
-    return tick(touch.createPointerMove(Duration.ZERO, origin, x, y, eventProperties))
+    tick(touch.createPointerMove(Duration.ZERO, origin, x, y, eventProperties))
         .tick(touch.createPointerDown(TOUCH.asArg(), eventProperties));
+    pressedTouchPointer = touch;
+    return this;
   }
 
   /**
-   * Moves the active touch pointer to ({@code x}, {@code y}) relative to {@code origin} over {@code
-   * duration} with {@code eventProperties}.
+   * Moves the currently pressed touch pointer (or the active touch pointer if none is pressed) to
+   * ({@code x}, {@code y}) relative to {@code origin} over {@code duration} with {@code
+   * eventProperties}.
    *
    * @param origin coordinate origin
    * @param x horizontal coordinate or offset
@@ -657,26 +660,29 @@ public class Actions {
   }
 
   /**
-   * Releases the active touch pointer.
+   * Releases the currently pressed touch pointer (or the active touch pointer if none is pressed).
    *
    * @return A self reference.
    */
   public Actions touchUp() {
     PointerInput touch = getActiveTouchPointer();
+    tick(touch.createPointerUp(TOUCH.asArg()));
     pressedTouchPointer = null;
-    return tick(touch.createPointerUp(TOUCH.asArg()));
+    return this;
   }
 
   /**
-   * Cancels the active touch pointer interaction using W3C {@code pointerCancel}. Note: W3C BiDi
-   * {@code input.performActions} does not support {@code pointerCancel}.
+   * Cancels the currently pressed touch pointer (or the active touch pointer if none is pressed)
+   * using W3C {@code pointerCancel}. Note: W3C BiDi {@code input.performActions} does not support
+   * {@code pointerCancel}.
    *
    * @return A self reference.
    */
   public Actions touchCancel() {
     PointerInput touch = getActiveTouchPointer();
+    tick(touch.createPointerCancel());
     pressedTouchPointer = null;
-    return tick(touch.createPointerCancel());
+    return this;
   }
 
   /**
@@ -1223,7 +1229,6 @@ public class Actions {
       }
     }
     return isReservedByOther(activePointer, name, excluding)
-        || isReservedByOther(activeTouchPointer, name, excluding)
         || isReservedByOther(pressedTouchPointer, name, excluding)
         || isReservedByOther(activeKeyboard, name, excluding)
         || isReservedByOther(activeWheel, name, excluding);
@@ -1243,20 +1248,19 @@ public class Actions {
   }
 
   private PointerInput selectTouchPointerForDown() {
-    if (activePointer != null && activePointer.getKind() == Kind.TOUCH) {
-      if (hasSourceNamed(activePointer.getName(), activePointer)) {
-        throw new IllegalStateException(
-            String.format("Sequence for input source already exists: %s", activePointer.getName()));
-      }
-      return activePointer;
+    PointerInput selected = resolveTouchPointer();
+    if (pressedTouchPointer != null && pressedTouchPointer != selected) {
+      throw new IllegalStateException(
+          String.format("Touch pointer is already pressed: %s", pressedTouchPointer.getName()));
     }
-    return ensureActiveTouchPointer();
+    return selected;
   }
 
   private PointerInput getActiveTouchPointer() {
-    if (pressedTouchPointer != null) {
-      return pressedTouchPointer;
-    }
+    return pressedTouchPointer != null ? pressedTouchPointer : resolveTouchPointer();
+  }
+
+  private PointerInput resolveTouchPointer() {
     if (activePointer != null && activePointer.getKind() == Kind.TOUCH) {
       if (hasSourceNamed(activePointer.getName(), activePointer)) {
         throw new IllegalStateException(

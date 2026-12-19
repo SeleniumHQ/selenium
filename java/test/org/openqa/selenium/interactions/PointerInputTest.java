@@ -546,6 +546,29 @@ class PointerInputTest {
                 held.addSequence(new Sequence(new PointerInput(Kind.TOUCH, "held-across"), 0))))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("held-across");
+
+    // Calling touchDown on a different active pointer while one is still pressed fails fast
+    assertThat(
+            catchThrowable(() ->
+                held.setActivePointer(Kind.TOUCH, "other-finger").touchDown(elementWithId("b"))))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("held-across");
+
+    // Idle activeTouchPointer must not lock out "default touch" after release and perform()
+    Actions idle = new Actions(recording.driver);
+    idle.touchDown(elementWithId("a")).touchUp().perform();
+    recording.performed.clear();
+    idle.setActivePointer(Kind.TOUCH, "default touch")
+        .touchDown(elementWithId("b"))
+        .touchUp()
+        .perform();
+    assertThat(byId(recording.performed)).containsOnlyKeys("default touch");
+
+    Actions idleForAdd = new Actions(recording.driver);
+    idleForAdd.touchDown(elementWithId("a")).touchUp().perform();
+    recording.performed.clear();
+    idleForAdd.addSequence(new Sequence(new PointerInput(Kind.TOUCH, "default touch"), 0)).perform();
+    assertThat(byId(recording.performed)).containsOnlyKeys("default touch");
   }
 
   @Test
