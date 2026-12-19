@@ -76,6 +76,7 @@ public class Pages {
   public String svgPage;
   public String svgTestPage;
   public String tables;
+  public String touchActionsPage;
   public String underscorePage;
   public String unicodeLtrPage;
   public String uploadPage;
@@ -142,6 +143,7 @@ public class Pages {
     svgPage = appServer.whereIs("svgPiechart.xhtml");
     svgTestPage = appServer.whereIs("svgTest.svg");
     tables = appServer.whereIs("tables.html");
+    touchActionsPage = appServer.whereIs("touchActionsPage.html");
     underscorePage = appServer.whereIs("underscore.html");
     unicodeLtrPage = appServer.whereIs("utf8/unicode_ltr.html");
     uploadPage = appServer.whereIs("upload.html");

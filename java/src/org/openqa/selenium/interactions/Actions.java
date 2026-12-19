@@ -19,6 +19,7 @@ package org.openqa.selenium.interactions;
 
 import static org.openqa.selenium.interactions.PointerInput.MouseButton.LEFT;
 import static org.openqa.selenium.interactions.PointerInput.MouseButton.RIGHT;
+import static org.openqa.selenium.interactions.PointerInput.MouseButton.TOUCH;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -31,9 +32,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.IntConsumer;
 import org.jspecify.annotations.Nullable;
+import org.openqa.selenium.Point;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
+import org.openqa.selenium.interactions.PointerInput.Kind;
 import org.openqa.selenium.interactions.PointerInput.Origin;
+import org.openqa.selenium.interactions.PointerInput.PointerEventProperties;
 import org.openqa.selenium.internal.Require;
 
 /**
@@ -47,15 +51,24 @@ import org.openqa.selenium.internal.Require;
  */
 public class Actions {
 
+  private static final Duration DEFAULT_DOUBLE_TAP_INTERVAL = Duration.ofMillis(50);
+  private static final Duration DEFAULT_LONG_PRESS_DURATION = Duration.ofMillis(500);
+  private static final Duration DEFAULT_FLICK_DURATION = Duration.ofMillis(100);
+  private static final int DEFAULT_TWO_FINGER_HALF_SPACING = 25;
+  private static final int DEFAULT_MULTI_FINGER_SPACING = 20;
+  private static final long MAX_ROTATION_STEPS = 10_000;
+
   private final WebDriver driver;
 
   // W3C
   private final Map<InputSource, Sequence> sequences = new HashMap<>();
 
   private @Nullable PointerInput activePointer;
+  private @Nullable PointerInput activeTouchPointer;
   private @Nullable KeyInput activeKeyboard;
   private @Nullable WheelInput activeWheel;
   private final Duration actionDuration;
+  private int touchPointerCounter = 0;
 
   public Actions(WebDriver driver) {
     this(driver, Duration.ofMillis(250));
@@ -454,6 +467,630 @@ public class Actions {
     return tick(new Pause(getActivePointer(), duration));
   }
 
+  /**
+   * Adds a pre-built {@link Sequence} to run in parallel starting at tick 0 alongside any sequences
+   * already queued on this builder. Shorter sequences are padded at the tail with zero-duration
+   * pauses. The caller's sequence is copied so later changes do not affect either side.
+   *
+   * @param sequence the sequence to add
+   * @return A self reference.
+   * @throws IllegalArgumentException if {@code sequence} is null
+   * @throws IllegalStateException if a sequence for the same input source or name already exists
+   */
+  public Actions addSequence(Sequence sequence) {
+    Require.nonNull("Sequence", sequence);
+    InputSource device = sequence.getDevice();
+    if (sequences.containsKey(device) || hasSourceNamed(device.getName())) {
+      throw new IllegalStateException(
+          String.format("Sequence for input source already exists: %s", device.getName()));
+    }
+
+    sequences.put(device, sequence.copy());
+
+    int maxLength = 0;
+    for (Sequence existing : sequences.values()) {
+      maxLength = Math.max(maxLength, existing.size());
+    }
+    for (Sequence existing : sequences.values()) {
+      while (existing.size() < maxLength) {
+        existing.addAction(new Pause(existing.getDevice(), Duration.ZERO));
+      }
+    }
+
+    return this;
+  }
+
+  /**
+   * Performs a single touch tap at the center of {@code target}.
+   *
+   * @param target element to tap
+   * @return A self reference.
+   */
+  public Actions tap(WebElement target) {
+    return tap(Origin.fromElement(Require.nonNull("Target", target)), 0, 0);
+  }
+
+  /**
+   * Performs a single touch tap at viewport coordinates ({@code x}, {@code y}).
+   *
+   * @param x horizontal viewport coordinate
+   * @param y vertical viewport coordinate
+   * @return A self reference.
+   */
+  public Actions tap(int x, int y) {
+    return tap(Origin.viewport(), x, y);
+  }
+
+  private Actions tap(Origin origin, int x, int y) {
+    PointerInput touch = newTouchPointer("touch");
+    return tick(touch.createPointerMove(Duration.ZERO, origin, x, y))
+        .tick(touch.createPointerDown(TOUCH.asArg()))
+        .tick(touch.createPointerUp(TOUCH.asArg()));
+  }
+
+  /**
+   * Performs a double touch tap at the center of {@code target}.
+   *
+   * @param target element to double-tap
+   * @return A self reference.
+   */
+  public Actions doubleTap(WebElement target) {
+    return doubleTap(Origin.fromElement(Require.nonNull("Target", target)), 0, 0);
+  }
+
+  /**
+   * Performs a double touch tap at viewport coordinates ({@code x}, {@code y}).
+   *
+   * @param x horizontal viewport coordinate
+   * @param y vertical viewport coordinate
+   * @return A self reference.
+   */
+  public Actions doubleTap(int x, int y) {
+    return doubleTap(Origin.viewport(), x, y);
+  }
+
+  private Actions doubleTap(Origin origin, int x, int y) {
+    PointerInput touch = newTouchPointer("touch");
+    return tick(touch.createPointerMove(Duration.ZERO, origin, x, y))
+        .tick(touch.createPointerDown(TOUCH.asArg()))
+        .tick(touch.createPointerUp(TOUCH.asArg()))
+        .tick(new Pause(touch, DEFAULT_DOUBLE_TAP_INTERVAL))
+        .tick(touch.createPointerDown(TOUCH.asArg()))
+        .tick(touch.createPointerUp(TOUCH.asArg()));
+  }
+
+  /**
+   * Performs a 500ms touch long-press at the center of {@code target}.
+   *
+   * @param target element to press and hold
+   * @return A self reference.
+   */
+  public Actions longPress(WebElement target) {
+    return longPress(target, DEFAULT_LONG_PRESS_DURATION);
+  }
+
+  /**
+   * Performs a touch long-press at the center of {@code target}.
+   *
+   * @param target element to press and hold
+   * @param duration hold duration
+   * @return A self reference.
+   */
+  public Actions longPress(WebElement target, Duration duration) {
+    return longPress(Origin.fromElement(Require.nonNull("Target", target)), 0, 0, duration);
+  }
+
+  /**
+   * Performs a touch long-press at viewport coordinates ({@code x}, {@code y}).
+   *
+   * @param x horizontal viewport coordinate
+   * @param y vertical viewport coordinate
+   * @param duration hold duration
+   * @return A self reference.
+   */
+  public Actions longPress(int x, int y, Duration duration) {
+    return longPress(Origin.viewport(), x, y, duration);
+  }
+
+  private Actions longPress(Origin origin, int x, int y, Duration duration) {
+    Require.nonNegative("Duration", duration);
+    PointerInput touch = newTouchPointer("touch");
+    return tick(touch.createPointerMove(Duration.ZERO, origin, x, y))
+        .tick(touch.createPointerDown(TOUCH.asArg()))
+        .tick(new Pause(touch, duration))
+        .tick(touch.createPointerUp(TOUCH.asArg()));
+  }
+
+  /**
+   * Presses a touch pointer down at the center of {@code target} without modifying the active mouse
+   * pointer.
+   *
+   * @param target element to press
+   * @return A self reference.
+   */
+  public Actions touchDown(WebElement target) {
+    Require.nonNull("Target", target);
+    PointerInput touch = getActiveTouchPointer();
+    return tick(touch.createPointerMove(Duration.ZERO, Origin.fromElement(target), 0, 0))
+        .tick(touch.createPointerDown(TOUCH.asArg()));
+  }
+
+  /**
+   * Moves the active touch pointer to ({@code x}, {@code y}) relative to {@code origin} and presses
+   * down with {@code eventProperties}.
+   *
+   * @param origin coordinate origin
+   * @param x horizontal coordinate or offset
+   * @param y vertical coordinate or offset
+   * @param eventProperties W3C pointer event properties
+   * @return A self reference.
+   */
+  public Actions touchDown(Origin origin, int x, int y, PointerEventProperties eventProperties) {
+    Require.nonNull("Origin", origin);
+    Require.nonNull("Pointer event properties", eventProperties);
+    PointerInput touch = getActiveTouchPointer();
+    return tick(touch.createPointerMove(Duration.ZERO, origin, x, y, eventProperties))
+        .tick(touch.createPointerDown(TOUCH.asArg(), eventProperties));
+  }
+
+  /**
+   * Moves the active touch pointer to ({@code x}, {@code y}) relative to {@code origin} over {@code
+   * duration} with {@code eventProperties}.
+   *
+   * @param origin coordinate origin
+   * @param x horizontal coordinate or offset
+   * @param y vertical coordinate or offset
+   * @param duration move duration
+   * @param eventProperties W3C pointer event properties
+   * @return A self reference.
+   */
+  public Actions touchMove(
+      Origin origin, int x, int y, Duration duration, PointerEventProperties eventProperties) {
+    Require.nonNull("Origin", origin);
+    Require.nonNegative("Duration", duration);
+    Require.nonNull("Pointer event properties", eventProperties);
+    PointerInput touch = getActiveTouchPointer();
+    return tick(touch.createPointerMove(duration, origin, x, y, eventProperties));
+  }
+
+  /**
+   * Releases the active touch pointer.
+   *
+   * @return A self reference.
+   */
+  public Actions touchUp() {
+    return tick(getActiveTouchPointer().createPointerUp(TOUCH.asArg()));
+  }
+
+  /**
+   * Cancels the active touch pointer interaction using W3C {@code pointerCancel}. Note: W3C BiDi
+   * {@code input.performActions} does not support {@code pointerCancel}.
+   *
+   * @return A self reference.
+   */
+  public Actions touchCancel() {
+    return tick(getActiveTouchPointer().createPointerCancel());
+  }
+
+  /**
+   * Performs a single-finger swipe using this builder's {@link #getActionDuration()}.
+   *
+   * @param startX starting viewport X coordinate
+   * @param startY starting viewport Y coordinate
+   * @param endX ending viewport X coordinate
+   * @param endY ending viewport Y coordinate
+   * @return A self reference.
+   */
+  public Actions swipe(int startX, int startY, int endX, int endY) {
+    return swipe(startX, startY, endX, endY, actionDuration);
+  }
+
+  /**
+   * Performs a single-finger swipe between viewport coordinates over {@code duration}.
+   *
+   * @param startX starting viewport X coordinate
+   * @param startY starting viewport Y coordinate
+   * @param endX ending viewport X coordinate
+   * @param endY ending viewport Y coordinate
+   * @param duration swipe duration
+   * @return A self reference.
+   */
+  public Actions swipe(int startX, int startY, int endX, int endY, Duration duration) {
+    return swipe(Origin.viewport(), startX, startY, Origin.viewport(), endX, endY, duration);
+  }
+
+  /**
+   * Performs a single-finger swipe from the center of {@code start} to the center of {@code end}.
+   *
+   * @param start starting element
+   * @param end ending element
+   * @param duration swipe duration
+   * @return A self reference.
+   */
+  public Actions swipe(WebElement start, WebElement end, Duration duration) {
+    return swipe(
+        Origin.fromElement(Require.nonNull("Start element", start)),
+        0,
+        0,
+        Origin.fromElement(Require.nonNull("End element", end)),
+        0,
+        0,
+        duration);
+  }
+
+  private Actions swipe(
+      Origin startOrigin,
+      int startX,
+      int startY,
+      Origin endOrigin,
+      int endX,
+      int endY,
+      Duration duration) {
+    Require.nonNegative("Duration", duration);
+    PointerInput touch = newTouchPointer("touch");
+    return tick(touch.createPointerMove(Duration.ZERO, startOrigin, startX, startY))
+        .tick(touch.createPointerDown(TOUCH.asArg()))
+        .tick(touch.createPointerMove(duration, endOrigin, endX, endY))
+        .tick(touch.createPointerUp(TOUCH.asArg()));
+  }
+
+  /**
+   * Performs a fast (100ms) single-finger flick between viewport coordinates.
+   *
+   * @param startX starting viewport X coordinate
+   * @param startY starting viewport Y coordinate
+   * @param endX ending viewport X coordinate
+   * @param endY ending viewport Y coordinate
+   * @return A self reference.
+   */
+  public Actions flick(int startX, int startY, int endX, int endY) {
+    return swipe(startX, startY, endX, endY, DEFAULT_FLICK_DURATION);
+  }
+
+  /**
+   * Drags {@code source} to {@code target} with a touch pointer using {@link #getActionDuration()}.
+   *
+   * @param source element to touch down on
+   * @param target element to release on
+   * @return A self reference.
+   */
+  public Actions touchDragAndDrop(WebElement source, WebElement target) {
+    return swipe(
+        Require.nonNull("Source element", source),
+        Require.nonNull("Target element", target),
+        actionDuration);
+  }
+
+  /**
+   * Drags {@code source} by ({@code xOffset}, {@code yOffset}) with a touch pointer using {@link
+   * #getActionDuration()}.
+   *
+   * @param source element to touch down on
+   * @param xOffset horizontal drag offset
+   * @param yOffset vertical drag offset
+   * @return A self reference.
+   */
+  public Actions touchDragAndDropBy(WebElement source, int xOffset, int yOffset) {
+    return swipe(
+        Origin.fromElement(Require.nonNull("Source element", source)),
+        0,
+        0,
+        Origin.pointer(),
+        xOffset,
+        yOffset,
+        actionDuration);
+  }
+
+  /**
+   * Scrolls using a single-finger swipe from ({@code startX}, {@code startY}) by ({@code deltaX},
+   * {@code deltaY}) using {@link #getActionDuration()}.
+   *
+   * @param startX starting viewport X coordinate
+   * @param startY starting viewport Y coordinate
+   * @param deltaX horizontal displacement
+   * @param deltaY vertical displacement
+   * @return A self reference.
+   */
+  public Actions touchScroll(int startX, int startY, int deltaX, int deltaY) {
+    return touchScroll(startX, startY, deltaX, deltaY, actionDuration);
+  }
+
+  /**
+   * Scrolls using a single-finger swipe from ({@code startX}, {@code startY}) by ({@code deltaX},
+   * {@code deltaY}) over {@code duration}.
+   *
+   * @param startX starting viewport X coordinate
+   * @param startY starting viewport Y coordinate
+   * @param deltaX horizontal displacement
+   * @param deltaY vertical displacement
+   * @param duration scroll duration
+   * @return A self reference.
+   */
+  public Actions touchScroll(int startX, int startY, int deltaX, int deltaY, Duration duration) {
+    return swipe(
+        startX, startY, Math.addExact(startX, deltaX), Math.addExact(startY, deltaY), duration);
+  }
+
+  /**
+   * Performs a two-finger zoom (pinch-open) centered at viewport point {@code locus}.
+   *
+   * @param locus center point in viewport coordinates
+   * @param startRadius starting half-distance between fingers in pixels ({@code >= 0})
+   * @param endRadius ending half-distance between fingers in pixels ({@code >= startRadius})
+   * @param pinchAngle gesture axis angle in radians ({@code 0} = horizontal +X, {@code π/2} = +Y)
+   * @param duration move duration
+   * @return A self reference.
+   */
+  public Actions zoom(
+      Point locus, int startRadius, int endRadius, double pinchAngle, Duration duration) {
+    Require.nonNull("Locus", locus);
+    Require.nonNegative("Start radius", startRadius);
+    Require.precondition(
+        endRadius >= startRadius,
+        "End radius (%d) must be greater than or equal to start radius (%d)",
+        endRadius,
+        startRadius);
+    return pinchZoom(
+        Origin.viewport(), locus.x, locus.y, startRadius, endRadius, pinchAngle, duration);
+  }
+
+  /**
+   * Performs a two-finger zoom (pinch-open) centered on {@code target}. Offsets landing outside the
+   * viewport cause drivers to raise {@link MoveTargetOutOfBoundsException}.
+   *
+   * @param target element whose in-view center is used as the gesture origin
+   * @param startRadius starting half-distance between fingers in pixels ({@code >= 0})
+   * @param endRadius ending half-distance between fingers in pixels ({@code >= startRadius})
+   * @param pinchAngle gesture axis angle in radians ({@code 0} = horizontal +X, {@code π/2} = +Y)
+   * @param duration move duration
+   * @return A self reference.
+   */
+  public Actions zoom(
+      WebElement target, int startRadius, int endRadius, double pinchAngle, Duration duration) {
+    Require.nonNull("Target", target);
+    Require.nonNegative("Start radius", startRadius);
+    Require.precondition(
+        endRadius >= startRadius,
+        "End radius (%d) must be greater than or equal to start radius (%d)",
+        endRadius,
+        startRadius);
+    return pinchZoom(
+        Origin.fromElement(target), 0, 0, startRadius, endRadius, pinchAngle, duration);
+  }
+
+  /**
+   * Performs a two-finger pinch (pinch-close) centered at viewport point {@code locus}.
+   *
+   * @param locus center point in viewport coordinates
+   * @param startRadius starting half-distance between fingers in pixels ({@code >= endRadius})
+   * @param endRadius ending half-distance between fingers in pixels ({@code >= 0})
+   * @param pinchAngle gesture axis angle in radians ({@code 0} = horizontal +X, {@code π/2} = +Y)
+   * @param duration move duration
+   * @return A self reference.
+   */
+  public Actions pinch(
+      Point locus, int startRadius, int endRadius, double pinchAngle, Duration duration) {
+    Require.nonNull("Locus", locus);
+    Require.nonNegative("End radius", endRadius);
+    Require.precondition(
+        startRadius >= endRadius,
+        "Start radius (%d) must be greater than or equal to end radius (%d)",
+        startRadius,
+        endRadius);
+    return pinchZoom(
+        Origin.viewport(), locus.x, locus.y, startRadius, endRadius, pinchAngle, duration);
+  }
+
+  /**
+   * Performs a two-finger pinch (pinch-close) centered on {@code target}. Offsets landing outside
+   * the viewport cause drivers to raise {@link MoveTargetOutOfBoundsException}.
+   *
+   * @param target element whose in-view center is used as the gesture origin
+   * @param startRadius starting half-distance between fingers in pixels ({@code >= endRadius})
+   * @param endRadius ending half-distance between fingers in pixels ({@code >= 0})
+   * @param pinchAngle gesture axis angle in radians ({@code 0} = horizontal +X, {@code π/2} = +Y)
+   * @param duration move duration
+   * @return A self reference.
+   */
+  public Actions pinch(
+      WebElement target, int startRadius, int endRadius, double pinchAngle, Duration duration) {
+    Require.nonNull("Target", target);
+    Require.nonNegative("End radius", endRadius);
+    Require.precondition(
+        startRadius >= endRadius,
+        "Start radius (%d) must be greater than or equal to end radius (%d)",
+        startRadius,
+        endRadius);
+    return pinchZoom(
+        Origin.fromElement(target), 0, 0, startRadius, endRadius, pinchAngle, duration);
+  }
+
+  private Actions pinchZoom(
+      Origin origin,
+      int centerX,
+      int centerY,
+      int startRadius,
+      int endRadius,
+      double pinchAngle,
+      Duration duration) {
+    Require.nonNull("Origin", origin);
+    Require.nonNegative("Duration", duration);
+    Require.precondition(Double.isFinite(pinchAngle), "Pinch angle must be finite: %s", pinchAngle);
+
+    int startDx = Math.toIntExact(Math.round(startRadius * Math.cos(pinchAngle)));
+    int startDy = Math.toIntExact(Math.round(startRadius * Math.sin(pinchAngle)));
+    int endDx = Math.toIntExact(Math.round(endRadius * Math.cos(pinchAngle)));
+    int endDy = Math.toIntExact(Math.round(endRadius * Math.sin(pinchAngle)));
+
+    int f1StartX = Math.subtractExact(centerX, startDx);
+    int f1StartY = Math.subtractExact(centerY, startDy);
+    int f2StartX = Math.addExact(centerX, startDx);
+    int f2StartY = Math.addExact(centerY, startDy);
+    int f1EndX = Math.subtractExact(centerX, endDx);
+    int f1EndY = Math.subtractExact(centerY, endDy);
+    int f2EndX = Math.addExact(centerX, endDx);
+    int f2EndY = Math.addExact(centerY, endDy);
+
+    PointerInput finger1 = newTouchPointer("touch");
+    PointerInput finger2 = newTouchPointer("touch");
+
+    return tick(
+            finger1.createPointerMove(Duration.ZERO, origin, f1StartX, f1StartY),
+            finger2.createPointerMove(Duration.ZERO, origin, f2StartX, f2StartY))
+        .tick(finger1.createPointerDown(TOUCH.asArg()), finger2.createPointerDown(TOUCH.asArg()))
+        .tick(
+            finger1.createPointerMove(duration, origin, f1EndX, f1EndY),
+            finger2.createPointerMove(duration, origin, f2EndX, f2EndY))
+        .tick(finger1.createPointerUp(TOUCH.asArg()), finger2.createPointerUp(TOUCH.asArg()));
+  }
+
+  /**
+   * Performs a parallel two-finger scroll centered at viewport point {@code locus}.
+   *
+   * @param locus center point in viewport coordinates
+   * @param deltaX horizontal displacement
+   * @param deltaY vertical displacement
+   * @param duration move duration
+   * @return A self reference.
+   */
+  public Actions twoFingerScroll(Point locus, int deltaX, int deltaY, Duration duration) {
+    Require.nonNull("Locus", locus);
+    Require.nonNegative("Duration", duration);
+
+    int f1StartX = Math.subtractExact(locus.x, DEFAULT_TWO_FINGER_HALF_SPACING);
+    int f2StartX = Math.addExact(locus.x, DEFAULT_TWO_FINGER_HALF_SPACING);
+    int f1EndX = Math.addExact(f1StartX, deltaX);
+    int f2EndX = Math.addExact(f2StartX, deltaX);
+    int endY = Math.addExact(locus.y, deltaY);
+
+    PointerInput finger1 = newTouchPointer("touch");
+    PointerInput finger2 = newTouchPointer("touch");
+
+    return tick(
+            finger1.createPointerMove(Duration.ZERO, Origin.viewport(), f1StartX, locus.y),
+            finger2.createPointerMove(Duration.ZERO, Origin.viewport(), f2StartX, locus.y))
+        .tick(finger1.createPointerDown(TOUCH.asArg()), finger2.createPointerDown(TOUCH.asArg()))
+        .tick(
+            finger1.createPointerMove(duration, Origin.viewport(), f1EndX, endY),
+            finger2.createPointerMove(duration, Origin.viewport(), f2EndX, endY))
+        .tick(finger1.createPointerUp(TOUCH.asArg()), finger2.createPointerUp(TOUCH.asArg()));
+  }
+
+  /**
+   * Performs a two-finger rotation around viewport point {@code locus} at {@code radius}, sampled
+   * in steps of at most {@code π/12} radians so radial chord error stays below 1%.
+   *
+   * @param locus center point in viewport coordinates
+   * @param radius circle radius in pixels ({@code >= 0})
+   * @param startAngle starting angle in radians
+   * @param endAngle ending angle in radians
+   * @param duration total rotation duration
+   * @return A self reference.
+   */
+  public Actions rotate(
+      Point locus, int radius, double startAngle, double endAngle, Duration duration) {
+    Require.nonNull("Locus", locus);
+    Require.nonNegative("Radius", radius);
+    Require.nonNegative("Duration", duration);
+    Require.precondition(Double.isFinite(startAngle), "Start angle must be finite: %s", startAngle);
+    Require.precondition(Double.isFinite(endAngle), "End angle must be finite: %s", endAngle);
+
+    double sweep = Math.abs(endAngle - startAngle);
+    long rawSteps = Math.max(1L, (long) Math.ceil(sweep / (Math.PI / 12.0)));
+    Require.precondition(rawSteps <= MAX_ROTATION_STEPS, "Rotation sweep is too large: %s", sweep);
+    int steps = (int) rawSteps;
+
+    PointerInput finger1 = newTouchPointer("touch");
+    PointerInput finger2 = newTouchPointer("touch");
+
+    int startDx = Math.toIntExact(Math.round(radius * Math.cos(startAngle)));
+    int startDy = Math.toIntExact(Math.round(radius * Math.sin(startAngle)));
+    tick(
+            finger1.createPointerMove(
+                Duration.ZERO,
+                Origin.viewport(),
+                Math.addExact(locus.x, startDx),
+                Math.addExact(locus.y, startDy)),
+            finger2.createPointerMove(
+                Duration.ZERO,
+                Origin.viewport(),
+                Math.subtractExact(locus.x, startDx),
+                Math.subtractExact(locus.y, startDy)))
+        .tick(finger1.createPointerDown(TOUCH.asArg()), finger2.createPointerDown(TOUCH.asArg()));
+
+    long totalMs = duration.toMillis();
+    long baseMs = totalMs / steps;
+    long remainder = totalMs % steps;
+
+    for (int i = 1; i <= steps; i++) {
+      double angle = startAngle + (endAngle - startAngle) * ((double) i / steps);
+      int dx = Math.toIntExact(Math.round(radius * Math.cos(angle)));
+      int dy = Math.toIntExact(Math.round(radius * Math.sin(angle)));
+      Duration stepDuration = Duration.ofMillis(baseMs + (i <= remainder ? 1 : 0));
+      tick(
+          finger1.createPointerMove(
+              stepDuration,
+              Origin.viewport(),
+              Math.addExact(locus.x, dx),
+              Math.addExact(locus.y, dy)),
+          finger2.createPointerMove(
+              stepDuration,
+              Origin.viewport(),
+              Math.subtractExact(locus.x, dx),
+              Math.subtractExact(locus.y, dy)));
+    }
+
+    return tick(finger1.createPointerUp(TOUCH.asArg()), finger2.createPointerUp(TOUCH.asArg()));
+  }
+
+  /**
+   * Performs a simultaneous multi-finger tap at the given viewport coordinates.
+   *
+   * @param points one or more viewport points to tap simultaneously
+   * @return A self reference.
+   */
+  public Actions multiFingerTap(Point... points) {
+    Require.nonNull("Points", points);
+    Require.precondition(points.length >= 1, "At least one point is required");
+    PointerInput[] fingers = new PointerInput[points.length];
+    Interaction[] moves = new Interaction[points.length];
+    Interaction[] downs = new Interaction[points.length];
+    Interaction[] ups = new Interaction[points.length];
+    for (int i = 0; i < points.length; i++) {
+      Point point = Require.nonNull("Point", points[i]);
+      fingers[i] = newTouchPointer("touch");
+      moves[i] = fingers[i].createPointerMove(Duration.ZERO, Origin.viewport(), point.x, point.y);
+      downs[i] = fingers[i].createPointerDown(TOUCH.asArg());
+      ups[i] = fingers[i].createPointerUp(TOUCH.asArg());
+    }
+    return tick(moves).tick(downs).tick(ups);
+  }
+
+  /**
+   * Performs a simultaneous multi-finger tap spaced symmetrically around the center of {@code
+   * target}.
+   *
+   * @param fingers number of fingers ({@code >= 1})
+   * @param target element to tap
+   * @return A self reference.
+   */
+  public Actions multiFingerTap(int fingers, WebElement target) {
+    Require.precondition(fingers >= 1, "Number of fingers must be at least 1: %d", fingers);
+    Origin origin = Origin.fromElement(Require.nonNull("Target", target));
+    Interaction[] moves = new Interaction[fingers];
+    Interaction[] downs = new Interaction[fingers];
+    Interaction[] ups = new Interaction[fingers];
+    double startOffset = -((fingers - 1) * DEFAULT_MULTI_FINGER_SPACING) / 2.0;
+    for (int i = 0; i < fingers; i++) {
+      PointerInput finger = newTouchPointer("touch");
+      int xOffset = Math.toIntExact(Math.round(startOffset + i * DEFAULT_MULTI_FINGER_SPACING));
+      moves[i] = finger.createPointerMove(Duration.ZERO, origin, xOffset, 0);
+      downs[i] = finger.createPointerDown(TOUCH.asArg());
+      ups[i] = finger.createPointerUp(TOUCH.asArg());
+    }
+    return tick(moves).tick(downs).tick(ups);
+  }
+
   public Actions tick(Interaction... actions) {
     // All actions must be for a unique source.
     Set<InputSource> seenSources = new HashSet<>();
@@ -467,10 +1104,14 @@ public class Actions {
       }
     }
 
+    // Ensure all new sequences start at the current tick length before adding actions.
+    for (InputSource source : seenSources) {
+      getSequence(source);
+    }
+
     // Add all actions to sequences
     for (Interaction action : actions) {
-      Sequence sequence = getSequence(action.getSource());
-      sequence.addAction(action);
+      getSequence(action.getSource()).addAction(action);
     }
 
     // And now pad the remaining sequences with a pause.
@@ -574,6 +1215,33 @@ public class Actions {
   /** A convenience method for performing the actions without calling build() first. */
   public void perform() {
     build().perform();
+  }
+
+  private boolean hasSourceNamed(String name) {
+    return sequences.keySet().stream().anyMatch(input -> Objects.equals(input.getName(), name));
+  }
+
+  private PointerInput newTouchPointer(String prefix) {
+    String candidate;
+    do {
+      candidate = prefix + "-" + (++touchPointerCounter);
+    } while (hasSourceNamed(candidate));
+    return new PointerInput(Kind.TOUCH, candidate);
+  }
+
+  private PointerInput getActiveTouchPointer() {
+    if (activePointer != null && activePointer.getKind() == Kind.TOUCH) {
+      return activePointer;
+    }
+    if (activeTouchPointer == null
+        || (hasSourceNamed(activeTouchPointer.getName())
+            && !sequences.containsKey(activeTouchPointer))) {
+      activeTouchPointer =
+          hasSourceNamed("default touch")
+              ? newTouchPointer("default touch")
+              : new PointerInput(Kind.TOUCH, "default touch");
+    }
+    return activeTouchPointer;
   }
 
   private Sequence getSequence(InputSource source) {
