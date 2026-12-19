@@ -88,8 +88,16 @@ class TouchActionsTest extends JupiterTestBase {
     resetEvents();
     WebElement dragSource = driver.findElement(By.id("dragSource"));
     WebElement dropTarget = driver.findElement(By.id("dropTarget"));
+    Rectangle dropRect = dropTarget.getRect();
     new Actions(driver).touchDragAndDrop(dragSource, dropTarget).perform();
     assertThat(gestures()).contains("drag");
+    Map<String, Object> down = eventsOfType("pointerdown").get(0);
+    Map<String, Object> up = eventsOfType("pointerup").get(0);
+    assertThat(down.get("target")).isEqualTo("dragSource");
+    assertThat(((Number) up.get("clientX")).doubleValue())
+        .isBetween((double) dropRect.x, (double) (dropRect.x + dropRect.width));
+    assertThat(((Number) up.get("clientY")).doubleValue())
+        .isBetween((double) dropRect.y, (double) (dropRect.y + dropRect.height));
 
     resetEvents();
     new Actions(driver)
@@ -97,6 +105,12 @@ class TouchActionsTest extends JupiterTestBase {
         .perform();
     assertThat(eventsOfType("pointermove")).isNotEmpty();
     assertThat(gestures()).contains("swipe");
+    Map<String, Object> scrollDown = eventsOfType("pointerdown").get(0);
+    Map<String, Object> scrollUp = eventsOfType("pointerup").get(0);
+    assertThat(
+            ((Number) scrollUp.get("clientY")).doubleValue()
+                - ((Number) scrollDown.get("clientY")).doubleValue())
+        .isBetween(100.0, 140.0);
   }
 
   @Test
@@ -106,6 +120,7 @@ class TouchActionsTest extends JupiterTestBase {
     assertThat(((Number) zoomSummary.get("peakPointerCount")).intValue()).isEqualTo(2);
     assertThat(uniquePointerIds(zoomSummary)).hasSize(2);
     assertThat(((Number) zoomSummary.get("scaleRatio")).doubleValue()).isGreaterThan(1.5);
+    assertThat(gestures()).contains("zoom");
     assertThat(eventsOfType("pointerdown"))
         .allSatisfy(event -> assertThat(event.get("pointerType")).isEqualTo("touch"));
 
@@ -113,7 +128,11 @@ class TouchActionsTest extends JupiterTestBase {
     new Actions(driver).pinch(center, 100, 25, 0.0, Duration.ofMillis(300)).perform();
     Map<String, Object> pinchSummary = gestureSummary();
     assertThat(((Number) pinchSummary.get("peakPointerCount")).intValue()).isEqualTo(2);
+    assertThat(uniquePointerIds(pinchSummary)).hasSize(2);
     assertThat(((Number) pinchSummary.get("scaleRatio")).doubleValue()).isLessThan(0.7);
+    assertThat(gestures()).contains("pinch");
+    assertThat(eventsOfType("pointerdown"))
+        .allSatisfy(event -> assertThat(event.get("pointerType")).isEqualTo("touch"));
   }
 
   @Test
@@ -121,15 +140,23 @@ class TouchActionsTest extends JupiterTestBase {
     new Actions(driver).twoFingerScroll(center, 80, -60, Duration.ofMillis(300)).perform();
     Map<String, Object> scrollSummary = gestureSummary();
     assertThat(((Number) scrollSummary.get("peakPointerCount")).intValue()).isEqualTo(2);
+    assertThat(uniquePointerIds(scrollSummary)).hasSize(2);
     assertThat(((Number) scrollSummary.get("centroidDeltaX")).doubleValue()).isBetween(60.0, 100.0);
     assertThat(((Number) scrollSummary.get("centroidDeltaY")).doubleValue())
         .isBetween(-80.0, -40.0);
+    assertThat(gestures()).contains("two-finger-scroll");
+    assertThat(eventsOfType("pointerdown"))
+        .allSatisfy(event -> assertThat(event.get("pointerType")).isEqualTo("touch"));
 
     resetEvents();
     new Actions(driver).rotate(center, 80, 0.0, Math.PI / 2.0, Duration.ofMillis(300)).perform();
     Map<String, Object> rotateSummary = gestureSummary();
     assertThat(((Number) rotateSummary.get("peakPointerCount")).intValue()).isEqualTo(2);
+    assertThat(uniquePointerIds(rotateSummary)).hasSize(2);
     assertThat(((Number) rotateSummary.get("angleDeltaRad")).doubleValue()).isBetween(1.2, 1.9);
+    assertThat(gestures()).contains("rotate");
+    assertThat(eventsOfType("pointerdown"))
+        .allSatisfy(event -> assertThat(event.get("pointerType")).isEqualTo("touch"));
 
     resetEvents();
     new Actions(driver)
@@ -137,6 +164,10 @@ class TouchActionsTest extends JupiterTestBase {
         .perform();
     Map<String, Object> tapSummary = gestureSummary();
     assertThat(((Number) tapSummary.get("peakPointerCount")).intValue()).isEqualTo(2);
+    assertThat(uniquePointerIds(tapSummary)).hasSize(2);
+    assertThat(gestures()).contains("multi-finger-tap");
+    assertThat(eventsOfType("pointerdown"))
+        .allSatisfy(event -> assertThat(event.get("pointerType")).isEqualTo("touch"));
   }
 
   @Test

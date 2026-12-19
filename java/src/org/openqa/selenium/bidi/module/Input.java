@@ -18,6 +18,8 @@
 package org.openqa.selenium.bidi.module;
 
 import java.lang.reflect.InvocationTargetException;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -54,18 +56,18 @@ public class Input {
     encodedActions.forEach(encodedAction -> {
       String type = (String) encodedAction.get("type");
       // Element as origin is only possible for input pointer or wheel
-      if ("pointer".equals(type) || "wheel".equals(type)) {
+      if (type.equals("pointer") || type.equals("wheel")) {
         List<Map<String, Object>> actionList =
             (List<Map<String, Object>>) encodedAction.get("actions");
 
         for (Map<String, Object> action : actionList) {
           String actionType = (String) action.get("type");
-          if ("pointer".equals(type)) {
+          if (type.equals("pointer")) {
             normalizePointerAction(action, actionType);
           }
 
           // For pointer only pointerMove action can have element as origin
-          if (("pointerMove".equals(actionType) || "scroll".equals(actionType))
+          if ((actionType.equals("pointerMove") || actionType.equals("scroll"))
               && action.get("origin") instanceof WebElement) {
             Object element = action.get("origin");
             try {
@@ -121,6 +123,27 @@ public class Input {
     if (!(raw instanceof Number)) {
       throw new IllegalArgumentException(
           String.format("W3C BiDi %s must be a non-negative integer, got: %s", key, raw));
+    }
+    if (raw instanceof BigInteger) {
+      BigInteger integer = (BigInteger) raw;
+      if (integer.signum() < 0 || integer.compareTo(BigInteger.valueOf(MAX_JS_UINT)) > 0) {
+        throw new IllegalArgumentException(
+            String.format(
+                "W3C BiDi %s must be between 0 and %d, got: %s", key, MAX_JS_UINT, integer));
+      }
+      action.put(key, integer.longValueExact());
+      return;
+    }
+    if (raw instanceof BigDecimal) {
+      BigDecimal decimal = ((BigDecimal) raw).stripTrailingZeros();
+      if (decimal.scale() > 0
+          || decimal.signum() < 0
+          || decimal.compareTo(BigDecimal.valueOf(MAX_JS_UINT)) > 0) {
+        throw new IllegalArgumentException(
+            String.format("W3C BiDi %s must be a non-negative integer, got: %s", key, raw));
+      }
+      action.put(key, decimal.longValueExact());
+      return;
     }
     if (raw instanceof Long
         || raw instanceof Integer

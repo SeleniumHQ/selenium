@@ -112,6 +112,7 @@
     var lastTap = null;
     var maxSingleMove = 0;
     var cancelledInSequence = false;
+    var sequenceGestureRecorded = false;
     var initialDistance = null;
     var finalDistance = null;
     var scaleRatio = null;
@@ -278,20 +279,26 @@
         var centroidDist = Math.hypot(centroidDeltaX, centroidDeltaY);
         if (scaleRatio !== null && scaleRatio < 0.9) {
           allEvents.gestures.push("pinch");
+          sequenceGestureRecorded = true;
         } else if (scaleRatio !== null && scaleRatio > 1.1) {
           allEvents.gestures.push("zoom");
+          sequenceGestureRecorded = true;
         }
         if (Math.abs(angleDeltaRad) >= 0.15) {
           allEvents.gestures.push("rotate");
+          sequenceGestureRecorded = true;
         }
         if (scaleRatio !== null && scaleRatio >= 0.85 && scaleRatio <= 1.15 && centroidDist >= 15) {
           allEvents.gestures.push("two-finger-scroll");
+          sequenceGestureRecorded = true;
         }
-        if (maxPairMove < 10 && allEvents.gestures.length === 0) {
+        if (maxPairMove < 10 && !sequenceGestureRecorded) {
           allEvents.gestures.push("multi-finger-tap");
+          sequenceGestureRecorded = true;
         }
       } else if (peakPointerCount >= 2 && maxSingleMove < 10) {
         allEvents.gestures.push("multi-finger-tap");
+        sequenceGestureRecorded = true;
       }
     }
 
@@ -330,6 +337,14 @@
           peakPointerCount = 0;
           maxSingleMove = 0;
           cancelledInSequence = false;
+          sequenceGestureRecorded = false;
+          pairState = null;
+          initialDistance = null;
+          finalDistance = null;
+          scaleRatio = null;
+          angleDeltaRad = 0;
+          centroidDeltaX = 0;
+          centroidDeltaY = 0;
         }
         uniquePointerIds.add(event.pointerId);
         activePointers.set(event.pointerId, {
@@ -372,11 +387,13 @@
         }
         activePointers.delete(event.pointerId);
         removeDot(event.pointerId);
-        if (activePointers.size === 0 && !cancelledInSequence) {
-          if (peakPointerCount >= 2) {
-            classifyMultiPointer();
-          } else if (lifted) {
-            classifySinglePointer(lifted, event);
+        if (activePointers.size === 0) {
+          if (!cancelledInSequence) {
+            if (peakPointerCount >= 2) {
+              classifyMultiPointer();
+            } else if (lifted) {
+              classifySinglePointer(lifted, event);
+            }
           }
           pairState = null;
         }
@@ -435,6 +452,7 @@
       lastTap = null;
       maxSingleMove = 0;
       cancelledInSequence = false;
+      sequenceGestureRecorded = false;
       initialDistance = null;
       finalDistance = null;
       scaleRatio = null;

@@ -165,7 +165,7 @@ public class PointerInput implements InputSource, Encodable {
         PointerEventProperties eventProperties) {
       super(source);
       this.button = requireValidButton(button);
-      this.eventProperties = Require.nonNull("pointer event properties", eventProperties);
+      this.eventProperties = Require.nonNull("pointer event properties", eventProperties).copy();
       this.direction = Require.nonNull("Direction of press", direction);
     }
 
@@ -216,7 +216,7 @@ public class PointerInput implements InputSource, Encodable {
       this.x = x;
       this.y = y;
       this.duration = nonNegative(duration);
-      this.eventProperties = Require.nonNull("pointer event properties", eventProperties);
+      this.eventProperties = Require.nonNull("pointer event properties", eventProperties).copy();
     }
 
     protected Move(PointerInput source, Duration duration, Origin origin, int x, int y) {
@@ -404,6 +404,20 @@ public class PointerInput implements InputSource, Encodable {
       }
       this.azimuthAngle = azimuthAngle;
       return this;
+    }
+
+    PointerEventProperties copy() {
+      PointerEventProperties copy = new PointerEventProperties();
+      copy.width = this.width;
+      copy.height = this.height;
+      copy.pressure = this.pressure;
+      copy.tangentialPressure = this.tangentialPressure;
+      copy.tiltX = this.tiltX;
+      copy.tiltY = this.tiltY;
+      copy.twist = this.twist;
+      copy.altitudeAngle = this.altitudeAngle;
+      copy.azimuthAngle = this.azimuthAngle;
+      return copy;
     }
 
     @Override

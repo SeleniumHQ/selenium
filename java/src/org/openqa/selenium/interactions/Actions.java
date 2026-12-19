@@ -65,6 +65,7 @@ public class Actions {
 
   private @Nullable PointerInput activePointer;
   private @Nullable PointerInput activeTouchPointer;
+  private @Nullable PointerInput pressedTouchPointer;
   private @Nullable KeyInput activeKeyboard;
   private @Nullable WheelInput activeWheel;
   private final Duration actionDuration;
@@ -480,7 +481,7 @@ public class Actions {
   public Actions addSequence(Sequence sequence) {
     Require.nonNull("Sequence", sequence);
     InputSource device = sequence.getDevice();
-    if (sequences.containsKey(device) || hasSourceNamed(device.getName())) {
+    if (sequences.containsKey(device) || hasSourceNamed(device.getName(), device)) {
       throw new IllegalStateException(
           String.format("Sequence for input source already exists: %s", device.getName()));
     }
@@ -610,7 +611,8 @@ public class Actions {
    */
   public Actions touchDown(WebElement target) {
     Require.nonNull("Target", target);
-    PointerInput touch = getActiveTouchPointer();
+    PointerInput touch = selectTouchPointerForDown();
+    pressedTouchPointer = touch;
     return tick(touch.createPointerMove(Duration.ZERO, Origin.fromElement(target), 0, 0))
         .tick(touch.createPointerDown(TOUCH.asArg()));
   }
@@ -628,7 +630,8 @@ public class Actions {
   public Actions touchDown(Origin origin, int x, int y, PointerEventProperties eventProperties) {
     Require.nonNull("Origin", origin);
     Require.nonNull("Pointer event properties", eventProperties);
-    PointerInput touch = getActiveTouchPointer();
+    PointerInput touch = selectTouchPointerForDown();
+    pressedTouchPointer = touch;
     return tick(touch.createPointerMove(Duration.ZERO, origin, x, y, eventProperties))
         .tick(touch.createPointerDown(TOUCH.asArg(), eventProperties));
   }
@@ -659,7 +662,9 @@ public class Actions {
    * @return A self reference.
    */
   public Actions touchUp() {
-    return tick(getActiveTouchPointer().createPointerUp(TOUCH.asArg()));
+    PointerInput touch = getActiveTouchPointer();
+    pressedTouchPointer = null;
+    return tick(touch.createPointerUp(TOUCH.asArg()));
   }
 
   /**
@@ -669,7 +674,9 @@ public class Actions {
    * @return A self reference.
    */
   public Actions touchCancel() {
-    return tick(getActiveTouchPointer().createPointerCancel());
+    PointerInput touch = getActiveTouchPointer();
+    pressedTouchPointer = null;
+    return tick(touch.createPointerCancel());
   }
 
   /**
@@ -824,14 +831,8 @@ public class Actions {
   public Actions zoom(
       Point locus, int startRadius, int endRadius, double pinchAngle, Duration duration) {
     Require.nonNull("Locus", locus);
-    Require.nonNegative("Start radius", startRadius);
-    Require.precondition(
-        endRadius >= startRadius,
-        "End radius (%d) must be greater than or equal to start radius (%d)",
-        endRadius,
-        startRadius);
     return pinchZoom(
-        Origin.viewport(), locus.x, locus.y, startRadius, endRadius, pinchAngle, duration);
+        Origin.viewport(), locus.x, locus.y, startRadius, endRadius, pinchAngle, duration, true);
   }
 
   /**
@@ -848,14 +849,8 @@ public class Actions {
   public Actions zoom(
       WebElement target, int startRadius, int endRadius, double pinchAngle, Duration duration) {
     Require.nonNull("Target", target);
-    Require.nonNegative("Start radius", startRadius);
-    Require.precondition(
-        endRadius >= startRadius,
-        "End radius (%d) must be greater than or equal to start radius (%d)",
-        endRadius,
-        startRadius);
     return pinchZoom(
-        Origin.fromElement(target), 0, 0, startRadius, endRadius, pinchAngle, duration);
+        Origin.fromElement(target), 0, 0, startRadius, endRadius, pinchAngle, duration, true);
   }
 
   /**
@@ -871,14 +866,8 @@ public class Actions {
   public Actions pinch(
       Point locus, int startRadius, int endRadius, double pinchAngle, Duration duration) {
     Require.nonNull("Locus", locus);
-    Require.nonNegative("End radius", endRadius);
-    Require.precondition(
-        startRadius >= endRadius,
-        "Start radius (%d) must be greater than or equal to end radius (%d)",
-        startRadius,
-        endRadius);
     return pinchZoom(
-        Origin.viewport(), locus.x, locus.y, startRadius, endRadius, pinchAngle, duration);
+        Origin.viewport(), locus.x, locus.y, startRadius, endRadius, pinchAngle, duration, false);
   }
 
   /**
@@ -895,14 +884,8 @@ public class Actions {
   public Actions pinch(
       WebElement target, int startRadius, int endRadius, double pinchAngle, Duration duration) {
     Require.nonNull("Target", target);
-    Require.nonNegative("End radius", endRadius);
-    Require.precondition(
-        startRadius >= endRadius,
-        "Start radius (%d) must be greater than or equal to end radius (%d)",
-        startRadius,
-        endRadius);
     return pinchZoom(
-        Origin.fromElement(target), 0, 0, startRadius, endRadius, pinchAngle, duration);
+        Origin.fromElement(target), 0, 0, startRadius, endRadius, pinchAngle, duration, false);
   }
 
   private Actions pinchZoom(
@@ -912,9 +895,25 @@ public class Actions {
       int startRadius,
       int endRadius,
       double pinchAngle,
-      Duration duration) {
+      Duration duration,
+      boolean isZoom) {
     Require.nonNull("Origin", origin);
     Require.nonNegative("Duration", duration);
+    if (isZoom) {
+      Require.nonNegative("Start radius", startRadius);
+      Require.precondition(
+          endRadius >= startRadius,
+          "End radius (%d) must be greater than or equal to start radius (%d)",
+          endRadius,
+          startRadius);
+    } else {
+      Require.nonNegative("End radius", endRadius);
+      Require.precondition(
+          startRadius >= endRadius,
+          "Start radius (%d) must be greater than or equal to end radius (%d)",
+          startRadius,
+          endRadius);
+    }
     Require.precondition(Double.isFinite(pinchAngle), "Pinch angle must be finite: %s", pinchAngle);
 
     int startDx = Math.toIntExact(Math.round(startRadius * Math.cos(pinchAngle)));
@@ -1217,27 +1216,63 @@ public class Actions {
     build().perform();
   }
 
-  private boolean hasSourceNamed(String name) {
-    return sequences.keySet().stream().anyMatch(input -> Objects.equals(input.getName(), name));
+  private boolean hasSourceNamed(String name, @Nullable InputSource excluding) {
+    for (InputSource input : sequences.keySet()) {
+      if (input != excluding && Objects.equals(input.getName(), name)) {
+        return true;
+      }
+    }
+    return isReservedByOther(activePointer, name, excluding)
+        || isReservedByOther(activeTouchPointer, name, excluding)
+        || isReservedByOther(pressedTouchPointer, name, excluding)
+        || isReservedByOther(activeKeyboard, name, excluding)
+        || isReservedByOther(activeWheel, name, excluding);
+  }
+
+  private static boolean isReservedByOther(
+      @Nullable InputSource candidate, String name, @Nullable InputSource excluding) {
+    return candidate != null && candidate != excluding && Objects.equals(candidate.getName(), name);
   }
 
   private PointerInput newTouchPointer(String prefix) {
     String candidate;
     do {
       candidate = prefix + "-" + (++touchPointerCounter);
-    } while (hasSourceNamed(candidate));
+    } while (hasSourceNamed(candidate, null));
     return new PointerInput(Kind.TOUCH, candidate);
   }
 
-  private PointerInput getActiveTouchPointer() {
+  private PointerInput selectTouchPointerForDown() {
     if (activePointer != null && activePointer.getKind() == Kind.TOUCH) {
+      if (hasSourceNamed(activePointer.getName(), activePointer)) {
+        throw new IllegalStateException(
+            String.format("Sequence for input source already exists: %s", activePointer.getName()));
+      }
       return activePointer;
     }
+    return ensureActiveTouchPointer();
+  }
+
+  private PointerInput getActiveTouchPointer() {
+    if (pressedTouchPointer != null) {
+      return pressedTouchPointer;
+    }
+    if (activePointer != null && activePointer.getKind() == Kind.TOUCH) {
+      if (hasSourceNamed(activePointer.getName(), activePointer)) {
+        throw new IllegalStateException(
+            String.format("Sequence for input source already exists: %s", activePointer.getName()));
+      }
+      return activePointer;
+    }
+    return ensureActiveTouchPointer();
+  }
+
+  private PointerInput ensureActiveTouchPointer() {
     if (activeTouchPointer == null
-        || (hasSourceNamed(activeTouchPointer.getName())
+        || (hasSourceNamed(activeTouchPointer.getName(), activeTouchPointer)
             && !sequences.containsKey(activeTouchPointer))) {
       activeTouchPointer =
-          hasSourceNamed("default touch")
+          hasSourceNamed("default touch", null)
               ? newTouchPointer("default touch")
               : new PointerInput(Kind.TOUCH, "default touch");
     }

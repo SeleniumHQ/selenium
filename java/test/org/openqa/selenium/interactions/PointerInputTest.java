@@ -353,6 +353,12 @@ class PointerInputTest {
     assertThat(recording.performed).hasSize(4);
     assertThat(recording.performed).extracting(m -> m.get("id")).doesNotHaveDuplicates();
     Map<String, Map<String, Object>> chainedById = byId(recording.performed);
+    assertThat(actionsOf(chainedById.get("touch-1"))).hasSize(8);
+    assertThat(actionsOf(chainedById.get("touch-2"))).hasSize(8);
+    assertThat(actionsOf(chainedById.get("touch-3"))).hasSize(8);
+    assertThat(actionsOf(chainedById.get("touch-4"))).hasSize(8);
+    assertThat(firstNonPauseIndex(chainedById.get("touch-3"))).isEqualTo(4);
+    assertThat(firstNonPauseIndex(chainedById.get("touch-4"))).isEqualTo(4);
     assertThat(nonPauseActions(chainedById.get("touch-1")).get(2))
         .containsEntry("x", -35)
         .containsEntry("y", -35);
@@ -410,6 +416,12 @@ class PointerInputTest {
     assertThat(recording.performed).hasSize(5);
     assertThat(recording.performed).extracting(m -> m.get("id")).doesNotHaveDuplicates();
     Map<String, Map<String, Object>> tapById = byId(recording.performed);
+    assertThat(actionsOf(tapById.get("touch-3"))).hasSize(6);
+    assertThat(actionsOf(tapById.get("touch-4"))).hasSize(6);
+    assertThat(actionsOf(tapById.get("touch-5"))).hasSize(6);
+    assertThat(firstNonPauseIndex(tapById.get("touch-3"))).isEqualTo(3);
+    assertThat(firstNonPauseIndex(tapById.get("touch-4"))).isEqualTo(3);
+    assertThat(firstNonPauseIndex(tapById.get("touch-5"))).isEqualTo(3);
     assertThat(nonPauseActions(tapById.get("touch-3")).get(0))
         .containsEntry("x", -20)
         .containsEntry("y", 0);
@@ -457,6 +469,83 @@ class PointerInputTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(catchThrowable(() -> actions.multiFingerTap(0, el)))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void isolatesPointerEventPropertiesAndPreventsActiveSourceCollisionsAndLostReleases() {
+    RecordingDriver recording = recordingDriver();
+    PointerInput finger = new PointerInput(Kind.TOUCH, "finger1");
+    PointerEventProperties props = PointerInput.eventProperties().setPressure(0.3f);
+    Sequence seq =
+        new Sequence(finger, 0)
+            .addAction(finger.createPointerMove(Duration.ZERO, Origin.viewport(), 1, 2, props))
+            .addAction(finger.createPointerDown(MouseButton.TOUCH.asArg(), props));
+
+    Actions actions = new Actions(recording.driver).addSequence(seq);
+    // Mutating caller's properties after addSequence must not affect queued actions
+    props.setPressure(0.9f);
+    actions.perform();
+
+    List<Map<String, Object>> queued = actionsOf(recording.performed.get(0));
+    assertThat(queued.get(0).get("pressure")).isEqualTo(0.3f);
+    assertThat(queued.get(1).get("pressure")).isEqualTo(0.3f);
+
+    // Selecting an active touch pointer named "touch-1" must make tap() skip "touch-1"
+    recording.performed.clear();
+    new Actions(recording.driver)
+        .setActivePointer(Kind.TOUCH, "touch-1")
+        .tap(10, 20)
+        .touchDown(elementWithId("a"))
+        .touchUp()
+        .perform();
+
+    assertThat(byId(recording.performed)).containsOnlyKeys("touch-1", "touch-2");
+
+    // Switching active pointer from touch to mouse between touchDown and touchUp keeps the same
+    // finger pressed and released
+    recording.performed.clear();
+    new Actions(recording.driver)
+        .setActivePointer(Kind.TOUCH, "held-finger")
+        .touchDown(elementWithId("a"))
+        .setActivePointer(Kind.MOUSE, "other-mouse")
+        .click(elementWithId("b"))
+        .touchUp()
+        .perform();
+
+    Map<String, Map<String, Object>> switched = byId(recording.performed);
+    assertThat(switched).containsOnlyKeys("held-finger", "other-mouse");
+    assertThat(nonPauseActions(switched.get("held-finger")))
+        .extracting(a -> a.get("type"))
+        .containsExactly("pointerMove", "pointerDown", "pointerUp");
+
+    // Unqueued active touch pointer collides cleanly with addSequence using the same wire ID
+    Actions colliding = new Actions(recording.driver).setActivePointer(Kind.TOUCH, "dup-id");
+    assertThat(
+            catchThrowable(() ->
+                colliding.addSequence(new Sequence(new PointerInput(Kind.TOUCH, "dup-id"), 0))))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("dup-id");
+
+    // Re-selecting an already queued touch sequence reuses that exact instance (no duplicate ID)
+    Actions reused =
+        new Actions(recording.driver)
+            .addSequence(new Sequence(new PointerInput(Kind.TOUCH, "dup-id"), 0))
+            .setActivePointer(Kind.TOUCH, "dup-id");
+    recording.performed.clear();
+    reused.touchDown(elementWithId("a")).touchUp().perform();
+    assertThat(byId(recording.performed)).containsOnlyKeys("dup-id");
+    assertThat(nonPauseActions(byId(recording.performed).get("dup-id")))
+        .extracting(a -> a.get("type"))
+        .containsExactly("pointerMove", "pointerDown", "pointerUp");
+
+    // Held touch pointer remains reserved across build()/perform() until released or cancelled
+    Actions held = new Actions(recording.driver).setActivePointer(Kind.TOUCH, "held-across");
+    held.touchDown(elementWithId("a")).perform();
+    assertThat(
+            catchThrowable(() ->
+                held.addSequence(new Sequence(new PointerInput(Kind.TOUCH, "held-across"), 0))))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("held-across");
   }
 
   @Test
@@ -532,6 +621,16 @@ class PointerInputTest {
   @SuppressWarnings("unchecked")
   private static List<Map<String, Object>> actionsOf(Map<String, Object> sequence) {
     return (List<Map<String, Object>>) sequence.get("actions");
+  }
+
+  private static int firstNonPauseIndex(Map<String, Object> sequence) {
+    List<Map<String, Object>> actions = actionsOf(sequence);
+    for (int i = 0; i < actions.size(); i++) {
+      if (!"pause".equals(actions.get(i).get("type"))) {
+        return i;
+      }
+    }
+    return -1;
   }
 
   private static List<Map<String, Object>> nonPauseActions(Map<String, Object> sequence) {

@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.Test;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.bidi.module.Input;
+import org.openqa.selenium.interactions.Encodable;
+import org.openqa.selenium.interactions.Interaction;
 import org.openqa.selenium.interactions.PointerInput;
 import org.openqa.selenium.interactions.PointerInput.Kind;
 import org.openqa.selenium.interactions.PointerInput.Origin;
@@ -155,6 +158,34 @@ public class InputCompatibilityTest {
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("width");
     assertThat(sentFrame.get()).isNull();
+  }
+
+  @Test
+  void rejectsNonIntegerBigDecimalNearJsUintMaxInBiDi() {
+    AtomicReference<String> sentFrame = new AtomicReference<>();
+    Input input = new Input(driverWith(sentFrame));
+    PointerInput touch = new PointerInput(Kind.TOUCH, "finger1");
+    Interaction rawWidth = new BigDecimalWidthAction(touch, new BigDecimal("9007199254740991.4"));
+    Sequence seq = new Sequence(touch, 0).addAction(rawWidth);
+
+    assertThatThrownBy(() -> input.perform("ctx-1", List.of(seq)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("width");
+    assertThat(sentFrame.get()).isNull();
+  }
+
+  private static final class BigDecimalWidthAction extends Interaction implements Encodable {
+    private final BigDecimal width;
+
+    BigDecimalWidthAction(PointerInput source, BigDecimal width) {
+      super(source);
+      this.width = width;
+    }
+
+    @Override
+    public Map<String, Object> encode() {
+      return Map.of("type", "pointerDown", "button", 0, "width", width);
+    }
   }
 
   @Test
