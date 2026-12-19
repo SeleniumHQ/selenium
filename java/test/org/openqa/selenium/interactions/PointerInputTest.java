@@ -567,7 +567,9 @@ class PointerInputTest {
     Actions idleForAdd = new Actions(recording.driver);
     idleForAdd.touchDown(elementWithId("a")).touchUp().perform();
     recording.performed.clear();
-    idleForAdd.addSequence(new Sequence(new PointerInput(Kind.TOUCH, "default touch"), 0)).perform();
+    idleForAdd
+        .addSequence(new Sequence(new PointerInput(Kind.TOUCH, "default touch"), 0))
+        .perform();
     assertThat(byId(recording.performed)).containsOnlyKeys("default touch");
   }
 
