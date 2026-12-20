@@ -183,8 +183,8 @@ js_library(
 
     http_archive(
         name = "mac_edgedriver",
-        url = "https://msedgedriver.microsoft.com/159.0.4402.70/edgedriver_mac64_m1.zip",
-        sha256 = "3d4784ed0f33014e3d120a658b683bebc34d624a10459d4641efba3a13066a1e",
+        url = "https://msedgedriver.microsoft.com/159.0.4402.72/edgedriver_mac64_m1.zip",
+        sha256 = "acf7076c203a1749219eef3636c800de5afe8ad7d76c34ad03ba83ece209edf5",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
