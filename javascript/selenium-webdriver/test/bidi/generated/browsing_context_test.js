@@ -18,6 +18,9 @@
 'use strict'
 
 const assert = require('node:assert')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const { suite, ignore, Pages } = require('../../../lib/test')
 const { Browser, until } = require('selenium-webdriver')
 
@@ -151,6 +154,53 @@ suite(
 
         assert.ok(result.data)
         assert.ok(result.data.length > 0)
+      })
+
+      it('limits the screenshot to the requested image size', async function () {
+        const contextId = await driver.getWindowHandle()
+        await browsingContext.navigate({ context: contextId, url: Pages.emptyPage, wait: 'complete' })
+
+        // On a high-density display Chrome applies the limit to CSS pixels, so its image is larger.
+        await browsingContext.setViewport({ context: contextId, devicePixelRatio: 1 })
+
+        const result = await browsingContext.captureScreenshot({
+          context: contextId,
+          imageSize: { maxWidth: 50, maxHeight: 40 },
+        })
+
+        // A PNG stores its width and height as 32-bit integers at bytes 16 and 20.
+        const png = Buffer.from(result.data, 'base64')
+        const width = png.readUInt32BE(16)
+        const height = png.readUInt32BE(20)
+        assert.ok(width > 0 && width <= 50, `width should be at most 50, got ${width}`)
+        assert.ok(height > 0 && height <= 40, `height should be at most 40, got ${height}`)
+      })
+    })
+
+    // Chrome returns unsupported operation for browsingContext.startScreencast.
+    ignore(env.browsers(Browser.CHROME)).describe('screencast', function () {
+      let directory
+
+      beforeEach(function () {
+        directory = fs.mkdtempSync(path.join(os.tmpdir(), 'selenium-bidi-screencast-'))
+      })
+
+      afterEach(function () {
+        fs.rmSync(directory, { recursive: true, force: true })
+      })
+
+      it('saves the screencast in the destination folder', async function () {
+        const contextId = await driver.getWindowHandle()
+
+        const { screencast } = await browsingContext.startScreencast({
+          context: contextId,
+          destinationFolder: directory,
+        })
+        const stopped = await browsingContext.stopScreencast({ screencast })
+
+        assert.ok(fs.existsSync(stopped.path), `screencast should exist at ${stopped.path}`)
+        assert.ok(fs.statSync(stopped.path).size > 0, 'screencast file should not be empty')
+        assert.strictEqual(fs.realpathSync(path.dirname(stopped.path)), fs.realpathSync(directory))
       })
     })
 
