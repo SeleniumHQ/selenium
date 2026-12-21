@@ -138,6 +138,21 @@ class CustomLocatorHandlerTest {
   }
 
   @Test
+  void shouldRejectARequestBodyThatIsJsonNull() {
+    Node node = nodeBuilder.build();
+
+    HttpHandler handler = new CustomLocatorHandler(node, registrationSecret, emptySet());
+
+    HttpResponse res =
+        handler.execute(
+            new HttpRequest(POST, "/session/1234/element").setContent(Contents.utf8String("null")));
+
+    assertThat(res.getStatus()).isEqualTo(HTTP_BAD_REQUEST);
+    assertThatExceptionOfType(InvalidArgumentException.class)
+        .isThrownBy(() -> Values.get(res, MAP_TYPE));
+  }
+
+  @Test
   void shouldCallTheGivenLocatorForALocator() {
     Capabilities caps = new ImmutableCapabilities("browserName", "cheesefox");
     Node node =
