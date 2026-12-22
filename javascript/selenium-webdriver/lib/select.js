@@ -158,7 +158,8 @@ class Select {
       }
     })
 
-    this.element.getAttribute('multiple').then((multiple) => {
+    /** @private {!Promise<void>} */
+    this.multiplePromise_ = this.element.getAttribute('multiple').then((multiple) => {
       this.multiple = multiple !== null && multiple !== 'false'
     })
   }
@@ -315,6 +316,7 @@ class Select {
    * @returns {Promise<boolean>}
    */
   async isMultiple() {
+    await this.multiplePromise_
     return this.multiple
   }
 
