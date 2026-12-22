@@ -13879,11 +13879,28 @@
       "inbound": false
     },
     "input.NoneSourceAction": {
-      "kind": "alias",
-      "type": {
-        "ref": "input.PauseAction"
+      "kind": "union",
+      "variants": [
+        "input.PauseAction",
+        "input.ScrollIntoViewAction"
+      ],
+      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-inputnonesourceaction",
+      "selector": {
+        "by": "type",
+        "variants": [
+          {
+            "value": "pause",
+            "ref": "input.PauseAction"
+          },
+          {
+            "value": "scrollIntoView",
+            "ref": "input.ScrollIntoViewAction"
+          }
+        ]
       },
-      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-inputnonesourceaction"
+      "objectOnly": true,
+      "outbound": true,
+      "inbound": false
     },
     "input.KeySourceActions": {
       "kind": "record",
@@ -14129,6 +14146,65 @@
         }
       ],
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-inputpauseaction",
+      "outbound": true,
+      "inbound": false
+    },
+    "input.ScrollIntoViewAlignment": {
+      "kind": "enum",
+      "values": [
+        "start",
+        "center",
+        "end",
+        "nearest"
+      ],
+      "primitive": "string",
+      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-inputscrollintoviewalignment"
+    },
+    "input.ScrollIntoViewAction": {
+      "kind": "record",
+      "fields": [
+        {
+          "name": "type",
+          "wire": "type",
+          "required": true,
+          "type": {
+            "const": "scrollIntoView"
+          }
+        },
+        {
+          "name": "element",
+          "wire": "element",
+          "required": true,
+          "type": {
+            "ref": "input.ElementOrigin"
+          }
+        },
+        {
+          "name": "onlyIfNecessary",
+          "wire": "onlyIfNecessary",
+          "required": false,
+          "type": {
+            "primitive": "boolean"
+          }
+        },
+        {
+          "name": "block",
+          "wire": "block",
+          "required": false,
+          "type": {
+            "ref": "input.ScrollIntoViewAlignment"
+          }
+        },
+        {
+          "name": "inline",
+          "wire": "inline",
+          "required": false,
+          "type": {
+            "ref": "input.ScrollIntoViewAlignment"
+          }
+        }
+      ],
+      "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-inputscrollintoviewaction",
       "outbound": true,
       "inbound": false
     },
