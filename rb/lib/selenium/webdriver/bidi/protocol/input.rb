@@ -39,6 +39,14 @@ module Selenium
             touch: 'touch'
           }.freeze
 
+          # @see https://w3c.github.io/webdriver-bidi/#cddl-type-inputscrollintoviewalignment
+          SCROLL_INTO_VIEW_ALIGNMENT = {
+            start: 'start',
+            center: 'center',
+            end: 'end',
+            nearest: 'nearest'
+          }.freeze
+
           # @api private
           # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
           # @see https://w3c.github.io/webdriver-bidi/#cddl-type-inputelementorigin
@@ -80,8 +88,23 @@ module Selenium
           NoneSourceActions = Serialization::Record.define(
             type: {fixed: 'none'},
             id: {wire_key: 'id', primitive: 'string'},
-            actions: {wire_key: 'actions', ref: 'Input::PauseAction', list: true}
+            actions: {wire_key: 'actions', ref: 'Input::NoneSourceAction', list: true}
           )
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#cddl-type-inputnonesourceaction
+          class NoneSourceAction < Serialization::Union
+            discriminator 'type', {pause: 'pause', scroll_into_view: 'scrollIntoView'}
+            variants(
+              pause: 'Input::PauseAction',
+              scroll_into_view: 'Input::ScrollIntoViewAction'
+            )
+            object_only
+
+            def self.pause(**) = Input::PauseAction.new(**)
+            def self.scroll_into_view(**) = Input::ScrollIntoViewAction.new(**)
+          end
 
           # @api private
           # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
@@ -180,6 +203,17 @@ module Selenium
           PauseAction = Serialization::Record.define(
             type: {fixed: 'pause'},
             duration: {wire_key: 'duration', required: false, primitive: 'integer', min: 0, max: 9_007_199_254_740_991}
+          )
+
+          # @api private
+          # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
+          # @see https://w3c.github.io/webdriver-bidi/#cddl-type-inputscrollintoviewaction
+          ScrollIntoViewAction = Serialization::Record.define(
+            type: {fixed: 'scrollIntoView'},
+            element: {wire_key: 'element', ref: 'Input::ElementOrigin'},
+            only_if_necessary: {wire_key: 'onlyIfNecessary', required: false, primitive: 'boolean'},
+            block: {wire_key: 'block', required: false, enum: 'Input::SCROLL_INTO_VIEW_ALIGNMENT'},
+            inline: {wire_key: 'inline', required: false, enum: 'Input::SCROLL_INTO_VIEW_ALIGNMENT'}
           )
 
           # @api private
@@ -373,6 +407,7 @@ module Selenium
           def element_origin(**) = ElementOrigin.new(**)
           def source_actions = SourceActions
           def none_source_actions(**) = NoneSourceActions.new(**)
+          def none_source_action = NoneSourceAction
           def key_source_actions(**) = KeySourceActions.new(**)
           def key_source_action = KeySourceAction
           def pointer_source_actions(**) = PointerSourceActions.new(**)
@@ -381,6 +416,7 @@ module Selenium
           def wheel_source_actions(**) = WheelSourceActions.new(**)
           def wheel_source_action = WheelSourceAction
           def pause_action(**) = PauseAction.new(**)
+          def scroll_into_view_action(**) = ScrollIntoViewAction.new(**)
           def key_down_action(**) = KeyDownAction.new(**)
           def key_up_action(**) = KeyUpAction.new(**)
           def pointer_up_action(**) = PointerUpAction.new(**)
