@@ -12,8 +12,8 @@ def pin_browsers():
 
     http_archive(
         name = "linux_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0.1/linux-x86_64/en-US/firefox-162.0.1.tar.xz",
-        sha256 = "0bba1f8c3c0187f1a1fff7de07ff4eb25a6524eb8ed2de8d638a2eed1e310d1a",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/linux-x86_64/en-US/firefox-162.0.2.tar.xz",
+        sha256 = "3d49013a713e8b3d17782bfc691fc1990f8a29b95c6548b6916b9c7a15106a31",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -34,8 +34,8 @@ js_library(
 
     dmg_archive(
         name = "mac_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0.1/mac/en-US/Firefox%20162.0.1.dmg",
-        sha256 = "f992f44077efb801d011b7930d8767683281653d1b7ca8c17c0e8251c2b65835",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/mac/en-US/Firefox%20162.0.2.dmg",
+        sha256 = "ee89a010cdb8febbc9883fa48b690f5c301971a0ea40050920242a50bacb62e6",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -51,8 +51,8 @@ js_library(
 
     http_archive(
         name = "linux_beta_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/163.0b6/linux-x86_64/en-US/firefox-163.0b6.tar.xz",
-        sha256 = "66407332fe03fd26009087d40add6e01da489de2ca8666b67d1e841652d8ebbb",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/163.0b7/linux-x86_64/en-US/firefox-163.0b7.tar.xz",
+        sha256 = "482268b1e3d928759a74f6e67cbacd01b6b5668af04b58bee7697b059ebafb97",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
@@ -73,8 +73,8 @@ js_library(
 
     dmg_archive(
         name = "mac_beta_firefox",
-        url = "https://ftp.mozilla.org/pub/firefox/releases/163.0b6/mac/en-US/Firefox%20163.0b6.dmg",
-        sha256 = "3b7b1fa9e1d67716779ba8f09b6247e696c0208e1400347c3364a868485d2dde",
+        url = "https://ftp.mozilla.org/pub/firefox/releases/163.0b7/mac/en-US/Firefox%20163.0b7.dmg",
+        sha256 = "d9b1bfc68b79a3d8c19f93606fd6d830aaf5b7deab38cb9d649b2207406a8c95",
         build_file_content = """
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 package(default_visibility = ["//visibility:public"])
