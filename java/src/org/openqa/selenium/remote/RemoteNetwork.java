@@ -19,9 +19,11 @@ package org.openqa.selenium.remote;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
@@ -51,42 +53,37 @@ class RemoteNetwork implements Network {
 
   private final AtomicLong callBackId = new AtomicLong(1);
 
-  private boolean interceptingAuthTraffic;
+  private final Set<InterceptPhase> listening = EnumSet.noneOf(InterceptPhase.class);
 
-  private boolean interceptingRequests;
-
-  private boolean interceptingResponses;
+  private final Set<InterceptPhase> intercepting = EnumSet.noneOf(InterceptPhase.class);
 
   public RemoteNetwork(WebDriver driver) {
     this.network = new org.openqa.selenium.bidi.module.Network(driver);
   }
 
-  // An intercept pauses all matching traffic, so it is only added once there is a handler for it
-  private synchronized void startInterceptingAuthTraffic() {
-    if (!interceptingAuthTraffic) {
-      interceptAuthTraffic();
-      interceptingAuthTraffic = true;
+  // An intercept pauses all matching traffic. It is only added once there is a handler for it, and
+  // after the listener, as nothing else would let the paused traffic go on.
+  private synchronized void startIntercepting(InterceptPhase phase, Runnable addListener) {
+    if (!listening.contains(phase)) {
+      addListener.run();
+      listening.add(phase);
+    }
+    if (!intercepting.contains(phase)) {
+      network.addIntercept(new AddInterceptParameters(phase));
+      intercepting.add(phase);
     }
   }
 
-  private synchronized void startInterceptingRequests() {
-    if (!interceptingRequests) {
-      interceptRequest();
-      interceptingRequests = true;
-    }
+  void startInterceptingResponses() {
+    startIntercepting(InterceptPhase.RESPONSE_STARTED, this::continueResponses);
   }
 
-  synchronized void startInterceptingResponses() {
-    if (!interceptingResponses) {
-      interceptResponse();
-      interceptingResponses = true;
-    }
-  }
-
-  private void interceptAuthTraffic() {
-    this.network.addIntercept(new AddInterceptParameters(InterceptPhase.AUTH_REQUIRED));
-
+  private void handleAuthTraffic() {
     network.onAuthRequired(responseDetails -> {
+      if (!responseDetails.isBlocked()) {
+        return;
+      }
+
       String requestId = responseDetails.getRequest().getRequestId();
 
       URI uri = URI.create(responseDetails.getRequest().getUrl());
@@ -107,10 +104,12 @@ class RemoteNetwork implements Network {
         .findFirst();
   }
 
-  private void interceptRequest() {
-    this.network.addIntercept(new AddInterceptParameters(InterceptPhase.BEFORE_REQUEST_SENT));
-
+  private void handleRequests() {
     this.network.onBeforeRequestSent(beforeRequestSent -> {
+      if (!beforeRequestSent.isBlocked()) {
+        return;
+      }
+
       String requestId = beforeRequestSent.getRequest().getRequestId();
       URI uri = URI.create(beforeRequestSent.getRequest().getUrl());
 
@@ -161,11 +160,8 @@ class RemoteNetwork implements Network {
     });
   }
 
-  private void interceptResponse() {
-    this.network.addIntercept(new AddInterceptParameters(InterceptPhase.RESPONSE_STARTED));
-
+  private void continueResponses() {
     this.network.onResponseStarted(responseDetails -> {
-      // Responses that cannot be paused, such as cached ones, cannot be continued either
       if (responseDetails.isBlocked()) {
         network.continueResponse(
             new ContinueResponseParameters(responseDetails.getRequest().getRequestId()));
@@ -188,10 +184,16 @@ class RemoteNetwork implements Network {
   @Override
   public long addAuthenticationHandler(
       Predicate<URI> filter, UsernameAndPassword usernameAndPassword) {
-    startInterceptingAuthTraffic();
     long id = this.callBackId.incrementAndGet();
 
+    // Added first, so that it is there for the first login prompt that is paused
     authHandlers.put(id, new AuthDetails(filter, usernameAndPassword));
+    try {
+      startIntercepting(InterceptPhase.AUTH_REQUIRED, this::handleAuthTraffic);
+    } catch (RuntimeException e) {
+      authHandlers.remove(id);
+      throw e;
+    }
     return id;
   }
 
@@ -207,10 +209,16 @@ class RemoteNetwork implements Network {
 
   @Override
   public long addRequestHandler(Predicate<URI> filter, UnaryOperator<HttpRequest> handler) {
-    startInterceptingRequests();
     long id = this.callBackId.incrementAndGet();
 
+    // Added first, so that it is there for the first request that is paused
     requestHandlers.put(id, new RequestDetails(filter, handler));
+    try {
+      startIntercepting(InterceptPhase.BEFORE_REQUEST_SENT, this::handleRequests);
+    } catch (RuntimeException e) {
+      requestHandlers.remove(id);
+      throw e;
+    }
     return id;
   }
 
