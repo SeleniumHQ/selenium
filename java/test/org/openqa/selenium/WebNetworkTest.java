@@ -24,6 +24,7 @@ import static org.openqa.selenium.remote.http.Contents.utf8String;
 
 import java.net.URI;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
@@ -174,6 +175,28 @@ class WebNetworkTest extends JupiterTestBase {
 
     assertThatExceptionOfType(UnhandledAlertException.class)
         .isThrownBy(() -> driver.findElement(By.tagName("h1")));
+  }
+
+  @Test
+  @NeedsFreshDriver
+  void requestsAreNotPausedWithoutARequestHandler() throws Exception {
+    CompletableFuture<Boolean> paused = new CompletableFuture<>();
+    page = appServer.whereIs("simpleTest.html");
+
+    try (Network network = new Network(driver)) {
+      network.onBeforeRequestSent(event -> {
+        if (event.getRequest().getUrl().equals(page)) {
+          paused.complete(event.isBlocked());
+        }
+      });
+
+      ((RemoteWebDriver) driver)
+          .network()
+          .addAuthenticationHandler(new UsernameAndPassword("test", "test"));
+      driver.get(page);
+
+      assertThat(paused.get(10, TimeUnit.SECONDS)).isFalse();
+    }
   }
 
   @Test

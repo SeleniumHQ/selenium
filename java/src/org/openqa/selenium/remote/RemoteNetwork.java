@@ -32,6 +32,7 @@ import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.bidi.network.AddInterceptParameters;
 import org.openqa.selenium.bidi.network.BytesValue;
 import org.openqa.selenium.bidi.network.ContinueRequestParameters;
+import org.openqa.selenium.bidi.network.ContinueResponseParameters;
 import org.openqa.selenium.bidi.network.Header;
 import org.openqa.selenium.bidi.network.InterceptPhase;
 import org.openqa.selenium.bidi.network.RequestData;
@@ -50,11 +51,36 @@ class RemoteNetwork implements Network {
 
   private final AtomicLong callBackId = new AtomicLong(1);
 
+  private boolean interceptingAuthTraffic;
+
+  private boolean interceptingRequests;
+
+  private boolean interceptingResponses;
+
   public RemoteNetwork(WebDriver driver) {
     this.network = new org.openqa.selenium.bidi.module.Network(driver);
+  }
 
-    interceptAuthTraffic();
-    interceptRequest();
+  // An intercept pauses all matching traffic, so it is only added once there is a handler for it
+  private synchronized void startInterceptingAuthTraffic() {
+    if (!interceptingAuthTraffic) {
+      interceptAuthTraffic();
+      interceptingAuthTraffic = true;
+    }
+  }
+
+  private synchronized void startInterceptingRequests() {
+    if (!interceptingRequests) {
+      interceptRequest();
+      interceptingRequests = true;
+    }
+  }
+
+  synchronized void startInterceptingResponses() {
+    if (!interceptingResponses) {
+      interceptResponse();
+      interceptingResponses = true;
+    }
   }
 
   private void interceptAuthTraffic() {
@@ -135,6 +161,18 @@ class RemoteNetwork implements Network {
     });
   }
 
+  private void interceptResponse() {
+    this.network.addIntercept(new AddInterceptParameters(InterceptPhase.RESPONSE_STARTED));
+
+    this.network.onResponseStarted(responseDetails -> {
+      // Responses that cannot be paused, such as cached ones, cannot be continued either
+      if (responseDetails.isBlocked()) {
+        network.continueResponse(
+            new ContinueResponseParameters(responseDetails.getRequest().getRequestId()));
+      }
+    });
+  }
+
   private Optional<UnaryOperator<HttpRequest>> getRequestHandler(URI uri) {
     return requestHandlers.values().stream()
         .filter(requestDetails -> requestDetails.getFilter().test(uri))
@@ -150,6 +188,7 @@ class RemoteNetwork implements Network {
   @Override
   public long addAuthenticationHandler(
       Predicate<URI> filter, UsernameAndPassword usernameAndPassword) {
+    startInterceptingAuthTraffic();
     long id = this.callBackId.incrementAndGet();
 
     authHandlers.put(id, new AuthDetails(filter, usernameAndPassword));
@@ -168,6 +207,7 @@ class RemoteNetwork implements Network {
 
   @Override
   public long addRequestHandler(Predicate<URI> filter, UnaryOperator<HttpRequest> handler) {
+    startInterceptingRequests();
     long id = this.callBackId.incrementAndGet();
 
     requestHandlers.put(id, new RequestDetails(filter, handler));
