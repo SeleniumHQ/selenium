@@ -197,21 +197,21 @@ public final class UrlPattern {
   private static void hintIfUrlLooksLikeGlob(String pattern) {
     String url = maskEscaped(pattern);
     Matcher authority = AUTHORITY.matcher(url);
-    // The host is left out, as a user name and password can come before it
+    // The host is left out, as the brackets of an IPv6 address are not a wildcard
     String afterHost = authority.find() ? url.substring(authority.end()) : url;
     String[] pathAndQuery = afterHost.split("\\?", 2);
     boolean oddQuery = pathAndQuery.length == 2 && pathAndQuery[1].indexOf('=') < 0;
     if (afterHost.indexOf('[') >= 0 || oddQuery) {
-      logGlobHint(afterHost);
+      logGlobHint();
     }
   }
 
-  private static void logGlobHint(String value) {
+  // The pattern is left out, as it can contain secrets
+  private static void logGlobHint() {
     LOG.info(
-        "URL pattern with '"
-            + value
-            + "' looks like it has wildcards, but URL patterns have no wildcards; it is matched as"
-            + " written");
+        "A URL pattern looks like it has wildcards ('?' or '[...]'), but URL patterns have no"
+            + " wildcards; it is matched as written. Escape these characters with a backslash to"
+            + " avoid this message.");
   }
 
   // Escaping a character says that it is meant literally
@@ -329,7 +329,7 @@ public final class UrlPattern {
       String unescaped = unescape("Pathname", Require.nonNull("Pathname", pathname));
       rejectIfFound("Pathname", pathname, NOT_PATHNAME.matcher(unescaped));
       if (maskEscaped(pathname).indexOf('[') >= 0) {
-        logGlobHint(pathname);
+        logGlobHint();
       }
       this.pathname = pathname;
       return this;

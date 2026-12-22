@@ -218,6 +218,20 @@ class UrlPatternTest {
   }
 
   @Test
+  void hintDoesNotContainThePattern() {
+    String value = "/[abc]\ninjected?token=secret";
+
+    assertThat(hintsFrom(() -> UrlPattern.of("https://example.com" + value)))
+        .singleElement()
+        .asString()
+        .doesNotContain("secret", "injected", "\n");
+    assertThat(hintsFrom(() -> UrlPattern.builder().pathname("/[abc]\nsecret")))
+        .singleElement()
+        .asString()
+        .doesNotContain("secret", "\n");
+  }
+
+  @Test
   void pathnamesThatLookLikeWildcardsAreLogged() {
     assertThat(hintsFrom(() -> UrlPattern.builder().pathname("/[abc].js"))).hasSize(1);
     assertThat(hintsFrom(() -> UrlPattern.builder().pathname("/abc.js"))).isEmpty();
