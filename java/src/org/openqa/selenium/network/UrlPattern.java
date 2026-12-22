@@ -22,6 +22,7 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -37,10 +38,13 @@ import org.openqa.selenium.internal.Require;
  *
  * <p>Patterns have no wildcards. The characters {@code * ( ) { }} are reserved, and match literally
  * when escaped with a backslash. Anything a pattern cannot express can be checked inside the
- * handler.
+ * handler. A pattern that looks like it has other wildcards, such as {@code ?} or {@code [abc]}, is
+ * used as it is, and a hint is logged.
  */
 @Beta
 public final class UrlPattern {
+
+  private static final Logger LOG = Logger.getLogger(UrlPattern.class.getName());
 
   private static final String RESERVED = "*(){}";
   private static final Pattern SCHEME = Pattern.compile("^([a-zA-Z][a-zA-Z0-9+.-]*):");
@@ -50,6 +54,8 @@ public final class UrlPattern {
   private static final Pattern AUTHORITY =
       Pattern.compile(
           "^[^:]+://(?:[^/?#\\\\]*@)?(\\[[^]/?#\\\\]*]?[^:/?#\\\\]*|[^:/?#\\\\]*)(?::([^/?#\\\\]*))?");
+  private static final Pattern ESCAPED = Pattern.compile("\\\\.", Pattern.DOTALL);
+  private static final Pattern NOT_HOST = Pattern.compile("[ <>^|]");
   private static final Pattern IPV6 = Pattern.compile("\\[[0-9a-fA-F:.]+]");
   private static final Pattern NOT_PORT = Pattern.compile("[^0-9]");
   private static final int MAX_PORT = 65535;
@@ -98,12 +104,17 @@ public final class UrlPattern {
     // The browser ignores spaces at the end of a URL
     Matcher authority = AUTHORITY.matcher(url.trim());
     if (authority.find()) {
+      rejectIfFound("URL pattern host", pattern, NOT_HOST.matcher(authority.group(1)));
       rejectInvalidIpv6("URL pattern", pattern, authority.group(1));
       String port = authority.group(2);
       if (port != null && !port.isEmpty()) {
+        if (isFile(url.substring(0, url.indexOf(':')))) {
+          throw new IllegalArgumentException("A file URL pattern cannot have a port: " + pattern);
+        }
         rejectInvalidPort("URL pattern port", pattern, port);
       }
     }
+    hintIfUrlLooksLikeGlob(pattern);
     return new UrlPattern(pattern);
   }
 
@@ -183,6 +194,35 @@ public final class UrlPattern {
     return unescaped.toString();
   }
 
+  private static void hintIfUrlLooksLikeGlob(String pattern) {
+    String url = maskEscaped(pattern);
+    Matcher authority = AUTHORITY.matcher(url);
+    // The host is left out, as a user name and password can come before it
+    String afterHost = authority.find() ? url.substring(authority.end()) : url;
+    String[] pathAndQuery = afterHost.split("\\?", 2);
+    boolean oddQuery = pathAndQuery.length == 2 && pathAndQuery[1].indexOf('=') < 0;
+    if (afterHost.indexOf('[') >= 0 || oddQuery) {
+      logGlobHint(afterHost);
+    }
+  }
+
+  private static void logGlobHint(String value) {
+    LOG.info(
+        "URL pattern with '"
+            + value
+            + "' looks like it has wildcards, but URL patterns have no wildcards; it is matched as"
+            + " written");
+  }
+
+  // Escaping a character says that it is meant literally
+  private static String maskEscaped(String value) {
+    return ESCAPED.matcher(value).replaceAll("_");
+  }
+
+  private static boolean isFile(String protocol) {
+    return "file".equals(protocol.toLowerCase(Locale.ROOT));
+  }
+
   private static void rejectInvalidIpv6(String name, String value, String host) {
     if (host.indexOf('[') < 0 && host.indexOf(']') < 0) {
       return;
@@ -252,6 +292,7 @@ public final class UrlPattern {
     public Builder hostname(String hostname) {
       String unescaped = unescape("Hostname", Require.nonEmpty("Hostname", hostname));
       rejectIfFound("Hostname", hostname, NOT_HOSTNAME.matcher(unescaped));
+      rejectIfFound("Hostname", hostname, NOT_HOST.matcher(unescaped));
       rejectInvalidIpv6("Hostname", hostname, unescaped);
       // Only an IPv6 address has colons, and always in brackets
       if (!unescaped.startsWith("[") && unescaped.indexOf(':') >= 0) {
@@ -273,12 +314,23 @@ public final class UrlPattern {
     }
 
     /**
+     * @param port the port number
+     * @return this builder
+     */
+    public Builder port(int port) {
+      return port(String.valueOf(port));
+    }
+
+    /**
      * @param pathname the whole path
      * @return this builder
      */
     public Builder pathname(String pathname) {
       String unescaped = unescape("Pathname", Require.nonNull("Pathname", pathname));
       rejectIfFound("Pathname", pathname, NOT_PATHNAME.matcher(unescaped));
+      if (maskEscaped(pathname).indexOf('[') >= 0) {
+        logGlobHint(pathname);
+      }
       this.pathname = pathname;
       return this;
     }
@@ -296,14 +348,17 @@ public final class UrlPattern {
 
     /**
      * @return the pattern
-     * @throws IllegalArgumentException if a hostname is given for the {@code file} protocol
+     * @throws IllegalArgumentException if a hostname or port is given for the {@code file} protocol
      */
     public UrlPattern build() {
-      if (hostname != null
-          && protocol != null
-          && "file".equals(unescape("Protocol", protocol).toLowerCase(Locale.ROOT))) {
-        throw new IllegalArgumentException(
-            "A file URL pattern cannot have a hostname: " + hostname);
+      if (protocol != null && isFile(unescape("Protocol", protocol))) {
+        if (hostname != null) {
+          throw new IllegalArgumentException(
+              "A file URL pattern cannot have a hostname: " + hostname);
+        }
+        if (port != null) {
+          throw new IllegalArgumentException("A file URL pattern cannot have a port: " + port);
+        }
       }
       return new UrlPattern(this);
     }

@@ -22,6 +22,12 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatNoException;
 
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -77,7 +83,10 @@ class UrlPatternTest {
         "http://[::1]:99999/",
         "http://[::1",
         "http://[::1]a/",
-        "http://[example.com]/"
+        "http://[example.com]/",
+        "https://exa mple.com/",
+        "https://user@a<b.com/",
+        "file://localhost:80/"
       })
   void patternStringsWithAnInvalidHostOrPortAreRejected(String pattern) {
     assertThatIllegalArgumentException().isThrownBy(() -> UrlPattern.of(pattern));
@@ -150,7 +159,12 @@ class UrlPatternTest {
         "[::1]a",
         "[example.com]",
         "[1::2::3]",
-        "[127.0.0.1]"
+        "[127.0.0.1]",
+        "exa mple.com",
+        "a<b",
+        "a>b",
+        "a^b",
+        "a|b"
       })
   void invalidHostnamesAreRejected(String hostname) {
     assertThatIllegalArgumentException().isThrownBy(() -> UrlPattern.builder().hostname(hostname));
@@ -165,6 +179,48 @@ class UrlPatternTest {
   @ValueSource(strings = {"", "http", "-1", "65536", "99999999999"})
   void invalidPortsAreRejected(String port) {
     assertThatIllegalArgumentException().isThrownBy(() -> UrlPattern.builder().port(port));
+  }
+
+  @Test
+  void portCanBeANumber() {
+    assertThat(UrlPattern.builder().port(8443).build().getPort()).hasValue("8443");
+    assertThatIllegalArgumentException().isThrownBy(() -> UrlPattern.builder().port(-1));
+    assertThatIllegalArgumentException().isThrownBy(() -> UrlPattern.builder().port(65536));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "https://example.com/[abc].js",
+        "https://example.com/file?.js",
+        "https://example.com/orders?ids[]=1",
+        "data:application/json,[1]",
+        "https://user:secret@example.com/file?"
+      })
+  void patternStringsThatLookLikeWildcardsAreLogged(String pattern) {
+    assertThat(hintsFrom(() -> UrlPattern.of(pattern)))
+        .singleElement()
+        .asString()
+        .contains("no wildcards")
+        .doesNotContain("secret");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "https://example.com/orders",
+        "https://example.com/orders?id=1",
+        "https://example.com/\\[abc\\].js",
+        "http://[::1]:8080/"
+      })
+  void ordinaryPatternStringsAreNotLogged(String pattern) {
+    assertThat(hintsFrom(() -> UrlPattern.of(pattern))).isEmpty();
+  }
+
+  @Test
+  void pathnamesThatLookLikeWildcardsAreLogged() {
+    assertThat(hintsFrom(() -> UrlPattern.builder().pathname("/[abc].js"))).hasSize(1);
+    assertThat(hintsFrom(() -> UrlPattern.builder().pathname("/abc.js"))).isEmpty();
   }
 
   @ParameterizedTest
@@ -187,9 +243,38 @@ class UrlPatternTest {
   }
 
   @Test
-  void hostnameIsRejectedForFileUrls() {
-    UrlPattern.Builder builder = UrlPattern.builder().protocol("FILE").hostname("example.com");
+  void hostnameAndPortAreRejectedForFileUrls() {
+    UrlPattern.Builder hostname = UrlPattern.builder().protocol("FILE").hostname("example.com");
+    UrlPattern.Builder port = UrlPattern.builder().protocol("file").port(80);
 
-    assertThatIllegalArgumentException().isThrownBy(builder::build);
+    assertThatIllegalArgumentException().isThrownBy(hostname::build);
+    assertThatIllegalArgumentException().isThrownBy(port::build);
+  }
+
+  private static List<String> hintsFrom(Runnable action) {
+    List<String> messages = new ArrayList<>();
+    Handler handler =
+        new Handler() {
+          @Override
+          public void publish(LogRecord record) {
+            if (record.getLevel().equals(Level.INFO)) {
+              messages.add(record.getMessage());
+            }
+          }
+
+          @Override
+          public void flush() {}
+
+          @Override
+          public void close() {}
+        };
+    Logger logger = Logger.getLogger(UrlPattern.class.getName());
+    logger.addHandler(handler);
+    try {
+      action.run();
+    } finally {
+      logger.removeHandler(handler);
+    }
+    return messages;
   }
 }
