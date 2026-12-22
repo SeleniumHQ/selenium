@@ -50,6 +50,10 @@ class UrlPatternTest {
       strings = {
         "https://example.com",
         "http://[::1]:8080/",
+        "http://[::ffff:127.0.0.1]/",
+        "https://user:secret@example.com:65535/",
+        "https://example.com:/",
+        "https://example.com/a:99999?b=c:99999",
         "file:///tmp/page.html",
         "data:text/plain,hello",
         "https://example.com/a path"
@@ -61,6 +65,21 @@ class UrlPatternTest {
   @ParameterizedTest
   @ValueSource(strings = {"", "example.com", "/orders", "//example.com/", "https:", "https://?a=b"})
   void patternStringsThatAreNotAbsoluteUrlsAreRejected(String pattern) {
+    assertThatIllegalArgumentException().isThrownBy(() -> UrlPattern.of(pattern));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "https://example.com:99999/",
+        "https://example.com:port/",
+        "https://user:secret@example.com:99999",
+        "http://[::1]:99999/",
+        "http://[::1",
+        "http://[::1]a/",
+        "http://[example.com]/"
+      })
+  void patternStringsWithAnInvalidHostOrPortAreRejected(String pattern) {
     assertThatIllegalArgumentException().isThrownBy(() -> UrlPattern.of(pattern));
   }
 
@@ -113,13 +132,26 @@ class UrlPatternTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"", "https:", "ht tp"})
+  @ValueSource(strings = {"", "https:", "ht tp", "1https", "+http"})
   void invalidProtocolsAreRejected(String protocol) {
     assertThatIllegalArgumentException().isThrownBy(() -> UrlPattern.builder().protocol(protocol));
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"", "example.com/orders", "example.com:80", "a?b", "a#b"})
+  @ValueSource(
+      strings = {
+        "",
+        "example.com/orders",
+        "example.com:80",
+        "a?b",
+        "a#b",
+        "[::1",
+        "::1]",
+        "[::1]a",
+        "[example.com]",
+        "[1::2::3]",
+        "[127.0.0.1]"
+      })
   void invalidHostnamesAreRejected(String hostname) {
     assertThatIllegalArgumentException().isThrownBy(() -> UrlPattern.builder().hostname(hostname));
   }

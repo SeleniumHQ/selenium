@@ -17,7 +17,9 @@
 
 package org.openqa.selenium.network;
 
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -44,7 +46,12 @@ public final class UrlPattern {
   private static final Pattern SCHEME = Pattern.compile("^([a-zA-Z][a-zA-Z0-9+.-]*):");
   private static final Pattern SPECIAL_SCHEME_WITHOUT_HOST =
       Pattern.compile("^(https?|wss?|ftp):[/\\\\]*([?#].*)?$", Pattern.CASE_INSENSITIVE);
-  private static final Pattern BRACKETED = Pattern.compile("\\[[^]]*]");
+  // The host and the port of a URL, after any user name and password
+  private static final Pattern AUTHORITY =
+      Pattern.compile(
+          "^[^:]+://(?:[^/?#\\\\]*@)?(\\[[^]/?#\\\\]*]?[^:/?#\\\\]*|[^:/?#\\\\]*)(?::([^/?#\\\\]*))?");
+  private static final Pattern IPV6 = Pattern.compile("\\[[0-9a-fA-F:.]+]");
+  private static final Pattern NOT_PORT = Pattern.compile("[^0-9]");
   private static final int MAX_PORT = 65535;
 
   private final @Nullable String pattern;
@@ -77,8 +84,8 @@ public final class UrlPattern {
    *
    * @param pattern the pattern string, passed to the browser as given
    * @return the pattern
-   * @throws IllegalArgumentException if the pattern is not an absolute URL, or has an unescaped
-   *     reserved character
+   * @throws IllegalArgumentException if the pattern is not an absolute URL, has an invalid port or
+   *     IPv6 address, or has an unescaped reserved character
    */
   public static UrlPattern of(String pattern) {
     Require.nonNull("URL pattern", pattern);
@@ -87,6 +94,15 @@ public final class UrlPattern {
       throw new IllegalArgumentException(
           "URL pattern must be an absolute URL; use UrlPattern.builder() to match by component: "
               + pattern);
+    }
+    // The browser ignores spaces at the end of a URL
+    Matcher authority = AUTHORITY.matcher(url.trim());
+    if (authority.find()) {
+      rejectInvalidIpv6("URL pattern", pattern, authority.group(1));
+      String port = authority.group(2);
+      if (port != null && !port.isEmpty()) {
+        rejectInvalidPort("URL pattern port", pattern, port);
+      }
     }
     return new UrlPattern(pattern);
   }
@@ -167,12 +183,43 @@ public final class UrlPattern {
     return unescaped.toString();
   }
 
+  private static void rejectInvalidIpv6(String name, String value, String host) {
+    if (host.indexOf('[') < 0 && host.indexOf(']') < 0) {
+      return;
+    }
+    try {
+      if (IPV6.matcher(host).matches()) {
+        // An address in brackets is only parsed, never looked up
+        InetAddress.getByName(host);
+        return;
+      }
+    } catch (UnknownHostException e) {
+      // Rejected below
+    }
+    throw new IllegalArgumentException(name + " has an invalid IPv6 address: " + value);
+  }
+
+  private static void rejectInvalidPort(String name, String value, String port) {
+    rejectIfFound(name, value, NOT_PORT.matcher(port));
+    String digits = port.replaceFirst("^0+(?=.)", "");
+    if (digits.length() > 5 || Integer.parseInt(digits) > MAX_PORT) {
+      throw new IllegalArgumentException(name + " must be at most " + MAX_PORT + ": " + value);
+    }
+  }
+
+  private static void rejectIfFound(String name, String value, Matcher invalid) {
+    if (invalid.find()) {
+      throw new IllegalArgumentException(
+          String.format("%s cannot contain '%s': %s", name, invalid.group(), value));
+    }
+  }
+
   /** Builds a pattern from URL components. Each value is passed to the browser as given. */
   public static final class Builder {
 
     private static final Pattern NOT_PROTOCOL = Pattern.compile("[^a-zA-Z0-9+.-]");
-    private static final Pattern NOT_HOSTNAME = Pattern.compile("[/?#:]");
-    private static final Pattern NOT_PORT = Pattern.compile("[^0-9]");
+    private static final Pattern STARTS_WITH_LETTER = Pattern.compile("^[a-zA-Z]");
+    private static final Pattern NOT_HOSTNAME = Pattern.compile("[/?#]");
     private static final Pattern NOT_PATHNAME = Pattern.compile("[?#]");
     private static final Pattern NOT_SEARCH = Pattern.compile("#");
 
@@ -191,6 +238,9 @@ public final class UrlPattern {
     public Builder protocol(String protocol) {
       String unescaped = unescape("Protocol", Require.nonEmpty("Protocol", protocol));
       rejectIfFound("Protocol", protocol, NOT_PROTOCOL.matcher(unescaped));
+      if (!STARTS_WITH_LETTER.matcher(unescaped).find()) {
+        throw new IllegalArgumentException("Protocol must start with a letter: " + protocol);
+      }
       this.protocol = protocol;
       return this;
     }
@@ -201,9 +251,12 @@ public final class UrlPattern {
      */
     public Builder hostname(String hostname) {
       String unescaped = unescape("Hostname", Require.nonEmpty("Hostname", hostname));
-      // The colons of an IPv6 address are allowed inside its brackets.
-      String outsideBrackets = BRACKETED.matcher(unescaped).replaceAll("");
-      rejectIfFound("Hostname", hostname, NOT_HOSTNAME.matcher(outsideBrackets));
+      rejectIfFound("Hostname", hostname, NOT_HOSTNAME.matcher(unescaped));
+      rejectInvalidIpv6("Hostname", hostname, unescaped);
+      // Only an IPv6 address has colons, and always in brackets
+      if (!unescaped.startsWith("[") && unescaped.indexOf(':') >= 0) {
+        throw new IllegalArgumentException("Hostname cannot contain ':': " + hostname);
+      }
       this.hostname = hostname;
       return this;
     }
@@ -214,11 +267,7 @@ public final class UrlPattern {
      */
     public Builder port(String port) {
       String unescaped = unescape("Port", Require.nonEmpty("Port", port));
-      rejectIfFound("Port", port, NOT_PORT.matcher(unescaped));
-      String digits = unescaped.replaceFirst("^0+(?=.)", "");
-      if (digits.length() > 5 || Integer.parseInt(digits) > MAX_PORT) {
-        throw new IllegalArgumentException("Port must be at most " + MAX_PORT + ": " + port);
-      }
+      rejectInvalidPort("Port", port, unescaped);
       this.port = port;
       return this;
     }
@@ -257,13 +306,6 @@ public final class UrlPattern {
             "A file URL pattern cannot have a hostname: " + hostname);
       }
       return new UrlPattern(this);
-    }
-
-    private static void rejectIfFound(String name, String value, Matcher invalid) {
-      if (invalid.find()) {
-        throw new IllegalArgumentException(
-            String.format("%s cannot contain '%s': %s", name, invalid.group(), value));
-      }
     }
   }
 }
