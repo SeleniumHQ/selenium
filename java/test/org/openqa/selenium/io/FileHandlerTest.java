@@ -18,17 +18,23 @@
 package org.openqa.selenium.io;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.abort;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Random;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 @Tag("UnitTests")
 class FileHandlerTest {
+
+  @TempDir Path tempDir;
 
   @Test
   void testFileCopy() throws IOException {
@@ -45,6 +51,37 @@ class FileHandlerTest {
     } finally {
       tmpFile.delete();
       newFile.delete();
+    }
+  }
+
+  @Test
+  void deleteDoesNotFollowSymbolicLinks() throws IOException {
+    Path linked = Files.createDirectory(tempDir.resolve("linked"));
+    Path linkedFile = Files.writeString(linked.resolve("file.txt"), "keep me");
+    Path toDelete = Files.createDirectory(tempDir.resolve("toDelete"));
+    createSymbolicLink(toDelete.resolve("link"), linked);
+
+    assertThat(FileHandler.delete(toDelete.toFile())).isTrue();
+
+    assertThat(toDelete).doesNotExist();
+    assertThat(linkedFile).exists();
+  }
+
+  @Test
+  void deleteRemovesBrokenSymbolicLinks() throws IOException {
+    Path toDelete = Files.createDirectory(tempDir.resolve("toDelete"));
+    createSymbolicLink(toDelete.resolve("link"), tempDir.resolve("missing"));
+
+    assertThat(FileHandler.delete(toDelete.toFile())).isTrue();
+
+    assertThat(toDelete).doesNotExist();
+  }
+
+  private void createSymbolicLink(Path link, Path target) {
+    try {
+      Files.createSymbolicLink(link, target);
+    } catch (IOException e) {
+      abort("Creating symbolic links on Windows needs extra privileges: " + e);
     }
   }
 
