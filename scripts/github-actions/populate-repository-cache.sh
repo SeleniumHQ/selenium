@@ -29,6 +29,6 @@ bazel build "${flags[@]}" --build_tests_only \
   //java/test/... '//py:*' //rb/spec/... //rust/tests/... '//javascript/selenium-webdriver:*' //dotnet/test/...
 # Format and lint jobs run only on Linux x64, and --build_tests_only above skips these
 if [[ "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 ]]; then
-  bazel build "${flags[@]}" //:buildifier //py:ruff-format //scripts:google-java-format //py:mypy //py:sphinx-autogen \
+  bazel build "${flags[@]}" //:buildifier //py:ruff-format //scripts:google-java-format //py:mypy \
     //py:docs @multitool//tools/shellcheck @multitool//tools/actionlint
 fi
