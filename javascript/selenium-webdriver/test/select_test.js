@@ -175,6 +175,22 @@ suite(
         }
       })
 
+      it('Should deselect options right after creating the select', async function () {
+        await driver.get(Pages.formPage)
+
+        const element = await driver.findElement(By.name(multiSelectValues1['name']))
+        await new Select(element).deselectByVisibleText('Eggs')
+        await new Select(element).deselectByValue('sausages')
+        assert.deepEqual(await new Select(element).getAllSelectedOptions(), [])
+
+        await new Select(element).selectByIndex(1)
+        await new Select(element).deselectByIndex(1)
+        assert.deepEqual(await new Select(element).getAllSelectedOptions(), [])
+
+        const single = await driver.findElement(By.name(singleSelectValues1['name']))
+        assert.strictEqual(await new Select(single).isMultiple(), false)
+      })
+
       it('Should raise exception select by value single disabled', async function () {
         await driver.get(Pages.formPage)
 
