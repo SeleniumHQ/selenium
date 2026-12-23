@@ -1,6 +1,6 @@
 # 17776. The script and logging async/event API is defined on `driver.script`
 
-- Status: Proposed
+- Status: Accepted
 - Discussion: https://github.com/SeleniumHQ/selenium/pull/17776
 
 ## Context
