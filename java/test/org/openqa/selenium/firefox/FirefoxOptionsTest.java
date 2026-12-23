@@ -465,6 +465,52 @@ class FirefoxOptionsTest {
   }
 
   @Test
+  void copyingOptionsKeepsAndroidOptions() {
+    FirefoxOptions original = androidOptions();
+
+    assertThat(new FirefoxOptions(original)).isEqualTo(original);
+  }
+
+  @Test
+  void convertingFromCapabilitiesKeepsAndroidOptions() {
+    FirefoxOptions original = androidOptions();
+
+    assertThat(new FirefoxOptions(new ImmutableCapabilities(original))).isEqualTo(original);
+  }
+
+  @Test
+  void convertingFromCapabilitiesKeepsLogLevel() {
+    FirefoxOptions original = new FirefoxOptions().setLogLevel(DEBUG);
+
+    assertThat(new FirefoxOptions(new ImmutableCapabilities(original))).isEqualTo(original);
+  }
+
+  @Test
+  void mergingOptionsKeepsAndroidOptions() {
+    FirefoxOptions original = androidOptions();
+
+    assertThat(original.merge(new ImmutableCapabilities())).isEqualTo(original);
+    assertThat(new FirefoxOptions().merge(original)).isEqualTo(original);
+    assertThat(new FirefoxOptions().merge(new ImmutableCapabilities(original))).isEqualTo(original);
+  }
+
+  @Test
+  void mergingOptionsPrefersAndroidOptionsOfTheArgument() {
+    FirefoxOptions merged =
+        androidOptions().merge(new FirefoxOptions().setAndroidPackage("org.mozilla.fenix"));
+
+    assertThat(merged).isEqualTo(androidOptions().setAndroidPackage("org.mozilla.fenix"));
+  }
+
+  private static FirefoxOptions androidOptions() {
+    return new FirefoxOptions()
+        .setAndroidPackage("org.mozilla.firefox")
+        .setAndroidActivity("org.mozilla.firefox.App")
+        .setAndroidDeviceSerialNumber("emulator-5554")
+        .setAndroidIntentArguments(List.of("-d", "about:blank"));
+  }
+
+  @Test
   void firefoxOptionsShouldEqualEquivalentImmutableCapabilities() {
     FirefoxOptions options =
         new FirefoxOptions().addArguments("hello", "-headless").setPageLoadStrategy(EAGER);
