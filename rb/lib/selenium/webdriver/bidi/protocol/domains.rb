@@ -64,6 +64,10 @@ module Selenium
             @bidi_web_extension ||= bidi_domain(:WebExtension)
           end
 
+          def bidi_digital_credentials
+            @bidi_digital_credentials ||= bidi_domain(:DigitalCredentials)
+          end
+
           def bidi_permissions
             @bidi_permissions ||= bidi_domain(:Permissions)
           end
@@ -74,10 +78,6 @@ module Selenium
 
           def bidi_bluetooth
             @bidi_bluetooth ||= bidi_domain(:Bluetooth)
-          end
-
-          def bidi_digital_credentials
-            @bidi_digital_credentials ||= bidi_domain(:DigitalCredentials)
           end
 
           def bidi_moz_debugging
