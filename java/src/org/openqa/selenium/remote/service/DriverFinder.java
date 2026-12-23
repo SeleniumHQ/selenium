@@ -17,14 +17,18 @@
 
 package org.openqa.selenium.remote.service;
 
+import static org.openqa.selenium.remote.CapabilityType.BROWSER_VERSION;
+
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
 import org.openqa.selenium.Capabilities;
+import org.openqa.selenium.MutableCapabilities;
 import org.openqa.selenium.Proxy;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.internal.Require;
@@ -88,6 +92,40 @@ public class DriverFinder {
   public boolean hasBrowserPath() {
     String browserPath = result.getBrowserPath();
     return browserPath != null && !browserPath.isEmpty();
+  }
+
+  /**
+   * Returns the capabilities for a single local session, leaving the options used for driver
+   * discovery untouched.
+   *
+   * @param browserOptionsKey the vendor capability containing the browser options
+   * @return the session capabilities with the resolved browser binary, when one was found
+   */
+  public Capabilities getSessionCapabilities(String browserOptionsKey) {
+    String browserPath = getBrowserPath();
+    if (browserPath == null || browserPath.isEmpty()) {
+      return options;
+    }
+
+    MutableCapabilities sessionCapabilities = new MutableCapabilities(options);
+    @SuppressWarnings("unchecked")
+    Map<String, Object> originalBrowserOptions =
+        (Map<String, Object>) sessionCapabilities.getCapability(browserOptionsKey);
+    Map<String, Object> browserOptions =
+        originalBrowserOptions == null ? new HashMap<>() : new HashMap<>(originalBrowserOptions);
+    browserOptions.put("binary", browserPath);
+    sessionCapabilities.setCapability(browserOptionsKey, browserOptions);
+
+    String requestedVersion = options.getBrowserVersion();
+    if (!requestedVersion.isEmpty()) {
+      LOG.fine(() ->
+          String.format(
+              "Omitting browserVersion '%s' from the new session because the Selenium Manager"
+                  + " browser binary determines the version",
+              requestedVersion));
+    }
+    sessionCapabilities.setCapability(BROWSER_VERSION, (Object) null);
+    return sessionCapabilities;
   }
 
   private Result getBinaryPaths() {
