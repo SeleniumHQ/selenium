@@ -19,9 +19,11 @@ package org.openqa.selenium.remote;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
@@ -32,6 +34,7 @@ import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.bidi.network.AddInterceptParameters;
 import org.openqa.selenium.bidi.network.BytesValue;
 import org.openqa.selenium.bidi.network.ContinueRequestParameters;
+import org.openqa.selenium.bidi.network.ContinueResponseParameters;
 import org.openqa.selenium.bidi.network.Header;
 import org.openqa.selenium.bidi.network.InterceptPhase;
 import org.openqa.selenium.bidi.network.RequestData;
@@ -50,17 +53,37 @@ class RemoteNetwork implements Network {
 
   private final AtomicLong callBackId = new AtomicLong(1);
 
+  private final Set<InterceptPhase> listening = EnumSet.noneOf(InterceptPhase.class);
+
+  private final Set<InterceptPhase> intercepting = EnumSet.noneOf(InterceptPhase.class);
+
   public RemoteNetwork(WebDriver driver) {
     this.network = new org.openqa.selenium.bidi.module.Network(driver);
-
-    interceptAuthTraffic();
-    interceptRequest();
   }
 
-  private void interceptAuthTraffic() {
-    this.network.addIntercept(new AddInterceptParameters(InterceptPhase.AUTH_REQUIRED));
+  // An intercept pauses all matching traffic. It is only added once there is a handler for it, and
+  // after the listener, as nothing else would let the paused traffic go on.
+  private synchronized void startIntercepting(InterceptPhase phase, Runnable addListener) {
+    if (!listening.contains(phase)) {
+      addListener.run();
+      listening.add(phase);
+    }
+    if (!intercepting.contains(phase)) {
+      network.addIntercept(new AddInterceptParameters(phase));
+      intercepting.add(phase);
+    }
+  }
 
+  void startInterceptingResponses() {
+    startIntercepting(InterceptPhase.RESPONSE_STARTED, this::continueResponses);
+  }
+
+  private void handleAuthTraffic() {
     network.onAuthRequired(responseDetails -> {
+      if (!responseDetails.isBlocked()) {
+        return;
+      }
+
       String requestId = responseDetails.getRequest().getRequestId();
 
       URI uri = URI.create(responseDetails.getRequest().getUrl());
@@ -81,10 +104,12 @@ class RemoteNetwork implements Network {
         .findFirst();
   }
 
-  private void interceptRequest() {
-    this.network.addIntercept(new AddInterceptParameters(InterceptPhase.BEFORE_REQUEST_SENT));
-
+  private void handleRequests() {
     this.network.onBeforeRequestSent(beforeRequestSent -> {
+      if (!beforeRequestSent.isBlocked()) {
+        return;
+      }
+
       String requestId = beforeRequestSent.getRequest().getRequestId();
       URI uri = URI.create(beforeRequestSent.getRequest().getUrl());
 
@@ -135,6 +160,15 @@ class RemoteNetwork implements Network {
     });
   }
 
+  private void continueResponses() {
+    this.network.onResponseStarted(responseDetails -> {
+      if (responseDetails.isBlocked()) {
+        network.continueResponse(
+            new ContinueResponseParameters(responseDetails.getRequest().getRequestId()));
+      }
+    });
+  }
+
   private Optional<UnaryOperator<HttpRequest>> getRequestHandler(URI uri) {
     return requestHandlers.values().stream()
         .filter(requestDetails -> requestDetails.getFilter().test(uri))
@@ -152,7 +186,14 @@ class RemoteNetwork implements Network {
       Predicate<URI> filter, UsernameAndPassword usernameAndPassword) {
     long id = this.callBackId.incrementAndGet();
 
+    // Added first, so that it is there for the first login prompt that is paused
     authHandlers.put(id, new AuthDetails(filter, usernameAndPassword));
+    try {
+      startIntercepting(InterceptPhase.AUTH_REQUIRED, this::handleAuthTraffic);
+    } catch (RuntimeException e) {
+      authHandlers.remove(id);
+      throw e;
+    }
     return id;
   }
 
@@ -170,7 +211,14 @@ class RemoteNetwork implements Network {
   public long addRequestHandler(Predicate<URI> filter, UnaryOperator<HttpRequest> handler) {
     long id = this.callBackId.incrementAndGet();
 
+    // Added first, so that it is there for the first request that is paused
     requestHandlers.put(id, new RequestDetails(filter, handler));
+    try {
+      startIntercepting(InterceptPhase.BEFORE_REQUEST_SENT, this::handleRequests);
+    } catch (RuntimeException e) {
+      requestHandlers.remove(id);
+      throw e;
+    }
     return id;
   }
 

@@ -24,8 +24,10 @@ import static org.openqa.selenium.remote.http.Contents.utf8String;
 
 import java.net.URI;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.bidi.module.Network;
@@ -174,6 +176,67 @@ class WebNetworkTest extends JupiterTestBase {
 
     assertThatExceptionOfType(UnhandledAlertException.class)
         .isThrownBy(() -> driver.findElement(By.tagName("h1")));
+  }
+
+  @Test
+  @NeedsFreshDriver
+  void requestsAreNotPausedWithoutARequestHandler() throws Exception {
+    CompletableFuture<Boolean> paused = new CompletableFuture<>();
+    page = appServer.whereIs("simpleTest.html");
+
+    try (Network network = new Network(driver)) {
+      network.onBeforeRequestSent(event -> {
+        if (event.getRequest().getUrl().equals(page)) {
+          paused.complete(event.isBlocked());
+        }
+      });
+
+      ((RemoteWebDriver) driver)
+          .network()
+          .addAuthenticationHandler(new UsernameAndPassword("test", "test"));
+      driver.get(page);
+
+      assertThat(paused.get(10, TimeUnit.SECONDS)).isFalse();
+    }
+  }
+
+  @Test
+  @NeedsFreshDriver
+  @Ignore(Browser.CHROME)
+  @Ignore(Browser.EDGE)
+  void requestsSentWhileAHandlerIsAddedAreNotLost() {
+    AtomicInteger paused = new AtomicInteger();
+    AtomicInteger handled = new AtomicInteger();
+    driver.get(appServer.whereIs("simpleTest.html"));
+
+    try (Network network = new Network(driver)) {
+      network.onBeforeRequestSent(event -> {
+        if (event.isBlocked()) {
+          paused.incrementAndGet();
+        }
+      });
+      JavascriptExecutor js = (JavascriptExecutor) driver;
+      js.executeScript(
+          "window.pending = 0;"
+              + "window.timer = setInterval(() => {"
+              + "  window.pending++;"
+              + "  fetch(location.href, {cache: 'no-store'}).finally(() => window.pending--);"
+              + "}, 1);");
+
+      ((RemoteWebDriver) driver)
+          .network()
+          .addRequestHandler(
+              uri -> true,
+              request -> {
+                handled.incrementAndGet();
+                return request;
+              });
+      js.executeScript("clearInterval(window.timer);");
+
+      wait.until(d -> js.executeScript("return window.pending;").equals(0L));
+      assertThat(paused).hasPositiveValue();
+      assertThat(handled).hasValue(paused.get());
+    }
   }
 
   @Test

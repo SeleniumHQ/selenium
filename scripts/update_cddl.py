@@ -6,7 +6,8 @@ package; they are extracted from the edited specs and committed to the
 webref commit plus a sha256 for the ``-all`` (union) CDDL file and the ``dfns``
 definition index of each merged spec so the Bazel build fetches them
 reproducibly. The per-end ``-local``/``-remote`` splits are skipped: generation
-merges the union, so only the ``-all`` files are consumed.
+merges the union, so only the ``-all`` files are consumed. A spec that webref does
+not split into modules has one unnamed file instead, which is pinned in its place.
 
 Which specs are merged is not a list kept here. It is WebDriver BiDi itself plus
 every spec linked from the "External specifications" section of the rendered
@@ -235,13 +236,22 @@ def resolve_specs(webref_commit, urls):
             raise RuntimeError(f"Expected one webref spec for {url}, found {len(matches)}")
         entries.append(matches[0])
 
-    specs = []
-    for entry in entries:
-        extracts = [extract["file"] for extract in entry.get("cddl", []) if extract["name"] == "all"]
-        if len(extracts) != 1:
-            raise RuntimeError(f"{entry['shortname']} has no single 'all' CDDL extract in webref: {entry.get('cddl')}")
-        specs.append((entry["shortname"], Path(extracts[0]).name))
-    return specs
+    return [(entry["shortname"], Path(union_cddl_file(entry)).name) for entry in entries]
+
+
+def union_cddl_file(entry):
+    """The webref CDDL file holding all of a spec's definitions.
+
+    Reffy splits out an "all" union only when the rendered spec marks CDDL blocks with modules, which Bikeshed
+    8.0.3+ strips (https://github.com/speced/bikeshed/pull/3349); such a spec has one unnamed extract instead.
+    """
+    extracts = entry.get("cddl", [])
+    unions = [extract["file"] for extract in extracts if extract["name"] == "all"]
+    if len(unions) == 1:
+        return unions[0]
+    if len(extracts) == 1 and extracts[0]["name"] == "":
+        return extracts[0]["file"]
+    raise RuntimeError(f"{entry['shortname']} has no 'all' or single unnamed CDDL extract in webref: {extracts}")
 
 
 def repo_names(shortname):

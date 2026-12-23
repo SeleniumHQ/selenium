@@ -1,0 +1,14 @@
+load("//java:defs.bzl", "artifact", "java_library")
+
+java_library(
+    name = "network",
+    srcs = glob(["*.java"]),
+    visibility = [
+        "//java/src/org/openqa/selenium/remote:__pkg__",
+        "//java/test/org/openqa/selenium/network:__pkg__",
+    ],
+    deps = [
+        "//java/src/org/openqa/selenium:core",
+        artifact("org.jspecify:jspecify"),
+    ],
+)
