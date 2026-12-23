@@ -318,10 +318,17 @@ pub trait SeleniumManager {
             browser_version
         ));
 
-        // Checking if browser version already in expected location
         let browser_binary_path = self.get_browser_binary_path(original_browser_version)?;
-        if browser_binary_path.exists() {
-            let location_note = if WINDOWS.is(self.get_os()) && self.is_edge() {
+        let system_edge = WINDOWS.is(self.get_os()) && self.is_edge();
+        let mut browser_ready = browser_binary_path.exists();
+        if browser_ready && !system_edge {
+            // The executable can appear before the rest of the archive has been copied.
+            let browser_path_in_cache = self.get_browser_path_in_cache()?;
+            Lock::wait_for_existing(self.get_logger(), &browser_path_in_cache)?;
+            browser_ready = browser_binary_path.exists();
+        }
+        if browser_ready {
+            let location_note = if system_edge {
                 " (Edge uses system path, not cache)"
             } else {
                 ""
@@ -346,7 +353,7 @@ pub trait SeleniumManager {
         }
 
         // Browser not available, download it
-        if WINDOWS.is(self.get_os()) && self.is_edge() && !self.is_windows_admin() {
+        if system_edge && !self.is_windows_admin() {
             return Err(anyhow!(format_one_arg(
                 NOT_ADMIN_FOR_EDGE_INSTALLER_ERR_MSG,
                 self.get_browser_name(),
@@ -369,7 +376,7 @@ pub trait SeleniumManager {
 
         let browser_url = self.get_browser_url_for_download(original_browser_version)?;
         // Edge on Windows: MSI installs to system path, not cache
-        let install_note = if WINDOWS.is(self.get_os()) && self.is_edge() {
+        let install_note = if system_edge {
             " (will install to system path via MSI)"
         } else {
             ""
@@ -1913,6 +1920,46 @@ mod tests {
         let escaped = manager.get_escaped_path(folder.to_string_lossy().to_string());
 
         assert_eq!(escaped, manager.canonicalize_path(folder));
+    }
+
+    #[test]
+    fn download_browser_waits_for_an_installing_cached_browser() {
+        let tmp = tempfile::tempdir().unwrap();
+        let version = "157.0.8103.78";
+        let mut manager = ChromeManager::new().unwrap();
+        manager.set_os("linux".to_string());
+        manager.set_arch("x64".to_string());
+        manager.set_cache_path(path_to_string(tmp.path()));
+        manager.set_browser_version(version.to_string());
+
+        let install_path = manager.get_browser_path_in_cache().unwrap();
+        let browser_path = manager.get_browser_binary_path(version).unwrap();
+        let resource_path = install_path.join("resources.pak");
+        let mut writer = Lock::acquire(&Logger::new(), &install_path, None).unwrap();
+        fs::write(&browser_path, b"browser binary").unwrap();
+
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (result_tx, result_rx) = std::sync::mpsc::channel();
+        let expected_resource = resource_path.clone();
+        let reader = thread::spawn(move || {
+            started_tx.send(()).unwrap();
+            let path = manager.download_browser(version).unwrap();
+            let has_resource = expected_resource.is_file();
+            result_tx.send((path, has_resource)).unwrap();
+        });
+
+        started_rx.recv().unwrap();
+        let early_result = result_rx.recv_timeout(Duration::from_millis(500));
+        fs::write(resource_path, b"browser resource").unwrap();
+        writer.release();
+        reader.join().unwrap();
+
+        assert!(matches!(
+            early_result,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        ));
+        assert_eq!(result_rx.recv().unwrap(), (Some(browser_path), true));
+        assert!(!install_path.join("sm.lock").exists());
     }
 
     #[test]
