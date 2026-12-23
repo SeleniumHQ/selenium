@@ -261,7 +261,7 @@ public class FirefoxOptions extends AbstractDriverOptions<FirefoxOptions> {
 
   public FirefoxOptions setAndroidIntentArguments(List<String> args) {
     Require.nonNull("Android intent arguments", args);
-    return setFirefoxOption(Keys.ANDROID_INTENT_ARGUMENTS, args);
+    return setFirefoxOption(Keys.ANDROID_INTENT_ARGUMENTS, List.copyOf(args));
   }
 
   private FirefoxOptions setFirefoxOption(Keys key, Object value) {

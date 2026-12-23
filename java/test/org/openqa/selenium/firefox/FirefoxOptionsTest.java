@@ -37,6 +37,7 @@ import static org.openqa.selenium.remote.CapabilityType.PAGE_LOAD_STRATEGY;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -500,6 +501,17 @@ class FirefoxOptionsTest {
         androidOptions().merge(new FirefoxOptions().setAndroidPackage("org.mozilla.fenix"));
 
     assertThat(merged).isEqualTo(androidOptions().setAndroidPackage("org.mozilla.fenix"));
+  }
+
+  @Test
+  void changingTheListOfIntentArgumentsDoesNotChangeTheOptions() {
+    List<String> args = new ArrayList<>(List.of("-d", "about:blank"));
+    FirefoxOptions options = new FirefoxOptions().setAndroidIntentArguments(args);
+
+    args.add("--ez");
+
+    assertThat(options)
+        .isEqualTo(new FirefoxOptions().setAndroidIntentArguments(List.of("-d", "about:blank")));
   }
 
   private static FirefoxOptions androidOptions() {
