@@ -87,14 +87,21 @@ public class FileHandler {
     return fileName.endsWith(".zip") || fileName.endsWith(".xpi");
   }
 
+  /** Deletes a file or a whole directory. Symbolic links are removed, but never followed. */
   public static boolean delete(File toDelete) {
+    if (Files.isSymbolicLink(toDelete.toPath())) {
+      return toDelete.delete();
+    }
+
     boolean deleted = true;
 
     if (toDelete.isDirectory()) {
       File[] children = toDelete.listFiles();
       if (children != null) {
         for (File child : children) {
-          deleted &= child.canWrite() && delete(child);
+          // canWrite() checks the target of a link, so it is always false for a broken one
+          boolean canDelete = Files.isSymbolicLink(child.toPath()) || child.canWrite();
+          deleted &= canDelete && delete(child);
         }
       }
     }
