@@ -30,6 +30,7 @@ from selenium.webdriver.common._bidi.emulation import (
     ScreenOrientation,
     ScreenOrientationNatural,
     ScreenOrientationType,
+    TextLayoutMode,
 )
 from selenium.webdriver.common._bidi.permissions import PermissionDescriptor, Permissions, PermissionState
 from selenium.webdriver.common._bidi.script import ContextTarget, Script
@@ -405,6 +406,15 @@ def test_set_screen_orientation_override_with_user_contexts(driver, pages, natur
             BrowsingContext(driver).close(context=context_id)
     finally:
         Browser(driver).remove_user_context(user_context=user_context)
+
+
+@pytest.mark.xfail_firefox(reason="Firefox returns unknown command for emulation.setTextLayoutModeOverride")
+def test_set_text_layout_mode_override_with_contexts(driver):
+    context_id = driver.current_window_handle
+    emulation = Emulation(driver)
+
+    assert emulation.set_text_layout_mode_override(text_layout_mode=TextLayoutMode.MOBILE, contexts=[context_id]) == {}
+    assert emulation.set_text_layout_mode_override(text_layout_mode=None, contexts=[context_id]) == {}
 
 
 def test_set_user_agent_override_with_contexts(driver, pages):
