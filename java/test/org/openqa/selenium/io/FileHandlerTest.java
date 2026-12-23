@@ -80,8 +80,8 @@ class FileHandlerTest {
   private void createSymbolicLink(Path link, Path target) {
     try {
       Files.createSymbolicLink(link, target);
-    } catch (IOException e) {
-      abort("Creating symbolic links on Windows needs extra privileges: " + e);
+    } catch (IOException | UnsupportedOperationException e) {
+      abort("Unable to create symbolic links here: " + e);
     }
   }
 
