@@ -738,6 +738,15 @@
       "specHref": "https://w3c.github.io/webdriver-bidi/#command-webExtension-uninstall"
     },
     {
+      "domain": "digitalCredentials",
+      "method": "digitalCredentials.setVirtualWalletBehavior",
+      "name": "setVirtualWalletBehavior",
+      "params": {
+        "ref": "digitalCredentials.SetVirtualWalletBehaviorParameters"
+      },
+      "result": null
+    },
+    {
       "domain": "permissions",
       "method": "permissions.setPermission",
       "name": "setPermission",
@@ -860,15 +869,6 @@
       "name": "simulateDescriptorResponse",
       "params": {
         "ref": "bluetooth.SimulateDescriptorResponseParameters"
-      },
-      "result": null
-    },
-    {
-      "domain": "digitalCredentials",
-      "method": "digitalCredentials.setVirtualWalletBehavior",
-      "name": "setVirtualWalletBehavior",
-      "params": {
-        "ref": "digitalCredentials.SetVirtualWalletBehaviorParameters"
       },
       "result": null
     }
@@ -15127,6 +15127,13 @@
       "outbound": true,
       "inbound": false
     },
+    "DigitalCredentialsCommand": {
+      "kind": "alias",
+      "type": {
+        "ref": "digitalCredentials.SetVirtualWalletBehavior"
+      },
+      "specHref": "https://w3c-fedid.github.io/digital-credentials/#cddl-type-digitalcredentialscommand"
+    },
     "digitalCredentials.SetVirtualWalletBehavior": {
       "kind": "record",
       "fields": [
@@ -16929,13 +16936,6 @@
       "specHref": "https://w3c.github.io/webdriver-bidi/#cddl-type-browsingcontextcontextcreatedparameters",
       "outbound": false,
       "inbound": true
-    },
-    "DigitalCredentialsCommand": {
-      "kind": "alias",
-      "type": {
-        "ref": "digitalCredentials.SetVirtualWalletBehavior"
-      },
-      "specHref": "https://w3c-fedid.github.io/digital-credentials/#cddl-type-digitalcredentialscommand"
     },
     "network.ResponseData": {
       "kind": "record",

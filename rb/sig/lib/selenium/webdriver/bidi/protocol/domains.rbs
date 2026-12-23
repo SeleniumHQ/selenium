@@ -45,13 +45,13 @@ module Selenium
 
           @bidi_web_extension: WebExtension
 
+          @bidi_digital_credentials: DigitalCredentials
+
           @bidi_permissions: Permissions
 
           @bidi_user_agent_client_hints: UserAgentClientHints
 
           @bidi_bluetooth: Bluetooth
-
-          @bidi_digital_credentials: DigitalCredentials
 
           @bidi_moz_debugging: MozDebugging
 
@@ -79,13 +79,13 @@ module Selenium
 
           def bidi_web_extension: () -> WebExtension
 
+          def bidi_digital_credentials: () -> DigitalCredentials
+
           def bidi_permissions: () -> Permissions
 
           def bidi_user_agent_client_hints: () -> UserAgentClientHints
 
           def bidi_bluetooth: () -> Bluetooth
-
-          def bidi_digital_credentials: () -> DigitalCredentials
 
           def bidi_moz_debugging: () -> MozDebugging
 
