@@ -21,7 +21,7 @@ import pytest
 
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.bidi.browsing_context import ReadinessState
-from selenium.webdriver.common.bidi.network import Request, Response
+from selenium.webdriver.common.bidi.network import Network, Request, Response
 from selenium.webdriver.common.by import By
 
 
@@ -505,3 +505,61 @@ def test_extra_headers_compose_with_request_handlers(driver, pages):
     finally:
         driver.network.remove_request_handler(handler_id)
         driver.network.clear_extra_headers()
+
+
+def test_extra_header_is_sent_with_classic_navigation(driver, pages):
+    # driver.get() rather than _navigate(): extra headers used to pause every
+    # request, which hangs classic navigation in Chrome and drops the headers
+    # the browser sends on its own.
+    driver.network.add_extra_header("x-selenium-extra", "extra-header-value")
+    try:
+        driver.get(pages.url("echo_headers"))
+        assert "x-selenium-extra" in driver.page_source, "Extra header not sent"
+        assert "accept:" in driver.page_source.lower(), "Accept header dropped"
+    finally:
+        driver.network.clear_extra_headers()
+
+
+def test_extra_headers_survive_a_handler_that_rewrites_headers(driver, pages):
+    def rewrite(request: Request):
+        request.set_headers({**request.headers, "x-selenium-handler": "handler-value"})
+
+    driver.network.add_extra_header("x-selenium-extra", "extra-header-value")
+    handler_id = driver.network.add_request_handler(rewrite)
+    try:
+        _navigate(driver, pages.url("echo_headers"))
+        source = driver.page_source
+        assert "x-selenium-extra" in source, "Extra header not sent"
+        assert "x-selenium-handler" in source, "Header set by the handler not sent"
+    finally:
+        driver.network.remove_request_handler(handler_id)
+        driver.network.clear_extra_headers()
+
+
+def test_extra_headers_keep_those_set_with_the_command(driver, pages):
+    session_wide = [{"name": "x-selenium-command", "value": {"type": "string", "value": "command-value"}}]
+    driver.network.set_extra_headers(headers=session_wide)
+    driver.network.add_extra_header("x-selenium-extra", "extra-header-value")
+    try:
+        driver.get(pages.url("echo_headers"))
+        source = driver.page_source
+        assert "x-selenium-command" in source, "Header set with set_extra_headers was dropped"
+        assert "x-selenium-extra" in source, "Extra header not sent"
+    finally:
+        driver.network.clear_extra_headers()
+
+
+def test_extra_headers_pause_requests_when_the_command_is_unknown(driver, pages, monkeypatch):
+    # A Network of its own, so that driver.network keeps using the command.
+    network = Network(driver._websocket_connection)
+
+    def unknown_command(*args, **kwargs):
+        raise WebDriverException("unknown command: Unknown command 'network.setExtraHeaders'.")
+
+    monkeypatch.setattr(network, "_set_extra_headers", unknown_command)
+    network.add_extra_header("x-selenium-extra", "extra-header-value")
+    try:
+        _navigate(driver, pages.url("echo_headers"))
+        assert "x-selenium-extra" in driver.page_source, "Extra header not sent"
+    finally:
+        network.clear_extra_headers()
