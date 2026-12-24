@@ -85,4 +85,14 @@ public class Sequence implements Encodable {
   int size() {
     return actions.size();
   }
+
+  InputSource getDevice() {
+    return device;
+  }
+
+  Sequence copy() {
+    Sequence copy = new Sequence(device, 0);
+    copy.actions.addAll(actions);
+    return copy;
+  }
 }
