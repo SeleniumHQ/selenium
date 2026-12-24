@@ -54,12 +54,15 @@ import org.openqa.selenium.ImmutableCapabilities;
 import org.openqa.selenium.Platform;
 import org.openqa.selenium.SessionNotCreatedException;
 import org.openqa.selenium.WebDriverException;
+import org.openqa.selenium.bidi.BiDiException;
 import org.openqa.selenium.remote.http.ClientConfig;
+import org.openqa.selenium.remote.http.ConnectionFailedException;
 import org.openqa.selenium.remote.http.Contents;
 import org.openqa.selenium.remote.http.HttpClient;
 import org.openqa.selenium.remote.http.HttpMethod;
 import org.openqa.selenium.remote.http.HttpRequest;
 import org.openqa.selenium.remote.http.HttpResponse;
+import org.openqa.selenium.remote.http.WebSocket;
 import org.openqa.selenium.remote.service.DriverCommandExecutor;
 import org.openqa.selenium.remote.tracing.empty.NullTracer;
 
@@ -204,6 +207,97 @@ class RemoteWebDriverInitializationTest {
         .withMessage("Stub WebSocket client failure");
 
     assertThat(events).startsWith("POST", "DELETE", "close");
+  }
+
+  @Test
+  void failsAndEndsTheSessionIfBiDiWasRequestedButCannotConnect() {
+    List<String> requests = new ArrayList<>();
+
+    assertThatExceptionOfType(SessionNotCreatedException.class)
+        .isThrownBy(() -> startSession(requests, true, "wss://user:secret@example.com/bidi"))
+        .withMessageContaining("Could not connect to the webSocketUrl")
+        .withMessageNotContaining("secret")
+        .withCauseInstanceOf(ConnectionFailedException.class);
+
+    assertThat(requests).startsWith("POST", "DELETE", "close");
+  }
+
+  @Test
+  void failsAndEndsTheSessionIfBiDiWasRequestedButNoValidUrlIsReturned() {
+    // A remote end that does not know the capability can leave it out or return it as it is
+    for (Object returned :
+        new Object[] {null, true, "", "http://user:secret@example.com", "ws://user:secret@a b"}) {
+      List<String> requests = new ArrayList<>();
+
+      assertThatExceptionOfType(SessionNotCreatedException.class)
+          .isThrownBy(() -> startSession(requests, true, returned))
+          .withMessageContaining("did not return a valid webSocketUrl")
+          .withMessageNotContaining("secret")
+          .withNoCause();
+
+      assertThat(requests).startsWith("POST", "DELETE", "close");
+    }
+  }
+
+  @Test
+  void startsWithoutBiDiIfItWasNotRequested() throws MalformedURLException {
+    for (Object requested : new Object[] {null, false}) {
+      RemoteWebDriver driver = startSession(new ArrayList<>(), requested, requested);
+
+      assertThat(driver.getSessionId()).isNotNull();
+      assertThatExceptionOfType(BiDiException.class).isThrownBy(driver::getHandle);
+    }
+  }
+
+  @Test
+  void failsIfAUrlIsReturnedWithoutARequestButCannotConnect() {
+    // The builder does not always know what was requested, so a URL is enough to expect BiDi
+    assertThatExceptionOfType(SessionNotCreatedException.class)
+        .isThrownBy(() -> startSession(new ArrayList<>(), null, "ws://localhost:4444/session/bidi"))
+        .withMessageContaining("Could not connect to the webSocketUrl");
+  }
+
+  private static RemoteWebDriver startSession(
+      List<String> requests, Object requested, Object returned) throws MalformedURLException {
+    HttpClient client =
+        new HttpClient() {
+          @Override
+          public HttpResponse execute(HttpRequest request) {
+            requests.add(request.getMethod().name());
+            return newSessionResponse(
+                returned == null ? Map.of() : Map.of("webSocketUrl", returned));
+          }
+
+          @Override
+          public WebSocket openSocket(HttpRequest request, WebSocket.Listener listener) {
+            throw new UnsupportedOperationException("openSocket");
+          }
+
+          @Override
+          public void close() {
+            requests.add("close");
+          }
+        };
+    HttpClient.Factory webSocketClientFactory =
+        config ->
+            new HttpClient() {
+              @Override
+              public HttpResponse execute(HttpRequest request) {
+                throw new UnsupportedOperationException("execute");
+              }
+
+              @Override
+              public WebSocket openSocket(HttpRequest request, WebSocket.Listener listener) {
+                throw new ConnectionFailedException("Blocked by a proxy");
+              }
+            };
+    return new RemoteWebDriver(
+        new HttpCommandExecutor(client, new URL("http://localhost:4444/")),
+        requested == null
+            ? new ImmutableCapabilities()
+            : new ImmutableCapabilities("webSocketUrl", requested),
+        webSocketClientFactory,
+        ClientConfig.defaultConfig());
   }
 
   private static HttpClient unreachableRemoteEnd() {

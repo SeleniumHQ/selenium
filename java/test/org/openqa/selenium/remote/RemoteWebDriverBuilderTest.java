@@ -56,13 +56,13 @@ import org.openqa.selenium.ImmutableCapabilities;
 import org.openqa.selenium.Platform;
 import org.openqa.selenium.SessionNotCreatedException;
 import org.openqa.selenium.WebDriver;
-import org.openqa.selenium.bidi.BiDiException;
 import org.openqa.selenium.chrome.ChromeOptions;
 import org.openqa.selenium.devtools.HasDevTools;
 import org.openqa.selenium.firefox.FirefoxOptions;
 import org.openqa.selenium.ie.InternetExplorerOptions;
 import org.openqa.selenium.json.Json;
 import org.openqa.selenium.remote.http.ClientConfig;
+import org.openqa.selenium.remote.http.ConnectionFailedException;
 import org.openqa.selenium.remote.http.Contents;
 import org.openqa.selenium.remote.http.HttpHandler;
 import org.openqa.selenium.remote.http.HttpRequest;
@@ -409,92 +409,35 @@ class RemoteWebDriverBuilderTest {
 
   @Test
   void shouldInitializeBiDiWhenBuilt() {
-    java.util.logging.Logger logger =
-        java.util.logging.Logger.getLogger(RemoteWebDriver.class.getName());
-    List<java.util.logging.LogRecord> records = new ArrayList<>();
-    java.util.logging.Handler handler =
-        new java.util.logging.Handler() {
-          @Override
-          public void publish(java.util.logging.LogRecord record) {
-            records.add(record);
-          }
-
-          @Override
-          public void flush() {}
-
-          @Override
-          public void close() {}
-        };
-    logger.addHandler(handler);
-
-    HttpResponse response =
-        new HttpResponse()
-            .setContent(
-                Contents.asJson(
-                    Map.of(
-                        "value",
-                        Map.of(
-                            "sessionId",
-                            SESSION_ID,
-                            "capabilities",
-                            new ImmutableCapabilities(
-                                "browserName",
-                                "firefox",
-                                // Scheme is deliberately not ws/wss so createBiDi() fails
-                                // deterministically at the scheme check, without opening a real
-                                // socket, while still proving it was invoked at all.
-                                "webSocketUrl",
-                                "http://granted-by-server.example/session")))));
-
-    try {
-      RemoteWebDriver driver =
-          (RemoteWebDriver)
-              RemoteWebDriver.builder()
-                  .oneOf(new FirefoxOptions().enableBiDi())
-                  .address("http://localhost:34576")
-                  .connectingWith(config -> req -> response)
-                  .build();
-
-      assertThat(driver.getCapabilities().getCapability("webSocketUrl"))
-          .isEqualTo("http://granted-by-server.example/session");
-      assertThat(records)
-          .extracting(java.util.logging.LogRecord::getMessage)
-          .anyMatch(message ->
-              message != null && message.contains("did not return a valid webSocketUrl"));
-    } finally {
-      logger.removeHandler(handler);
-    }
+    // Nothing listens there, and the failure shows that a connection was tried
+    assertThatExceptionOfType(SessionNotCreatedException.class)
+        .isThrownBy(() -> buildWithBiDi(Map.of("webSocketUrl", "ws://localhost:34576/session")))
+        .withMessageContaining("Could not connect to the webSocketUrl")
+        .withCauseInstanceOf(ConnectionFailedException.class);
   }
 
   @Test
-  void shouldNotInitializeBiDiIfNotSupported() {
+  void shouldFailIfBiDiWasRequestedButIsNotSupported() {
+    // Some versions of Firefox return the capability as it is
+    assertThatExceptionOfType(SessionNotCreatedException.class)
+        .isThrownBy(() -> buildWithBiDi(Map.of("webSocketUrl", true)))
+        .withMessageContaining("did not return a valid webSocketUrl");
+    assertThatExceptionOfType(SessionNotCreatedException.class)
+        .isThrownBy(() -> buildWithBiDi(Map.of()))
+        .withMessageContaining("did not return a valid webSocketUrl");
+  }
+
+  private static WebDriver buildWithBiDi(Map<String, Object> returned) {
     HttpResponse response =
         new HttpResponse()
             .setContent(
                 Contents.asJson(
-                    Map.of(
-                        "value",
-                        Map.of(
-                            "sessionId",
-                            SESSION_ID,
-                            "capabilities",
-                            new ImmutableCapabilities(
-                                "browserName",
-                                "firefox",
-                                // Deliberately set to true
-                                // Some versions of Firefox returns the same capability
-                                // back as it is if not supported
-                                "webSocketUrl",
-                                true)))));
-    RemoteWebDriver driver =
-        (RemoteWebDriver)
-            RemoteWebDriver.builder()
-                .oneOf(new FirefoxOptions().enableBiDi())
-                .address("http://localhost:34576")
-                .connectingWith(config -> req -> response)
-                .build();
-
-    assertThatExceptionOfType(BiDiException.class).isThrownBy(driver::getHandle);
+                    Map.of("value", Map.of("sessionId", SESSION_ID, "capabilities", returned))));
+    return RemoteWebDriver.builder()
+        .oneOf(new FirefoxOptions().enableBiDi())
+        .address("http://localhost:34576")
+        .connectingWith(config -> req -> response)
+        .build();
   }
 
   @Test
