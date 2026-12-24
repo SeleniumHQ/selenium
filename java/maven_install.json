@@ -7,7 +7,7 @@
     "com.fasterxml.jackson.core:jackson-databind": 1925127134,
     "com.fasterxml.jackson:jackson-bom": -289096630,
     "com.github.ben-manes.caffeine:caffeine": 1146040953,
-    "com.github.javaparser:javaparser-core": -677443473,
+    "com.github.javaparser:javaparser-core": 1140514094,
     "com.github.spotbugs:spotbugs": 2032505566,
     "com.google.auto.service:auto-service": -1729498094,
     "com.google.auto.service:auto-service-annotations": -843120535,
@@ -22,7 +22,7 @@
     "com.google.javascript:closure-compiler": 720270735,
     "com.google.jimfs:jimfs": 803072898,
     "com.google.protobuf.nano:protobuf-javanano": 1507249733,
-    "com.google.protobuf:protobuf-java": 1948594013,
+    "com.google.protobuf:protobuf-java": 141139550,
     "com.graphql-java:graphql-java": 1691974879,
     "com.uber.nullaway:nullaway": 1270940884,
     "dev.failsafe:failsafe": -1314791755,
@@ -39,7 +39,7 @@
     "io.netty:netty-handler": 1278819283,
     "io.netty:netty-transport": 320927026,
     "io.opentelemetry:opentelemetry-api": 237530819,
-    "io.opentelemetry:opentelemetry-bom": 682235751,
+    "io.opentelemetry:opentelemetry-bom": 682265542,
     "io.opentelemetry:opentelemetry-context": -543978024,
     "io.opentelemetry:opentelemetry-exporter-logging": -135306546,
     "io.opentelemetry:opentelemetry-sdk": -314306333,
@@ -56,7 +56,7 @@
     "org.hamcrest:hamcrest-all": -1673756380,
     "org.hamcrest:hamcrest-core": 168210752,
     "org.hsqldb:hsqldb": 1426553323,
-    "org.htmlunit:htmlunit-core-js": 25836258,
+    "org.htmlunit:htmlunit-core-js": -1786864834,
     "org.jboss.marshalling:jboss-marshalling": -970194822,
     "org.jetbrains:annotations": 989775437,
     "org.jsoup:jsoup": -1040080959,
@@ -113,8 +113,8 @@
     "com.github.docker-java:docker-java-transport-zerodep": -347166331,
     "com.github.docker-java:docker-java-transport-zerodep:jar:sources": -767880782,
     "com.github.docker-java:docker-java-transport:jar:sources": -1920988041,
-    "com.github.javaparser:javaparser-core": 561213315,
-    "com.github.javaparser:javaparser-core:jar:sources": -1181310143,
+    "com.github.javaparser:javaparser-core": -1298691891,
+    "com.github.javaparser:javaparser-core:jar:sources": 34820133,
     "com.github.spotbugs:spotbugs": 435477139,
     "com.github.spotbugs:spotbugs-annotations": -1628657191,
     "com.github.spotbugs:spotbugs-annotations:jar:sources": 506172046,
@@ -127,7 +127,7 @@
     "com.google.auto.service:auto-service:jar:sources": -1296332334,
     "com.google.auto:auto-common": 1455233952,
     "com.google.auto:auto-common:jar:sources": -542679945,
-    "com.google.closure-stylesheets:closure-stylesheets": -874910896,
+    "com.google.closure-stylesheets:closure-stylesheets": 1598923233,
     "com.google.closure-stylesheets:closure-stylesheets:jar:sources": -1461998056,
     "com.google.code.findbugs:jsr305": 870839855,
     "com.google.code.findbugs:jsr305:jar:sources": -935881202,
@@ -150,15 +150,15 @@
     "com.google.j2objc:j2objc-annotations:jar:sources": -378364028,
     "com.google.javascript:closure-compiler": -757781731,
     "com.google.javascript:closure-compiler-externs": -1499626471,
-    "com.google.javascript:closure-compiler-unshaded": 1415349405,
+    "com.google.javascript:closure-compiler-unshaded": 1586729102,
     "com.google.javascript:closure-compiler-unshaded:jar:sources": 953232666,
     "com.google.javascript:closure-compiler:jar:sources": 16484246,
     "com.google.jimfs:jimfs": 1378943478,
     "com.google.jimfs:jimfs:jar:sources": 2087504201,
     "com.google.protobuf.nano:protobuf-javanano": -942503907,
     "com.google.protobuf.nano:protobuf-javanano:jar:sources": -1736685757,
-    "com.google.protobuf:protobuf-java": 1444515599,
-    "com.google.protobuf:protobuf-java:jar:sources": 511260785,
+    "com.google.protobuf:protobuf-java": -1653238520,
+    "com.google.protobuf:protobuf-java:jar:sources": -311463708,
     "com.graphql-java:graphql-java": 970111503,
     "com.graphql-java:graphql-java:jar:sources": -452054112,
     "com.graphql-java:java-dataloader": -1517887665,
@@ -265,28 +265,28 @@
     "io.netty:netty-transport:jar:sources": 1213167597,
     "io.opentelemetry.semconv:opentelemetry-semconv": 216316849,
     "io.opentelemetry.semconv:opentelemetry-semconv:jar:sources": -1308379394,
-    "io.opentelemetry:opentelemetry-api": -1382668958,
-    "io.opentelemetry:opentelemetry-api:jar:sources": -2081640637,
-    "io.opentelemetry:opentelemetry-common": -672811634,
-    "io.opentelemetry:opentelemetry-common:jar:sources": 1849541369,
-    "io.opentelemetry:opentelemetry-context": 20674985,
-    "io.opentelemetry:opentelemetry-context:jar:sources": 1761487570,
-    "io.opentelemetry:opentelemetry-exporter-logging": -1436360362,
-    "io.opentelemetry:opentelemetry-exporter-logging:jar:sources": -544991918,
-    "io.opentelemetry:opentelemetry-sdk": 1645476530,
-    "io.opentelemetry:opentelemetry-sdk-common": -1437797347,
-    "io.opentelemetry:opentelemetry-sdk-common:jar:sources": 309402193,
-    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure": -2035668459,
-    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi": -858213150,
-    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi:jar:sources": 643143169,
-    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:jar:sources": -1207331500,
-    "io.opentelemetry:opentelemetry-sdk-logs": 1389753578,
-    "io.opentelemetry:opentelemetry-sdk-logs:jar:sources": 115319806,
-    "io.opentelemetry:opentelemetry-sdk-metrics": -1201468289,
-    "io.opentelemetry:opentelemetry-sdk-metrics:jar:sources": 822586170,
-    "io.opentelemetry:opentelemetry-sdk-trace": 2061547847,
-    "io.opentelemetry:opentelemetry-sdk-trace:jar:sources": 352274959,
-    "io.opentelemetry:opentelemetry-sdk:jar:sources": 335841673,
+    "io.opentelemetry:opentelemetry-api": 78038498,
+    "io.opentelemetry:opentelemetry-api:jar:sources": -1649253169,
+    "io.opentelemetry:opentelemetry-common": -1564270707,
+    "io.opentelemetry:opentelemetry-common:jar:sources": -306961633,
+    "io.opentelemetry:opentelemetry-context": 364245052,
+    "io.opentelemetry:opentelemetry-context:jar:sources": -1704314028,
+    "io.opentelemetry:opentelemetry-exporter-logging": 1517402708,
+    "io.opentelemetry:opentelemetry-exporter-logging:jar:sources": 1799766991,
+    "io.opentelemetry:opentelemetry-sdk": -1325747407,
+    "io.opentelemetry:opentelemetry-sdk-common": 2099900314,
+    "io.opentelemetry:opentelemetry-sdk-common:jar:sources": -603543918,
+    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure": -617436245,
+    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi": 101901284,
+    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi:jar:sources": 351459793,
+    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:jar:sources": 138930420,
+    "io.opentelemetry:opentelemetry-sdk-logs": 1479320685,
+    "io.opentelemetry:opentelemetry-sdk-logs:jar:sources": -696857827,
+    "io.opentelemetry:opentelemetry-sdk-metrics": -1493432775,
+    "io.opentelemetry:opentelemetry-sdk-metrics:jar:sources": -1124285722,
+    "io.opentelemetry:opentelemetry-sdk-trace": 1860709332,
+    "io.opentelemetry:opentelemetry-sdk-trace:jar:sources": 1783811261,
+    "io.opentelemetry:opentelemetry-sdk:jar:sources": -1090961520,
     "io.projectreactor:reactor-core": -2143467537,
     "io.projectreactor:reactor-core:jar:sources": 1595441070,
     "io.reactivex.rxjava3:rxjava": -320548188,
@@ -359,8 +359,8 @@
     "org.eclipse.mylyn.github:org.eclipse.egit.github.core:jar:sources": -1002647383,
     "org.hsqldb:hsqldb": 331478029,
     "org.hsqldb:hsqldb:jar:sources": -212896903,
-    "org.htmlunit:htmlunit-core-js": 654190399,
-    "org.htmlunit:htmlunit-core-js:jar:sources": -167561982,
+    "org.htmlunit:htmlunit-core-js": 1094685632,
+    "org.htmlunit:htmlunit-core-js:jar:sources": -1151186997,
     "org.jboss.marshalling:jboss-marshalling": 1584464300,
     "org.jboss.marshalling:jboss-marshalling:jar:sources": -444808379,
     "org.jetbrains:annotations": -1687668980,
@@ -419,9 +419,9 @@
     "org.seleniumhq.selenium:selenium-manager:jar:sources": -2122675189,
     "org.seleniumhq.selenium:selenium-os": -2127888353,
     "org.seleniumhq.selenium:selenium-os:jar:sources": -1535880779,
-    "org.seleniumhq.selenium:selenium-remote-driver": -1645379836,
+    "org.seleniumhq.selenium:selenium-remote-driver": 1279535795,
     "org.seleniumhq.selenium:selenium-remote-driver:jar:sources": 593030798,
-    "org.seleniumhq.selenium:selenium-support": 2023240440,
+    "org.seleniumhq.selenium:selenium-support": -1502635328,
     "org.seleniumhq.selenium:selenium-support:jar:sources": 2073088656,
     "org.slf4j:slf4j-api": -736053657,
     "org.slf4j:slf4j-api:jar:sources": -72528589,
@@ -555,10 +555,10 @@
     },
     "com.github.javaparser:javaparser-core": {
       "shasums": {
-        "jar": "b5499a3b1c40b16c0671fabe478c9aafeab38160c6fde74a6c13f42d86716ecd",
-        "sources": "80454e76782147891d3a3624516cf99fbc96682a3da882925f5464741e9ba7e8"
+        "jar": "29a17d39df95a8e472e5cd10a34b70187b196fccf8a5333124aa7146cc64b8d6",
+        "sources": "4a46f7ba4c02de00bccc08c932dac9bc16cd0888c83f9931d8be5bcb5a028a9d"
       },
-      "version": "3.28.2"
+      "version": "3.29.0"
     },
     "com.github.spotbugs:spotbugs": {
       "shasums": {
@@ -714,10 +714,10 @@
     },
     "com.google.protobuf:protobuf-java": {
       "shasums": {
-        "jar": "043e6078ef32c2d68f161e22740b6b5002800f4b850b6ed918381f241f49c781",
-        "sources": "2753e2b85ff7ddfb3e16958a3cea4d2f253d584183081628f17b06f5cbcf303c"
+        "jar": "fd095d0dfc1823c6278def082433c7d644def7518d81f033f13592b1e3c143b3",
+        "sources": "b3a0f7bef1cd58b6a0f340993bd76b5e0a7f7cd5475dd3d2fe4331b429bed5fb"
       },
-      "version": "4.37.0"
+      "version": "4.37.1"
     },
     "com.graphql-java:graphql-java": {
       "shasums": {
@@ -1092,80 +1092,80 @@
     },
     "io.opentelemetry:opentelemetry-api": {
       "shasums": {
-        "jar": "76624a516228d545eabcf8fdf337e893f5d138af7e98a467e764b1cde96e2a05",
-        "sources": "7bd96924625fa61728f2d7f30cc1f12b356726fca01b52ee71f3714474c2396c"
+        "jar": "07b12d0c436f71f70e3fdedd7b91620e8efb3b3202ca3a6309a297d1ed28e087",
+        "sources": "aeb4546069af4c932516fc852369f1c9721e444d677a4b4bcc580bd2360f3b3b"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.opentelemetry:opentelemetry-common": {
       "shasums": {
-        "jar": "7446f7264b85c742585b62e9b029034f68a92ed926814134432a91181be59a70",
-        "sources": "e0443445464558902ce0eeb1d8d3da47838bfa382abfdc598475f31d00d9563b"
+        "jar": "bed82fa9aa70db42e8280c3c03e074df0a5de750b7e95110bc82d4f8d418ed77",
+        "sources": "2cbe5fdb3a7ddc42ed7553a1a5aab07bd61fdbc2193396c68e3b50abb734b8e9"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.opentelemetry:opentelemetry-context": {
       "shasums": {
-        "jar": "33a8850a62b2e067b935cc0dfc0dc3d6c2285098af22acacb968ab6dfc1441aa",
-        "sources": "64ef52b84e90e92bc9baf16cb5e3c3a978ffd90d1c2879a529fe45708147e2a7"
+        "jar": "2d4e93b221bc6d01ca92bbc33369668e4f1c240eb3c8fc91cb1016af35aa17bb",
+        "sources": "5c334156c1f76bc201b897023df27225bf3478f82e850cdd179d1e24d5125d5f"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.opentelemetry:opentelemetry-exporter-logging": {
       "shasums": {
-        "jar": "14cc79a2ed8ee95c5986624759bc03ab05355e8e3dbfa183dd46a6194bbd4f86",
-        "sources": "ea91b220826066fb43619e06b90f635cea0f404f4b6e9ce146ef935138a25d48"
+        "jar": "beec463f4d0ee15947263ed9edf74a9690ea52f313913b833b56ed8f7c244db1",
+        "sources": "06e509652f8f3df6618c2bad94ec3695f6ca7d8db4b731f70e001c645176b9cd"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.opentelemetry:opentelemetry-sdk": {
       "shasums": {
-        "jar": "64e466399f24729d3c5459697ea75513506f8f5d8e2c5741f395e6c248508113",
-        "sources": "aeb336f1dd7bb100a5045697ab85a21a2a58021c47a9f1c3eaa9adfb4051d93f"
+        "jar": "06f5498daf68a7eb03f04c72aac61601285fe8e46e5f3c7f43623872a407ed9e",
+        "sources": "f1f857f4f06a3d443bbce9b7344468432f59c243a80526af04563e0a418f0491"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.opentelemetry:opentelemetry-sdk-common": {
       "shasums": {
-        "jar": "8070a6a5e198b38b7cafee6cb9b8aea6eaf64c3380bf6222840fcd71a15c56c0",
-        "sources": "8dd85d7befe1d881e00b09715d36ed04055c2474c3124c3ef13bc455da2d6427"
+        "jar": "cdc6882990d1b8d16bec16915468397dea50f91c43e1462feeab8410efc92d50",
+        "sources": "38d87106e72406bc12c592245ca35975c6e53f49359510bb8d651cdb2df51a24"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure": {
       "shasums": {
-        "jar": "c68620753897c7f134a66e7c637096a92a9c7f3f229532a8cce13a9c9173b963",
-        "sources": "e3b24b04f9d4ba18fe5978b04c7d5c6d6c3a1b6460d764fa4031522303c173d9"
+        "jar": "bc4ec2554dece869b2f15e7dfec7ec3130314686519a78ad4fb828d936fc558c",
+        "sources": "13966797bdb4738427189b96cb7ed0add9d7d1b58714677e68f7c7ec222ee61c"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi": {
       "shasums": {
-        "jar": "1f6ebafe9ea198cde19c201d08f8dfc3ca5d624180f875ef166dc9a4b6f66cc3",
-        "sources": "3a8eeb5ee5490b704929a147492b6bb2175caeea47e55838c0d018a3c56225f6"
+        "jar": "97443550e2ae6b1ae95f7d6ff9f193f58483468f1c748b5b8413db95161e0285",
+        "sources": "69d6751941146eba8ed424b8166ed2dd42e60a27e1cb605ff7330b4dbd783083"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.opentelemetry:opentelemetry-sdk-logs": {
       "shasums": {
-        "jar": "6ae03cc2a36bcf51906aeefb048d5703e20651c0d7b9ef206a25e1a878d7de84",
-        "sources": "4e9602e60df0f5d3f3c0832239bc38702789baa840f9fd51bb20c3e3da5c43b7"
+        "jar": "1adb147bd83bba9b15ff5dba8747b981a2afa2e2c31e7c47afe25cfc1652077e",
+        "sources": "3d1433a4ce0453f9ed6bf2a3656683ac44f0f70f587e5533ee59e4a8a77553d8"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.opentelemetry:opentelemetry-sdk-metrics": {
       "shasums": {
-        "jar": "0002a146cfab0295428120a5f8e237bdc1d16d840b5d4ae15ab77755cfb51679",
-        "sources": "7d21fc493afc2a0353f6fc048cce31ea63be9588d7845fbd7f5bf20c0239bef4"
+        "jar": "5f5568388fad080e9fd69245e4d8c9c7cd3f54385d024a462ab3b06d5be8543f",
+        "sources": "c4d3a14535bae02b7a15df38215adf77fc1ca6acb67fb76b82b6150c18dc5ae3"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.opentelemetry:opentelemetry-sdk-trace": {
       "shasums": {
-        "jar": "9a1c5f221f3d7e8436a4689ff193097c2bbaadcb16298de60fb43538f4408db2",
-        "sources": "3076840eb2d8ccbf33e22ba4bf53746886b76cf16d512d85a2f5ff0e60e01104"
+        "jar": "e755af8761e62ca5ae459bcfb2822f2e851eefc20ea0c13c8abed67bf8b219c1",
+        "sources": "9b829a43c15b21d1e068f26d71bb9f31138fb18cbbb73686463c1499015939a9"
       },
-      "version": "1.69.0"
+      "version": "1.69.1"
     },
     "io.projectreactor:reactor-core": {
       "shasums": {
@@ -1421,10 +1421,10 @@
     },
     "org.htmlunit:htmlunit-core-js": {
       "shasums": {
-        "jar": "0eae4cce8edeb73f11f1d198a93c3ed6fb44e86f32d370880b2dbfd490298bda",
-        "sources": "bbb18f92e8447343eb0f99eae03ce8c8c1747547cc1f85d67b133ace361cb047"
+        "jar": "d08937e4fded4584a014dfdae04e4ef4e499390ec2cf0feb6e69fca157bca193",
+        "sources": "4ed9951d632e133e1f1033b96ff3b90264fc786598cde3d60f2d844eafe7834d"
       },
-      "version": "5.9.0"
+      "version": "5.10.0"
     },
     "org.jboss.marshalling:jboss-marshalling": {
       "shasums": {

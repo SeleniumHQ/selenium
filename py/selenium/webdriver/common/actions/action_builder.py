@@ -55,7 +55,7 @@ class ActionBuilder:
         Returns:
             The device with the given name, or None if not found.
         """
-        return next(filter(lambda x: x == name, self.devices), None)
+        return next((device for device in self.devices if device.name == name), None)
 
     @property
     def pointer_inputs(self) -> list[PointerInput]:
