@@ -1,6 +1,9 @@
+using Humanizer;
 using OpenQA.Selenium.DevToolsGenerator.ProtocolDefinition;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Text.RegularExpressions;
 
 namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
@@ -10,6 +13,24 @@ namespace OpenQA.Selenium.DevToolsGenerator.CodeGen
     /// </summary>
     public static partial class Utility
     {
+        internal static string ToIdentifier(this string? input)
+        {
+            if (input is null)
+            {
+                throw new InvalidDataException("A protocol identifier cannot be null.");
+            }
+
+            if (input.Contains('_') || input.Contains('-'))
+            {
+                // Preserve the casing of identifiers generated with Humanizer 2.
+                var words = input.Replace('_', ' ').Replace('-', ' ');
+                return CultureInfo.CurrentCulture.TextInfo.ToTitleCase(words).Replace(" ", "");
+            }
+
+            // Humanizer 3 can leave spaces between letters and digits.
+            return input.Dehumanize().Replace(" ", "");
+        }
+
         /// <summary>
         /// Replaces tokens in the target path.
         /// </summary>
