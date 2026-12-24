@@ -32,6 +32,8 @@ module Selenium
 
         def timeouts=: (Hash[String | Symbol, Integer] timeouts) -> void
 
+        def alert_text: () -> String
+
         def install_web_extension: (String path) -> WebExtension
 
         def uninstall_web_extension: (String id) -> void

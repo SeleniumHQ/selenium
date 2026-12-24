@@ -21,7 +21,7 @@ require_relative 'spec_helper'
 
 module Selenium
   module WebDriver
-    describe TargetLocator, skip_unless: {bidi: false, reason: 'Not yet implemented with BiDi'} do
+    describe TargetLocator do
       before { @original_window = driver.window_handle }
 
       after { reset_windows(keep: @original_window) }
@@ -318,6 +318,8 @@ module Selenium
         end
 
         describe 'unhandled alert error' do
+          let(:driver) { local_driver(unhandled_prompt_behavior: :ignore) }
+
           it 'raises an UnexpectedAlertOpenError if an alert has not been dealt with' do
             driver.navigate.to url_for('alerts.html')
             driver.find_element(id: 'alert').click

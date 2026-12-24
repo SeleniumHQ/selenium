@@ -61,6 +61,39 @@ module Selenium
             expect(socket).not_to have_received(:send_cmd)
           end
         end
+
+        describe '#alert_text' do
+          let(:alert_endpoint) { URI('http://localhost/session/foo/alert/text') }
+
+          before do
+            allow(http).to receive(:request).with(:get, alert_endpoint, any_args).and_return('value' => 'cheese')
+          end
+
+          it 'raises without asking the remote end when it closes every alert' do
+            %w[accept dismiss].each do |behavior|
+              bridge.create_session(Capabilities.new(unhandled_prompt_behavior: behavior))
+
+              expect { bridge.alert_text }.to raise_error do |error|
+                expect(error).to be_an_instance_of(Error::WebDriverError)
+                expect(error.message).to match(/#{behavior.inspect} closes every alert.*'ignore'/)
+              end
+            end
+            expect(http).not_to have_received(:request)
+          end
+
+          it 'asks the remote end when alerts are left open' do
+            bridge.create_session(Capabilities.new(unhandled_prompt_behavior: 'ignore'))
+
+            expect(bridge.alert_text).to eq('cheese')
+          end
+
+          it 'asks the remote end when given a map of behaviors' do
+            behavior = {'default' => 'accept', 'confirm' => 'ignore'}
+            bridge.create_session(Capabilities.new(unhandled_prompt_behavior: behavior))
+
+            expect(bridge.alert_text).to eq('cheese')
+          end
+        end
       end
     end # Remote
   end # WebDriver
