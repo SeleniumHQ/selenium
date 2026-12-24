@@ -89,7 +89,7 @@ public class SafariOptions extends AbstractDriverOptions<SafariOptions> {
         .getCapabilityNames()
         .forEach(name -> newInstance.setCapability(name, extraCapabilities.getCapability(name)));
 
-    return newInstance;
+    return keepLocalSettings(newInstance, extraCapabilities);
   }
 
   /**

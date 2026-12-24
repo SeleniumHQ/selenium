@@ -27,7 +27,6 @@ import java.util.stream.Stream;
 import org.openqa.selenium.Beta;
 import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.ImmutableCapabilities;
-import org.openqa.selenium.MutableCapabilities;
 import org.openqa.selenium.OutputType;
 import org.openqa.selenium.Proxy;
 import org.openqa.selenium.WebDriverException;
@@ -141,22 +140,18 @@ public class FirefoxDriver extends RemoteWebDriver
   }
 
   /** Check capabilities and proxy if it is set */
-  private static Capabilities checkCapabilitiesAndProxy(Capabilities capabilities) {
+  private static Capabilities checkCapabilitiesAndProxy(FirefoxOptions options) {
     // TODO I think we can remove this null check
     //noinspection ConstantValue
-    if (capabilities == null) {
+    if (options == null) {
       return new ImmutableCapabilities();
     }
 
-    MutableCapabilities caps = new MutableCapabilities(capabilities);
-
-    // Ensure that the proxy is in a state fit to be sent to the extension
-    Proxy proxy = Proxy.extractFrom(capabilities);
-    if (proxy != null) {
-      caps.setCapability(PROXY, proxy);
-    }
-
-    return caps;
+    // Ensure that the proxy is in a state fit to be sent to the extension. The options are passed
+    // on as options, not copied into plain capabilities, so settings that are not capabilities,
+    // such as recording, are kept.
+    Proxy proxy = Proxy.extractFrom(options);
+    return proxy == null ? options : options.merge(new ImmutableCapabilities(PROXY, proxy));
   }
 
   @Override
