@@ -18,7 +18,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from re import Match
 from typing import TYPE_CHECKING, Any
 
@@ -45,8 +45,8 @@ HEX4_PATTERN = r"^\s*#([A-Fa-f0-9])([A-Fa-f0-9])([A-Fa-f0-9])([A-Fa-f0-9])\s*$"
 HSL_PATTERN = r"^\s*hsl\(\s*(\d{1,3})\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%\s*\)\s*$"
 HSLA_PATTERN = r"^\s*hsla\(\s*(\d{1,3})\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%\s*,\s*(0|1|0\.\d+)\s*\)\s*$"
 
-# CSS Color 4 Oklab and Oklch, in the space-separated syntax browsers return from computed style,
-# for example "oklch(0.623 0.214 259.815)" or "oklab(0.628 0.225 0.126 / 0.5)". Hue may be an angle;
+# CSS Color 4 functions, in the space-separated syntax browsers return from computed style, for example
+# "oklch(0.623 0.214 259.815)", "lab(54.29 80.81 69.89 / 0.5)" or "color(display-p3 1 0 0)". Hue may be an angle;
 # the other components may be percentages. Function names, units and "none" are ASCII case-insensitive.
 _CSS_WS = r"[ \t\n\r\f]"
 _CSS_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:e[+-]?[0-9]+)?"
@@ -61,6 +61,21 @@ OKLAB_PATTERN = (
 OKLCH_PATTERN = (
     rf"(?ai)^{_CSS_WS}*oklch\({_CSS_WS}*{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+"
     + _CSS_HUE
+    + _CSS_ALPHA_AND_CLOSE
+)
+LAB_PATTERN = (
+    rf"(?ai)^{_CSS_WS}*lab\({_CSS_WS}*{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+"
+    + _CSS_NUMBER_OR_PERCENT
+    + _CSS_ALPHA_AND_CLOSE
+)
+LCH_PATTERN = (
+    rf"(?ai)^{_CSS_WS}*lch\({_CSS_WS}*{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+"
+    + _CSS_HUE
+    + _CSS_ALPHA_AND_CLOSE
+)
+COLOR_FUNCTION_PATTERN = (
+    rf"(?ai)^{_CSS_WS}*color\({_CSS_WS}*(srgb-linear|srgb|display-p3){_CSS_WS}+{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+"
+    + rf"{_CSS_NUMBER_OR_PERCENT}{_CSS_WS}+{_CSS_NUMBER_OR_PERCENT}"
     + _CSS_ALPHA_AND_CLOSE
 )
 
@@ -124,6 +139,12 @@ class Color:
             return cls._from_oklab(*m.groups)
         if m.match(OKLCH_PATTERN, str_):
             return cls._from_oklch(*m.groups)
+        if m.match(LAB_PATTERN, str_):
+            return cls._from_lab(*m.groups)
+        if m.match(LCH_PATTERN, str_):
+            return cls._from_lch(*m.groups)
+        if m.match(COLOR_FUNCTION_PATTERN, str_):
+            return cls._from_color_function(*m.groups)
         if m.match(HSL_PATTERN, str_) or m.match(HSLA_PATTERN, str_):
             return cls._from_hsl(*m.groups)
         if str_.upper() in Colors:
@@ -143,14 +164,49 @@ class Color:
 
     @classmethod
     def _from_oklab_values(cls, lightness: float, a: float, b: float, alpha: str | None) -> Color:
-        # CSS Color 4 clamps lightness to [0, 1] at parse time.
-        lightness = min(max(lightness, 0.0), 1.0)
+        # CSS Color 4 clamps Oklab lightness to [0, 1] at parse time.
+        return cls._from_converted(_oklab_to_srgb, (min(max(lightness, 0.0), 1.0), a, b), alpha)
+
+    @classmethod
+    def _from_lab(cls, lightness: str, a: str, b: str, alpha: str | None = None) -> Color:
+        return cls._from_lab_values(_css_number(lightness, 100.0), _css_number(a, 125.0), _css_number(b, 125.0), alpha)
+
+    @classmethod
+    def _from_lch(cls, lightness: str, chroma: str, hue: str, alpha: str | None = None) -> Color:
+        # CSS Color 4 clamps negative chroma to zero at parse time.
+        c = max(_css_number(chroma, 150.0), 0.0)
+        h = math.radians(_css_hue(hue))
+        return cls._from_lab_values(_css_number(lightness, 100.0), c * math.cos(h), c * math.sin(h), alpha)
+
+    @classmethod
+    def _from_lab_values(cls, lightness: float, a: float, b: float, alpha: str | None) -> Color:
+        # CSS Color 4 clamps CIE Lab lightness to [0, 100] at parse time, and colours at those endpoints
+        # display as black and white whatever their other components.
+        lightness = min(max(lightness, 0.0), 100.0)
+        if lightness in (0.0, 100.0):
+            a = b = 0.0
+        return cls._from_converted(_lab_to_srgb, (lightness, a, b), alpha)
+
+    @classmethod
+    def _from_color_function(cls, space: str, c1: str, c2: str, c3: str, alpha: str | None = None) -> Color:
+        values = (_css_number(c1), _css_number(c2), _css_number(c3))
+        return cls._from_converted(_PREDEFINED_SPACE_TO_SRGB[space.lower()], values, alpha)
+
+    @classmethod
+    def _from_converted(
+        cls,
+        to_srgb: Callable[[float, float, float], tuple[float, float, float]],
+        values: tuple[float, float, float],
+        alpha: str | None,
+    ) -> Color:
+        """Build a colour from the sRGB values that to_srgb returns, clipping them to the sRGB gamut."""
         try:
-            linear = _oklab_to_linear_srgb(lightness, a, b)
+            srgb = to_srgb(*values)
         except OverflowError as e:
-            raise ValueError(f"Could not convert oklab({lightness} {a} {b}) into color") from e
-        # Colours outside the sRGB gamut are clipped to it.
-        red, green, blue = (round(min(max(_linear_to_srgb(v), 0.0), 1.0) * 255) for v in linear)
+            raise ValueError(f"Could not convert {values} into color") from e
+        if not all(math.isfinite(v) for v in srgb):
+            raise ValueError(f"Could not convert {values} into color")
+        red, green, blue = (round(min(max(v, 0.0), 1.0) * 255) for v in srgb)
         opacity = 1.0 if alpha is None else min(max(_css_number(alpha), 0.0), 1.0)
         return cls(red, green, blue, opacity)
 
@@ -283,6 +339,86 @@ def _linear_to_srgb(value: float) -> float:
     sign = -1.0 if value < 0 else 1.0
     value = abs(value)
     return sign * (12.92 * value if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055)
+
+
+def _srgb_to_linear(value: float) -> float:
+    """Undo the sRGB transfer function, which display-p3 shares."""
+    sign = -1.0 if value < 0 else 1.0
+    value = abs(value)
+    return sign * (value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4)
+
+
+Vector = tuple[float, float, float]
+Matrix = tuple[Vector, Vector, Vector]
+
+# Conversion matrices from the CSS Color 4 specification's sample code.
+_XYZ_D65_TO_LINEAR_SRGB: Matrix = (
+    (3.2409699419045226, -1.537383177570094, -0.4986107602930034),
+    (-0.9692436362808796, 1.8759675015077202, 0.04155505740717559),
+    (0.05563007969699366, -0.20397695888897652, 1.0569715142428786),
+)
+_XYZ_D50_TO_XYZ_D65: Matrix = (
+    (0.955473421488075, -0.02309845494876471, 0.06325924320057072),
+    (-0.0283697093338637, 1.0099953980813041, 0.021041441191917323),
+    (0.012314014864481998, -0.020507649298898964, 1.330365926242124),
+)
+_LINEAR_P3_TO_XYZ_D65: Matrix = (
+    (0.4865709486482162, 0.26566769316909306, 0.1982172852343625),
+    (0.2289745640697488, 0.6917385218365064, 0.079286914093745),
+    (0.0, 0.04511338185890264, 1.043944368900976),
+)
+_D50_WHITE: Vector = (0.3457 / 0.3585, 1.0, (1.0 - 0.3457 - 0.3585) / 0.3585)
+
+
+def _multiply(matrix: Matrix, vector: Vector) -> Vector:
+    row1, row2, row3 = matrix
+    return (
+        row1[0] * vector[0] + row1[1] * vector[1] + row1[2] * vector[2],
+        row2[0] * vector[0] + row2[1] * vector[1] + row2[2] * vector[2],
+        row3[0] * vector[0] + row3[1] * vector[1] + row3[2] * vector[2],
+    )
+
+
+def _encode_srgb(linear: Vector) -> Vector:
+    return _linear_to_srgb(linear[0]), _linear_to_srgb(linear[1]), _linear_to_srgb(linear[2])
+
+
+def _oklab_to_srgb(lightness: float, a: float, b: float) -> Vector:
+    return _encode_srgb(_oklab_to_linear_srgb(lightness, a, b))
+
+
+def _lab_to_srgb(lightness: float, a: float, b: float) -> Vector:
+    """Convert CIE Lab (D50 white) to sRGB, following the CSS Color 4 sample code."""
+    kappa = 24389 / 27
+    epsilon = 216 / 24389
+    fy = (lightness + 16) / 116
+    fx = a / 500 + fy
+    fz = fy - b / 200
+    x = fx**3 if fx**3 > epsilon else (116 * fx - 16) / kappa
+    y = fy**3 if lightness > kappa * epsilon else lightness / kappa
+    z = fz**3 if fz**3 > epsilon else (116 * fz - 16) / kappa
+    xyz_d50 = (x * _D50_WHITE[0], y * _D50_WHITE[1], z * _D50_WHITE[2])
+    return _encode_srgb(_multiply(_XYZ_D65_TO_LINEAR_SRGB, _multiply(_XYZ_D50_TO_XYZ_D65, xyz_d50)))
+
+
+def _srgb_to_srgb(red: float, green: float, blue: float) -> Vector:
+    return red, green, blue
+
+
+def _linear_srgb_to_srgb(red: float, green: float, blue: float) -> Vector:
+    return _encode_srgb((red, green, blue))
+
+
+def _display_p3_to_srgb(red: float, green: float, blue: float) -> Vector:
+    linear_p3 = (_srgb_to_linear(red), _srgb_to_linear(green), _srgb_to_linear(blue))
+    return _encode_srgb(_multiply(_XYZ_D65_TO_LINEAR_SRGB, _multiply(_LINEAR_P3_TO_XYZ_D65, linear_p3)))
+
+
+_PREDEFINED_SPACE_TO_SRGB: dict[str, Callable[[float, float, float], Vector]] = {
+    "srgb": _srgb_to_srgb,
+    "srgb-linear": _linear_srgb_to_srgb,
+    "display-p3": _display_p3_to_srgb,
+}
 
 
 # Basic, extended and transparent colour keywords as defined by the W3C HTML4 spec
