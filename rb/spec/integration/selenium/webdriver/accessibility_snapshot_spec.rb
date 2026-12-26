@@ -32,10 +32,9 @@ module Selenium
         JSON.parse(File.read(File.join(corpus_dir, 'index.json'), encoding: 'UTF-8')) - ['014-iframe']
       end
 
-      # Safari's script.callFunction sends objects as maps instead of lists, so an element root, which
-      # always goes through BiDi, cannot be read back; a page snapshot falls back to the Classic path.
-      def self.safari_bidi(reason = 'Safari script.callFunction serializes objects as maps, not lists')
-        {browser_family: :safari, bidi: true, reason: reason}
+      # Safari cannot serialize elements or windows over BiDi, so its snapshots take the Classic path.
+      def self.safari_bidi
+        {browser_family: :safari, bidi: true, reason: 'Safari snapshots take the Classic path'}
       end
 
       def engine
@@ -96,7 +95,7 @@ module Selenium
         expect(find_node(tree, 'button').url).to be_nil
       end
 
-      it 'unprunes a subtree too', pending_if: safari_bidi do
+      it 'unprunes a subtree too' do
         open_page('010-generic-and-presentation')
         wrap = driver.find_element(id: 'wrap-1')
         pruned = wrap.accessibility_snapshot
@@ -124,7 +123,7 @@ module Selenium
         expect(button.element.tag_name.downcase).to match(/\A(button|input|a)\z/)
       end
 
-      it 'always produces a node for a subtree root', pending_if: safari_bidi do
+      it 'always produces a node for a subtree root' do
         open_page('005-lists')
         tree = driver.find_element(tag_name: 'body').accessibility_snapshot
 
@@ -133,7 +132,7 @@ module Selenium
         expect(find_node(tree, 'list')).not_to be_nil
       end
 
-      it 'snapshots a node from an earlier snapshot', pending_if: safari_bidi do
+      it 'snapshots a node from an earlier snapshot' do
         open_page('005-lists')
         list = find_node(driver.accessibility_snapshot, 'list')
         again = list.element.accessibility_snapshot
@@ -142,7 +141,7 @@ module Selenium
         expect(again.children.map(&:role)).to eq list.children.map(&:role)
       end
 
-      it 'raises for a stale root', pending_if: safari_bidi do
+      it 'raises for a stale root' do
         open_page('005-lists')
         body = driver.find_element(tag_name: 'body')
         open_page('001-headings-and-landmarks')
@@ -150,7 +149,7 @@ module Selenium
         expect { body.accessibility_snapshot }.to raise_error(Error::StaleElementReferenceError)
       end
 
-      it 'raises for a detached root', pending_if: safari_bidi do
+      it 'raises for a detached root' do
         open_page('005-lists')
         item = driver.find_element(tag_name: 'li')
         driver.execute_script('arguments[0].remove()', item)
@@ -206,7 +205,7 @@ module Selenium
           expect(frames[0].children[0].element.tag_name.downcase).to eq 'html'
         end
 
-        it 'carries the document under an iframe element root', pending_if: safari_bidi do
+        it 'carries the document under an iframe element root' do
           tree = driver.find_element(id: 'frame').accessibility_snapshot
 
           expect(tree.role).to eq 'iframe'
@@ -214,7 +213,7 @@ module Selenium
           expect(tree.children.map(&:role)).to eq %w[document]
         end
 
-        it 'snapshots a subtree inside a frame', pending_if: safari_bidi do
+        it 'snapshots a subtree inside a frame' do
           driver.switch_to.frame('frame')
           tree = driver.find_element(tag_name: 'body').accessibility_snapshot
 
@@ -240,7 +239,7 @@ module Selenium
           expect(driver.find_element(id: 'before').text).to eq 'Before the frame'
         end
 
-        it 'raises no deprecation', pending_if: safari_bidi do
+        it 'raises no deprecation' do
           frame = driver.find_element(id: 'frame')
 
           expect {
@@ -250,7 +249,7 @@ module Selenium
         end
 
         it 'snapshots the page without switching frames',
-           pending_if: safari_bidi('Safari cannot serialize a window, so the page snapshot takes the Classic path'),
+           pending_if: safari_bidi,
            skip_unless: {bidi: true, reason: 'the Classic path switches frames'} do
           bridge = driver.send(:bridge)
           allow(bridge).to receive(:switch_to_frame).and_call_original
@@ -261,7 +260,7 @@ module Selenium
         end
 
         it 'snapshots the page from inside a frame over BiDi alone',
-           pending_if: safari_bidi('Safari cannot serialize a window, so the page snapshot takes the Classic path'),
+           pending_if: safari_bidi,
            skip_unless: {bidi: true, reason: 'the Classic path runs the atom through execute_script'} do
           bridge = driver.send(:bridge)
           scripts = []

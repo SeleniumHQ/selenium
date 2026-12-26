@@ -92,6 +92,14 @@ module Selenium
         JSON.generate(wire, max_nesting: false)
       end
 
+      it 'falls back to the Classic path for an element root too' do
+        error = Error::JavascriptError.new('cannot serialize cyclic structures.')
+        allow(bridge).to receive(:execute_script).with('return window').and_raise(error)
+
+        root = instance_double(Element)
+        expect(described_class.new(bridge).bidi(root, interesting_only: true) { :classic }).to eq :classic
+      end
+
       describe '#classic' do
         let(:root) { instance_double(Element) }
 

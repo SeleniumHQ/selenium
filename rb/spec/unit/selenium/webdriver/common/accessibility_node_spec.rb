@@ -72,6 +72,21 @@ module Selenium
         expect(seen).to eq %w[root a a1 b]
       end
 
+      # A Fiber has the smallest stack, so recursion over the tree would overflow it.
+      it 'handles a deep tree without exhausting the stack' do
+        wire = 4999.times.reduce({'role' => 'text', 'name' => 'x'}) do |inner, _|
+          {'role' => 'generic', 'name' => '', 'children' => [inner]}
+        end
+
+        nodes, lines = Fiber.new {
+          tree = described_class.from_wire(wire, []) { [] }
+          [tree.each_node.count, tree.to_text.lines.size]
+        }.resume
+
+        expect(nodes).to eq 5000
+        expect(lines).to eq 5000
+      end
+
       def self.corpus_dir
         File.expand_path('../../../../../../common/src/web/accessibility', __dir__)
       end

@@ -187,8 +187,8 @@ module Selenium
       # The tree is computed from the DOM by Selenium following WAI-ARIA, html-aam and accname.
       # It is not the browser's own accessibility tree and can differ from it at the edges.
       #
-      # In a session without BiDi the element must belong to the driver's current browsing context
-      # (the frame the driver is switched into); with BiDi it may be in any frame of the window.
+      # In a session without BiDi, and always in Safari, the element must belong to the driver's current
+      # browsing context (the frame the driver is switched into); with BiDi it may be in any frame of the window.
       #
       # @example Print the accessibility tree of a form
       #   puts driver.find_element(tag_name: 'form').accessibility_snapshot.to_text

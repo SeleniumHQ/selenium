@@ -81,10 +81,9 @@ module Selenium
       #
 
       def bidi(root, interesting_only:)
-        return element_root(root, interesting_only) if root
-
         context = current_context
         return yield unless context
+        return element_root(root, interesting_only) if root
 
         node = snapshot_context(context, nil, interesting_only)
         raise Error::WebDriverError, 'accessibility snapshot: the script returned nothing' unless node
@@ -223,9 +222,13 @@ module Selenium
       end
 
       # Maps each frame index to the iframe element that holds it.
-      def frame_elements(data, elements, found = {})
-        found[data['frame']] = elements.fetch(data['element']) if data.key?('frame') && data.key?('element')
-        data.fetch('children', []).each { |child| frame_elements(child, elements, found) }
+      def frame_elements(data, elements)
+        found = {}
+        pending = [data]
+        while (node = pending.pop)
+          found[node['frame']] = elements.fetch(node['element']) if node.key?('frame') && node.key?('element')
+          pending.concat(node.fetch('children', []))
+        end
         found
       end
 

@@ -73,12 +73,24 @@ module Selenium
       # @return [AccessibilityNode]
       #
 
-      def self.from_wire(data, elements, &frame_children)
-        children = if data.key?('frame')
-                     yield data['frame']
-                   else
-                     data.fetch('children', []).map { |child| from_wire(child, elements, &frame_children) }
-                   end
+      def self.from_wire(data, elements)
+        # Parents come before their children, so building in reverse has the children ready.
+        order = [data]
+        order.each { |node| order.concat(node.fetch('children', [])) unless node.key?('frame') }
+
+        built = {}.compare_by_identity
+        order.reverse_each do |node|
+          children = if node.key?('frame')
+                       yield node['frame']
+                     else
+                       node.fetch('children', []).map { |child| built.fetch(child) }
+                     end
+          built[node] = build(node, elements, children)
+        end
+        built[data]
+      end
+
+      def self.build(data, elements, children)
         states = data.fetch('states', {}).to_h { |key, value| [key.to_sym, value == 'mixed' ? :mixed : value] }
         index = data['element']
 
@@ -86,6 +98,7 @@ module Selenium
             value: data['value'], url: data['url'], states: states,
             element: index && elements.fetch(index), children: children)
       end
+      private_class_method :build
 
       #
       # Yields this node, then each descendant, depth-first.
@@ -94,11 +107,15 @@ module Selenium
       # @return [AccessibilityNode, Enumerator] self when a block is given, otherwise an Enumerator
       #
 
-      def each_node(&block)
-        return enum_for(:each_node) unless block
+      def each_node
+        return enum_for(:each_node) unless block_given?
 
-        yield self
-        children.each { |child| child.each_node(&block) }
+        # @type var pending: Array[AccessibilityNode]
+        pending = [self]
+        while (node = pending.pop)
+          yield node
+          pending.concat(node.children.reverse)
+        end
         self
       end
 
@@ -169,18 +186,20 @@ module Selenium
       #
 
       def to_text
-        lines('').join("\n")
+        lines = []
+        # @type var pending: Array[[AccessibilityNode, String]]
+        pending = [[self, '']]
+        while (entry = pending.pop)
+          node, indent = entry
+          lines << "#{indent}#{node.line}"
+          pending.concat(node.children.reverse.map { |child| [child, "#{indent}  "] })
+        end
+        lines.join("\n")
       end
 
       protected
 
-      # Protected so a parent can render its children at a deeper indent.
-      def lines(indent)
-        [indent + line] + children.flat_map { |child| child.lines("#{indent}  ") }
-      end
-
-      private
-
+      # Protected so the root can render its descendants.
       def line
         return "- text: #{name}" if role == 'text'
 
@@ -190,6 +209,8 @@ module Selenium
         out += ": #{escape_value(value)}" if value && !value.empty?
         out
       end
+
+      private
 
       # A true state bare, a false one left out, any other value spelled.
       def state_tokens

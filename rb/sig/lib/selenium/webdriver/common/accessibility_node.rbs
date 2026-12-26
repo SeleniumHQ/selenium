@@ -55,11 +55,11 @@ module Selenium
       def to_text: () -> String
 
       # protected in the implementation; RBS has no protected
-      def lines: (String indent) -> Array[String]
+      def line: () -> String
 
       private
 
-      def line: () -> String
+      def self.build: (Hash[String, untyped] data, Array[Element] elements, Array[AccessibilityNode] children) -> instance
 
       def state_tokens: () -> String
 

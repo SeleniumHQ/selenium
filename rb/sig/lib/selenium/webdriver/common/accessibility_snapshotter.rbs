@@ -69,7 +69,7 @@ module Selenium
 
       def classic_arguments: (Element? root, bool interesting_only) -> Array[bool | Element]
 
-      def frame_elements: (Hash[String, untyped] data, Array[Element] elements, ?Hash[Integer, Element] found) -> Hash[Integer, Element]
+      def frame_elements: (Hash[String, untyped] data, Array[Element] elements) -> Hash[Integer, Element]
 
       def frame_children: (Element? iframe, bool interesting_only) -> Array[AccessibilityNode]
 
