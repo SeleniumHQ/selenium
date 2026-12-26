@@ -132,3 +132,43 @@ def test_stop_closes_owned_log_output_path_and_is_idempotent(tmp_path) -> None:
 
     # Calling stop() a second time should remain a safe no-op.
     service.stop()
+
+
+@pytest.fixture
+def popen_calls(monkeypatch):
+    calls: list[dict[str, Any]] = []
+
+    class _FakePopen:
+        pid = 12345
+
+        def __init__(self, args, **kwargs) -> None:
+            calls.append(kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", _FakePopen)
+    return calls
+
+
+@pytest.mark.parametrize(
+    "popen_kw",
+    [
+        {"creationflags": 0x08000000},
+        {"creation_flags": 0x08000000},
+        {"creationflags": 0x08000000, "creation_flags": 1},
+    ],
+)
+def test_popen_kw_creation_flags_reach_popen(popen_calls, popen_kw) -> None:
+    service = _CleanlyExitingService(executable_path="driver", popen_kw=popen_kw)
+    service._start_process("driver")
+
+    assert popen_calls[0]["creationflags"] == 0x08000000
+    assert "creation_flags" not in popen_calls[0]
+
+
+def test_popen_kw_is_not_mutated_across_launches(popen_calls) -> None:
+    caller_kw = {"creation_flags": 0x08000000, "close_fds": False}
+    service = _CleanlyExitingService(executable_path="driver", popen_kw=caller_kw)
+    service._start_process("driver")
+    service._start_process("driver")
+
+    assert caller_kw == {"creation_flags": 0x08000000, "close_fds": False}
+    assert [c["close_fds"] for c in popen_calls] == [False, False]

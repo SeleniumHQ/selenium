@@ -113,15 +113,12 @@ module Selenium
 
           describe '#disown',
                    pending_if: {browser_family: :safari,
-                                exception: {class: RSpec::Expectations::ExpectationNotMetError,
-                                            message: /expected UNSET to be a kind of String/},
+                                exception: {class: ArgumentError, message: /expected string, got UNSET/},
                                 reason: 'Safari returns no handle for root-owned remote values'} do
-            # Without a handle there is nothing to disown, so stop at the first failure
-            it 'disowns a remote handle', aggregate_failures: false do
+            it 'disowns a remote handle' do
               result = evaluate('({answer: 42})', result_ownership: :root)
               handle = result.result.handle
 
-              expect(handle).to be_a(String)
               expect(script.disown(handles: [handle], target: target)).to be_empty
             end
           end
@@ -136,8 +133,8 @@ module Selenium
             end
 
             it 'awaits promises and accepts serialization options',
-               pending_if: {browser_family: :safari, exception: {class: Error::SerializationError},
-                            reason: 'Safari remote value fails deserialization'} do
+               pending_if: {browser_family: :safari,
+                            reason: 'Safari returns no handle for root-owned remote values'} do
               result = evaluate(
                 'Promise.resolve({name: "ruby", nested: {hidden: true}})',
                 await_promise: true,

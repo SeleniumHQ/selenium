@@ -3,6 +3,7 @@ load("//java:defs.bzl", "JUNIT5_DEPS", "java_selenium_test_suite", "java_test_su
 load("//java:version.bzl", "TOOLS_JAVA_VERSION")
 
 REMOTE_TESTS = [
+    "RemoteNetworkTest.java",
     "RemoteWebDriverScreenshotTest.java",
 ]
 

@@ -35,12 +35,12 @@ module Selenium
       before { allow(WebDriver.logger).to receive(:deprecate) }
 
       describe '#bidi' do
-        it 'deprecates once per call in favor of the protocol domains' do
+        it 'deprecates once per call in favor of the high-level methods, naming the protocol domains as unsupported' do
           expect(driver.bidi).to eq bidi
 
           expect(WebDriver.logger).to have_received(:deprecate)
             .with('Driver#bidi',
-                  'BiDi::Protocol::<Domain>.new(driver)',
+                  /high-level methods on the driver.*unsupported BiDi::Protocol::<Domain>\.new\(driver\)/,
                   id: :driver_bidi,
                   reference: 'https://www.selenium.dev/documentation/warnings/bidi-implementation/')
             .once

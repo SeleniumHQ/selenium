@@ -30,7 +30,7 @@ marks it.
 The cross-binding API for adding, removing, and clearing handlers for requests, responses, and
 authentication.
 
-### Script and logging async/event API — _ADR pending_
+### Script and logging async/event API — [17776](../decisions/17776-bidi-script.md)
 
 The cross-binding API for pinned scripts (pin / unpin / execute) and for console-message,
 JavaScript-error, and DOM-mutation handlers.

@@ -25,7 +25,7 @@
     "@bazel/runfiles": "^6.5.0",
     "jszip": "^3.10.2",
     "tmp": "^0.2.7",
-    "ws": "^8.23.2"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -42,7 +42,7 @@
     "globals": "^17.15.0",
     "has-flag": "^5.0.1",
     "jsdoc": "^4.0.5",
-    "mocha": "^11.8.0",
+    "mocha": "^11.8.2",
     "mocha-junit-reporter": "^2.2.1",
     "multer": "^2.5.0",
     "prettier": "^3.10.3",

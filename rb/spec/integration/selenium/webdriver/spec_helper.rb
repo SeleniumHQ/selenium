@@ -86,8 +86,7 @@ end
 
 RSpec.configure do |c|
   c.define_derived_metadata do |meta|
-    # Examples can opt out with `aggregate_failures: false` when a precondition must stop them early
-    meta[:aggregate_failures] = true unless meta.key?(:aggregate_failures)
+    meta[:aggregate_failures] = true
   end
 
   c.reporter.register_listener(SeleniumTestListener.new, :example_finished)
@@ -111,7 +110,8 @@ RSpec.configure do |c|
   c.run_all_when_everything_filtered = true
   c.default_formatter = c.files_to_run.count > 1 ? 'progress' : 'doc'
 
-  c.around do |procsy|
+  # `c.around` would run inside RSpec's own aggregate_failures hook, before it sets the example's exception
+  c.hooks.register(:append, :around, :example) do |procsy|
     @guards = create_guards(procsy)
 
     # our `c.before` hook runs here before the example body

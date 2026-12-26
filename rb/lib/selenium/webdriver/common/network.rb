@@ -17,8 +17,12 @@
 # specific language governing permissions and limitations
 # under the License.
 
+require 'date'
 require 'uri'
 require_relative 'network/url_patterns'
+require_relative 'network/intercepted_event'
+require_relative 'network/intercepted_request'
+require_relative 'network/intercepted_response'
 require_relative 'network/authentication_challenge'
 require_relative 'network/handler_registry'
 
@@ -27,6 +31,10 @@ module Selenium
     #
     # Handlers that observe and change the network traffic of a BiDi session, reached through Driver#network.
     #
+    # The handler added last is consulted first, until one settles the event. A request or response no handler
+    # settles proceeds with the changes staged; a challenge no handler answers is left to the browser. A handler
+    # that raises fails the request, or cancels the challenge, and what it raised is raised by the next command.
+    #
 
     class Network
       # @api private
@@ -34,8 +42,94 @@ module Selenium
 
       # @api private
       def initialize(bridge)
-        initialize_legacy(bridge)
-        @registry = HandlerRegistry.new(bridge)
+        @bridge = bridge
+        @request_handlers = HandlerRegistry.new(bridge, :before_request_sent, InterceptedRequest)
+        @response_handlers = HandlerRegistry.new(bridge, :response_started, InterceptedResponse)
+        @authentication_handlers = HandlerRegistry.new(bridge, :auth_required, AuthenticationChallenge)
+      end
+
+      #
+      # Adds a handler for the requests of the URLs it applies to. It may read a request, stage changes to it,
+      # or settle it with InterceptedRequest#fail, #respond or #submit. Until the handler returns, a command it sends
+      # to a window whose page waits for that request waits until a timeout.
+      #
+      # @param filter [Array<String>] deprecated; use url_patterns:
+      # @param url_patterns [String, URI, Hash, Array] the URLs the handler applies to; see UrlPatterns
+      # @param pattern_type [Symbol] deprecated; use url_patterns:
+      # @param window_handle [String] limits the handler to one window
+      # @param user_context [String] limits the handler to the windows of one user context
+      # @param collect_body [Boolean] makes the body the browser sent readable as InterceptedRequest#body; bodies over
+      #   20 MB are not collected, nor, in Chrome and Edge, those of navigations such as form submissions
+      # @yieldparam request [InterceptedRequest]
+      # @return [Object] the handle to pass to #remove_request_handler
+      #
+
+      def add_request_handler(*filter, url_patterns: nil, pattern_type: nil, window_handle: nil, user_context: nil,
+                              collect_body: false, &block)
+        url_patterns ||= legacy_url_patterns(filter, pattern_type)
+        @request_handlers.add(block, url_patterns: url_patterns, window_handle: window_handle,
+                                     user_context: user_context, collect_body: collect_body)
+      end
+
+      #
+      # Removes the request handler a handle was returned for; a handle it no longer holds is ignored.
+      #
+      # @raise [ArgumentError] when the handle is for another kind of handler
+      #
+      # @param handle [Object] what #add_request_handler returned
+      #
+
+      def remove_request_handler(handle)
+        remove_from(:request, handle)
+      end
+
+      #
+      # Removes every request handler.
+      #
+
+      def clear_request_handlers
+        @request_handlers.clear
+      end
+
+      #
+      # Adds a handler for the responses of the URLs it applies to, before their bodies arrive. It may read a
+      # response, stage changes to it, or settle it with InterceptedResponse#fail or #submit. Until the handler returns,
+      # a command it sends to a window whose page waits for that response waits until a timeout.
+      #
+      # @param filter [Array<String>] deprecated; use url_patterns:
+      # @param url_patterns [String, URI, Hash, Array] the URLs the handler applies to; see UrlPatterns
+      # @param pattern_type [Symbol] deprecated; use url_patterns:
+      # @param window_handle [String] limits the handler to one window
+      # @param user_context [String] limits the handler to the windows of one user context
+      # @yieldparam response [InterceptedResponse]
+      # @return [Object] the handle to pass to #remove_response_handler
+      #
+
+      def add_response_handler(*filter, url_patterns: nil, pattern_type: nil, window_handle: nil, user_context: nil,
+                               &block)
+        url_patterns ||= legacy_url_patterns(filter, pattern_type)
+        @response_handlers.add(block, url_patterns: url_patterns, window_handle: window_handle,
+                                      user_context: user_context)
+      end
+
+      #
+      # Removes the response handler a handle was returned for; a handle it no longer holds is ignored.
+      #
+      # @raise [ArgumentError] when the handle is for another kind of handler
+      #
+      # @param handle [Object] what #add_response_handler returned
+      #
+
+      def remove_response_handler(handle)
+        remove_from(:response, handle)
+      end
+
+      #
+      # Removes every response handler.
+      #
+
+      def clear_response_handlers
+        @response_handlers.clear
       end
 
       #
@@ -63,7 +157,7 @@ module Selenium
           return legacy_authentication_handler(username, password, filter, pattern_type, **scope, &block)
         end
 
-        @registry.add(block, **scope)
+        @authentication_handlers.add(block, **scope)
       end
 
       #
@@ -90,11 +184,13 @@ module Selenium
       #
       # Removes the authentication handler a handle was returned for; a handle it no longer holds is ignored.
       #
+      # @raise [ArgumentError] when the handle is for another kind of handler
+      #
       # @param handle [Object] what #add_authentication_handler or #add_authentication returned
       #
 
       def remove_authentication_handler(handle)
-        @registry.remove(handle)
+        remove_from(:authentication, handle)
       end
 
       #
@@ -102,88 +198,46 @@ module Selenium
       #
 
       def clear_authentication_handlers
-        @registry.clear
+        @authentication_handlers.clear
       end
 
       #
-      # Adds a handler for the requests matching the filters. It is given every request sent while it is
-      # registered, and must continue, fail or answer the ones it blocked. Until it does, a command it sends to a
-      # window whose page waits for that request waits until a timeout.
-      #
-      # @param filter [Array<String>] the URLs whose requests are blocked for the handler
-      # @param pattern_type [Symbol] :string to match the filters as pattern strings, :url as URL components
-      # @yieldparam request [BiDi::InterceptedRequest]
-      # @return [Object] the id to pass to #remove_handler
+      # @deprecated Use #remove_request_handler, #remove_response_handler or #remove_authentication_handler.
+      # @param handle [Object] what one of the add_*_handler methods returned
       #
 
-      def add_request_handler(*filter, pattern_type: nil, &block)
-        add_handler(
-          :before_request,
-          BiDi::Network::PHASES[:before_request],
-          BiDi::InterceptedRequest,
-          filter,
-          pattern_type: pattern_type,
-          &block
-        )
+      def remove_handler(handle)
+        WebDriver.logger.deprecate('Network#remove_handler',
+                                   'Network#remove_request_handler, #remove_response_handler or ' \
+                                   '#remove_authentication_handler',
+                                   id: :network_remove_handler, reference: REFERENCE)
+        registries.each_value.find { |registry| registry.include?(handle) }&.remove(handle)
       end
 
       #
-      # Adds a handler for the responses matching the filters. It is given every response received while it is
-      # registered, and must continue, fail or replace the ones it blocked. Until it does, a command it sends to a
-      # window whose page waits for that response waits until a timeout.
-      #
-      # @param filter [Array<String>] the URLs whose responses are blocked for the handler
-      # @param pattern_type [Symbol] :string to match the filters as pattern strings, :url as URL components
-      # @yieldparam response [BiDi::InterceptedResponse]
-      # @return [Object] the id to pass to #remove_handler
-      #
-
-      def add_response_handler(*filter, pattern_type: nil, &block)
-        add_handler(
-          :response_started,
-          BiDi::Network::PHASES[:response_started],
-          BiDi::InterceptedResponse,
-          filter,
-          pattern_type: pattern_type,
-          &block
-        )
-      end
-
-      # TODO: deprecate for the remove_*_handler methods once request and response handlers have their own
-      #
-      # Removes a handler of any kind.
-      #
-      # @param id [Object] what #add_request_handler, #add_response_handler or #add_authentication_handler returned
-      #
-
-      def remove_handler(id)
-        return @registry.remove(id) if @registry.include?(id)
-
-        intercept = @callbacks[id]
-        @network.remove_intercept(intercept['intercept'])
-        @callbacks.delete(id)
-      end
-
-      # TODO: deprecate for the clear_*_handlers methods once request and response handlers have their own
-      #
-      # Removes every handler of every kind.
+      # @deprecated Use #clear_request_handlers, #clear_response_handlers and #clear_authentication_handlers.
       #
 
       def clear_handlers
-        @callbacks.each_key { |id| remove_handler(id) }
-        @registry.clear
+        WebDriver.logger.deprecate('Network#clear_handlers',
+                                   'Network#clear_request_handlers, #clear_response_handlers and ' \
+                                   '#clear_authentication_handlers',
+                                   id: :network_clear_handlers, reference: REFERENCE)
+        registries.each_value(&:clear)
+        nil
       end
 
       #
       # @deprecated Keep what each add_*_handler method returns instead.
-      # @return [Hash{Object => Hash}] the id of each handler, mapped to the intercept it added
+      # @return [Hash{Object => Hash}] the handle of each handler, mapped to the intercept it added
       #
 
       def callbacks
         WebDriver.logger.deprecate('Network#callbacks', 'what each add_*_handler method returns',
                                    id: :network_callbacks, reference: REFERENCE)
-        handles = @registry.handles
-        handles.to_h { |handle| [handle, {'intercept' => @registry.intercept(handle)}] }.merge(@callbacks)
+        registries.each_value.with_object({}) do |registry, callbacks|
+          registry.handles.each { |handle| callbacks[handle] = {'intercept' => registry.intercept(handle)} }
+        end
       end
 
       #
@@ -199,16 +253,22 @@ module Selenium
         WebDriver.logger.deprecate('Network#continue_with_auth',
                                    'Network#add_authentication or Network#add_authentication_handler',
                                    id: :network_continue_with_auth, reference: REFERENCE)
-        @network.continue_with_auth(request_id, username, password)
+        credentials = BiDi::Protocol::Network::AuthCredentials.new(username: username, password: password)
+        @bridge.bidi_network.continue_with_auth(request: request_id, action: :provide_credentials,
+                                                credentials: credentials)
       end
 
-      # @deprecated Use BiDi::Protocol::Network.new(driver) instead.
+      # @deprecated Use the handler methods on this class. BiDi::Protocol::Network.new(driver) gives direct protocol
+      #   access, but is internal and unsupported.
+      # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
       # @return [BiDi::Network]
       def network
         deprecate_network_accessor('Network#network')
       end
 
-      # @deprecated Use BiDi::Protocol::Network.new(driver) instead.
+      # @deprecated Use the handler methods on this class. BiDi::Protocol::Network.new(driver) gives direct protocol
+      #   access, but is internal and unsupported.
+      # @see https://www.selenium.dev/documentation/warnings/bidi-implementation/
       # @return [BiDi::Network]
       def bidi
         deprecate_network_accessor('Network#bidi')
@@ -216,22 +276,33 @@ module Selenium
 
       private
 
-      # TODO: remove once request and response handlers use HandlerRegistry; #network and #bidi then build
-      #   BiDi::Network themselves
-      def initialize_legacy(bridge)
-        @network = BiDi::Network.new(bridge.bidi)
-        @callbacks = {}
+      def registries
+        {request: @request_handlers, response: @response_handlers, authentication: @authentication_handlers}
+      end
+
+      # TODO: ask the handle which handlers it belongs to once handles are typed, instead of searching every family
+      def remove_from(family, handle)
+        owner, = registries.find { |other, registry| other != family && registry.include?(handle) }
+        raise ArgumentError, "#{handle.inspect} is a #{owner} handler; remove it with #remove_#{owner}_handler" if owner
+
+        registries.fetch(family).remove(handle)
       end
 
       def deprecate_network_accessor(old)
-        WebDriver.logger.deprecate(old, 'BiDi::Protocol::Network.new(driver)', id: :network_bidi, reference: REFERENCE)
-        @network
+        WebDriver.logger.deprecate(old, 'the handler methods on Network (or, for direct protocol access, the ' \
+                                        'internal and unsupported BiDi::Protocol::Network.new(driver))',
+                                   id: :network_bidi, reference: REFERENCE)
+        legacy_network
+      end
+
+      def legacy_network
+        @legacy_network ||= BiDi::Network.new(@bridge.bidi)
       end
 
       def legacy_authentication_handler(username, password, filter, pattern_type, url_patterns:, window_handle:,
                                         user_context:, &block)
-        scope = {url_patterns: legacy_url_patterns(filter, pattern_type, url_patterns), window_handle: window_handle,
-                 user_context: user_context}
+        url_patterns ||= legacy_url_patterns(filter, pattern_type)
+        scope = {url_patterns: url_patterns, window_handle: window_handle, user_context: user_context}
         return add_authentication_handler(**scope, &block) unless username && password
 
         WebDriver.logger.deprecate('Network#add_authentication_handler with a username and password',
@@ -241,41 +312,22 @@ module Selenium
       end
 
       # Filters were only sent with a pattern_type, so without one they match every request
-      def legacy_url_patterns(filter, pattern_type, url_patterns)
+      def legacy_url_patterns(filter, pattern_type)
         filter = filter.flatten
-        return url_patterns if filter.empty? && pattern_type.nil?
+        return if filter.empty? && pattern_type.nil?
+        raise ArgumentError, "Unknown pattern type: #{pattern_type}" unless [nil, :string, :url].include?(pattern_type)
 
-        check_legacy_url_patterns(filter, pattern_type, url_patterns)
         WebDriver.logger.deprecate('positional URL filters and pattern_type:', 'url_patterns:',
                                    id: :network_url_filters, reference: REFERENCE)
-        return url_patterns if url_patterns
         return if filter.empty? || pattern_type.nil?
 
         pattern_type == :url ? filter.map { |url| url_components(url) } : filter
-      end
-
-      def check_legacy_url_patterns(filter, pattern_type, url_patterns)
-        raise ArgumentError, "Unknown pattern type: #{pattern_type}" unless [nil, :string, :url].include?(pattern_type)
-        raise ArgumentError, 'give url_patterns: or the deprecated URL filters, not both' if url_patterns && filter.any?
       end
 
       def url_components(url)
         uri = URI.parse(url)
         {protocol: uri.scheme || '', hostname: uri.host || '', port: uri.port.to_s, pathname: uri.path || '',
          search: uri.query || ''}
-      end
-
-      # TODO: remove once request and response handlers use HandlerRegistry
-      def add_handler(event_type, phase, intercept_type, filter, pattern_type: nil)
-        intercept = @network.add_intercept(phases: [phase], url_patterns: [filter].flatten, pattern_type: pattern_type)
-        callback_id = @network.on(event_type) do |event|
-          request = event['request']
-          intercepted_item = intercept_type.new(@network, request)
-          yield(intercepted_item)
-        end
-
-        @callbacks[callback_id] = intercept
-        callback_id
       end
     end # Network
   end # WebDriver

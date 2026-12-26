@@ -22,23 +22,25 @@ require File.expand_path('../../../../../../lib/selenium/webdriver/bidi/protocol
 module Selenium
   module WebDriver
     # What the network handler specs run the generated BiDi domains over: a recording connection, a bridge on it,
-    # and the authRequired params a remote end sends
+    # and the params of the network events a remote end sends
     module NetworkSpecSupport
       # Records the commands sent over it, answers them as a remote end would, and hands events to the connection's
       # dispatcher as the socket thread does
       class RecordingConnection
         RESULTS = {
+          'network.addDataCollector' => ->(n) { {'collector' => "collector-#{n}"} },
           'network.addIntercept' => ->(n) { {'intercept' => "intercept-#{n}"} },
           'session.subscribe' => ->(n) { {'subscription' => "subscription-#{n}"} }
         }.freeze
 
-        attr_reader :errors, :results
+        attr_reader :errors, :results, :raises
 
         def initialize
           @sent = []
           @intercepts = []
           @errors = {}
           @results = {}
+          @raises = {}
           @mutex = Mutex.new
           @arrived = ConditionVariable.new
           @last_id = 0
@@ -48,6 +50,8 @@ module Selenium
           @mutex.synchronize do
             @sent << payload
             @arrived.broadcast
+            raise raises[payload[:method]] if raises.key?(payload[:method])
+
             error = errors[payload[:method]]
             next {'error' => error, 'message' => 'refused'} if error
 
@@ -93,31 +97,94 @@ module Selenium
       end
 
       # The parts of a BiDi bridge the network handlers use
-      RecordingBridge = Struct.new(:bidi_network, :bidi_session, :listener_errors, :bidi) do
-        def self.over(connection, bidi: nil)
+      RecordingBridge = Struct.new(:bidi_network, :bidi_session, :listener_errors, :bidi, :browser) do
+        def self.over(connection, bidi: nil, browser: :firefox)
           new(BiDi::Protocol::Network.new(connection), BiDi::Protocol::Session.new(connection), ListenerErrors.new,
-              bidi)
+              bidi, browser)
         end
       end
 
       TIMINGS = %w[timeOrigin requestTime redirectStart redirectEnd fetchStart dnsStart dnsEnd connectStart
                    connectEnd tlsStart requestStart responseStart responseEnd].to_h { |key| [key, 0] }.freeze
 
-      def auth_required(intercepts: [], id: 'request-1', url: 'https://example.com/', blocked: true,
-                        user_context: 'default')
-        {'context' => 'window-1', 'isBlocked' => blocked, 'navigation' => nil, 'redirectCount' => 0,
-         'request' => {'request' => id, 'url' => url, 'method' => 'GET', 'headers' => [], 'cookies' => [],
-                       'headersSize' => 0, 'bodySize' => nil, 'destination' => '', 'initiatorType' => nil,
-                       'timings' => TIMINGS},
-         'timestamp' => 1, 'intercepts' => intercepts, 'userContext' => user_context,
-         'response' => {'url' => url, 'protocol' => 'http/1.1', 'status' => 401, 'statusText' => 'Unauthorized',
-                        'fromCache' => false, 'headers' => [], 'mimeType' => 'text/html', 'bytesReceived' => 0,
-                        'headersSize' => 0, 'bodySize' => nil, 'content' => {'size' => 0},
-                        'authChallenges' => [{'scheme' => 'basic', 'realm' => 'test'}]}}
+      def wire_headers(headers)
+        headers.map { |name, value| {'name' => name, 'value' => {'type' => 'string', 'value' => value}} }
+      end
+
+      def request_data(id: 'request-1', url: 'https://example.com/', method: 'GET', headers: {'Accept' => 'text/html'},
+                       cookies: {})
+        {'request' => id, 'url' => url, 'method' => method, 'headers' => wire_headers(headers),
+         'cookies' => cookies.map { |name, value| cookie(name, value) }, 'headersSize' => 0, 'bodySize' => nil,
+         'destination' => '', 'initiatorType' => nil, 'timings' => TIMINGS}
+      end
+
+      def cookie(name, value)
+        {'name' => name, 'value' => {'type' => 'string', 'value' => value}, 'domain' => 'example.com', 'path' => '/',
+         'size' => 1, 'httpOnly' => false, 'secure' => false, 'sameSite' => 'lax'}
+      end
+
+      def response_data(url: 'https://example.com/', status: 200, status_text: 'OK',
+                        headers: {'Content-Type' => 'text/html'}, challenges: nil)
+        {'url' => url, 'protocol' => 'http/1.1', 'status' => status, 'statusText' => status_text, 'fromCache' => false,
+         'headers' => wire_headers(headers), 'mimeType' => 'text/html', 'bytesReceived' => 0, 'headersSize' => 0,
+         'bodySize' => nil, 'content' => {'size' => 0}}.tap { |data| data['authChallenges'] = challenges if challenges }
+      end
+
+      def event_params(intercepts:, blocked: true, user_context: 'default', navigation: nil, **request)
+        {'context' => 'window-1', 'isBlocked' => blocked, 'navigation' => navigation, 'redirectCount' => 0,
+         'request' => request_data(**request), 'timestamp' => 1, 'intercepts' => intercepts,
+         'userContext' => user_context}
+      end
+
+      def before_request_sent(intercepts: [], **)
+        event_params(intercepts: intercepts, **)
+      end
+
+      def response_started(intercepts: [], response: {}, **)
+        event_params(intercepts: intercepts, **).merge('response' => response_data(**response))
+      end
+
+      def auth_required(intercepts: [], url: 'https://example.com/', **)
+        response = response_data(url: url, status: 401, status_text: 'Unauthorized', headers: {},
+                                 challenges: [{'scheme' => 'basic', 'realm' => 'test'}])
+        event_params(intercepts: intercepts, url: url, headers: {}, **).merge('response' => response)
       end
 
       def typed(event, params)
         BiDi::Protocol::Network::EVENT_TYPES.fetch(event).from_json(params)
+      end
+
+      # The connection the commands of the events these helpers make are sent over
+      def event_connection
+        @event_connection ||= RecordingConnection.new
+      end
+
+      def request_event(body: nil, **)
+        Network::InterceptedRequest.new(typed('network.beforeRequestSent', before_request_sent(**)), body: body)
+                                   .tap { |request| request.collects_body = !body.nil? }
+      end
+
+      def response_event(**)
+        Network::InterceptedResponse.new(typed('network.responseStarted', response_started(**)))
+      end
+
+      def auth_event(**)
+        Network::AuthenticationChallenge.new(typed('network.authRequired', auth_required(**)))
+      end
+
+      # The command an event is settled with once its handlers return, as the remote end receives it
+      def settled_with(event)
+        sent(*event.settlement)
+      end
+
+      # The command an event is settled with when a handler raised, as the remote end receives it
+      def failed_with(event)
+        sent(*event.failure)
+      end
+
+      def sent(command, args)
+        BiDi::Protocol::Network.new(event_connection).public_send(command, **args)
+        event_connection.sent.last
       end
     end
   end

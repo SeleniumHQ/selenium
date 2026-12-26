@@ -10,5 +10,6 @@ package(default_visibility = [
 ])
 
 exports_files([
+    "bidi-json-clone.js",
     "bidi-mutation-listener.js",
 ])

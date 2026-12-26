@@ -18,6 +18,7 @@
 package org.openqa.selenium.bidi;
 
 import java.lang.reflect.Type;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
@@ -93,6 +94,18 @@ public class ConverterFunctions {
   public static <T> Function<Map<String, Object>, T> fromMap(Class<T> type) {
     Require.nonNull("Type", type);
     return map -> Require.nonNull("Value", JSON.convert(map, type));
+  }
+
+  /**
+   * Whether {@code value} has no fractional part, whatever its Java type. A {@code double} alone
+   * cannot tell, since it rounds a long enough {@link BigDecimal} to a whole number, so this reads
+   * {@code toString()}, which is also what is written to the wire.
+   */
+  public static boolean isInteger(Number value) {
+    Require.nonNull("Value", value);
+    // NaN and the infinities have no BigDecimal form; their remainder is NaN, so they stop here.
+    return value.doubleValue() % 1 == 0
+        && new BigDecimal(value.toString()).stripTrailingZeros().scale() <= 0;
   }
 
   /**

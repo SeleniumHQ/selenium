@@ -27,7 +27,10 @@ module Selenium
 
           POINTER_TYPE: Hash[Symbol, String]
 
+          SCROLL_INTO_VIEW_ALIGNMENT: Hash[Symbol, String]
+
           type source_actions = ::Selenium::WebDriver::BiDi::Protocol::Input::NoneSourceActions | ::Selenium::WebDriver::BiDi::Protocol::Input::KeySourceActions | ::Selenium::WebDriver::BiDi::Protocol::Input::PointerSourceActions | ::Selenium::WebDriver::BiDi::Protocol::Input::WheelSourceActions
+          type none_source_action = ::Selenium::WebDriver::BiDi::Protocol::Input::PauseAction | ::Selenium::WebDriver::BiDi::Protocol::Input::ScrollIntoViewAction
           type key_source_action = ::Selenium::WebDriver::BiDi::Protocol::Input::PauseAction | ::Selenium::WebDriver::BiDi::Protocol::Input::KeyDownAction | ::Selenium::WebDriver::BiDi::Protocol::Input::KeyUpAction
           type pointer_source_action = ::Selenium::WebDriver::BiDi::Protocol::Input::PauseAction | ::Selenium::WebDriver::BiDi::Protocol::Input::PointerDownAction | ::Selenium::WebDriver::BiDi::Protocol::Input::PointerUpAction | ::Selenium::WebDriver::BiDi::Protocol::Input::PointerMoveAction
           type wheel_source_action = ::Selenium::WebDriver::BiDi::Protocol::Input::PauseAction | ::Selenium::WebDriver::BiDi::Protocol::Input::WheelScrollAction
@@ -46,7 +49,7 @@ module Selenium
           end
 
           class SourceActions < ::Selenium::WebDriver::BiDi::Serialization::Union
-            def self.none: (?type: String, id: String, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::PauseAction]) -> ::Selenium::WebDriver::BiDi::Protocol::Input::NoneSourceActions
+            def self.none: (?type: String, id: String, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::none_source_action]) -> ::Selenium::WebDriver::BiDi::Protocol::Input::NoneSourceActions
             def self.key: (?type: String, id: String, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::key_source_action]) -> ::Selenium::WebDriver::BiDi::Protocol::Input::KeySourceActions
             def self.pointer: (?type: String, id: String, ?parameters: ::Selenium::WebDriver::BiDi::Protocol::Input::PointerParameters, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::pointer_source_action]) -> ::Selenium::WebDriver::BiDi::Protocol::Input::PointerSourceActions
             def self.wheel: (?type: String, id: String, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::wheel_source_action]) -> ::Selenium::WebDriver::BiDi::Protocol::Input::WheelSourceActions
@@ -55,8 +58,13 @@ module Selenium
           class NoneSourceActions < ::Selenium::WebDriver::BiDi::Serialization::Record
             attr_reader type: String
             attr_reader id: String
-            attr_reader actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::PauseAction]
-            def self.new: (?type: String, id: String, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::PauseAction]) -> instance
+            attr_reader actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::none_source_action]
+            def self.new: (?type: String, id: String, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::none_source_action]) -> instance
+          end
+
+          class NoneSourceAction < ::Selenium::WebDriver::BiDi::Serialization::Union
+            def self.pause: (?type: String, ?duration: Integer) -> ::Selenium::WebDriver::BiDi::Protocol::Input::PauseAction
+            def self.scroll_into_view: (?type: String, element: ::Selenium::WebDriver::BiDi::Protocol::Input::ElementOrigin, ?only_if_necessary: bool, ?block: Symbol, ?inline: Symbol) -> ::Selenium::WebDriver::BiDi::Protocol::Input::ScrollIntoViewAction
           end
 
           class KeySourceActions < ::Selenium::WebDriver::BiDi::Serialization::Record
@@ -108,6 +116,15 @@ module Selenium
             attr_reader type: String
             attr_reader duration: untyped
             def self.new: (?type: String, ?duration: Integer) -> instance
+          end
+
+          class ScrollIntoViewAction < ::Selenium::WebDriver::BiDi::Serialization::Record
+            attr_reader type: String
+            attr_reader element: ::Selenium::WebDriver::BiDi::Protocol::Input::ElementOrigin
+            attr_reader only_if_necessary: untyped
+            attr_reader block: untyped
+            attr_reader inline: untyped
+            def self.new: (?type: String, element: ::Selenium::WebDriver::BiDi::Protocol::Input::ElementOrigin, ?only_if_necessary: bool, ?block: Symbol, ?inline: Symbol) -> instance
           end
 
           class KeyDownAction < ::Selenium::WebDriver::BiDi::Serialization::Record
@@ -207,7 +224,8 @@ module Selenium
 
           def element_origin: (?type: String, element: ::Selenium::WebDriver::BiDi::Protocol::Script::SharedReference) -> ElementOrigin
           def source_actions: () -> singleton(SourceActions)
-          def none_source_actions: (?type: String, id: String, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::PauseAction]) -> NoneSourceActions
+          def none_source_actions: (?type: String, id: String, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::none_source_action]) -> NoneSourceActions
+          def none_source_action: () -> singleton(NoneSourceAction)
           def key_source_actions: (?type: String, id: String, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::key_source_action]) -> KeySourceActions
           def key_source_action: () -> singleton(KeySourceAction)
           def pointer_source_actions: (?type: String, id: String, ?parameters: ::Selenium::WebDriver::BiDi::Protocol::Input::PointerParameters, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::pointer_source_action]) -> PointerSourceActions
@@ -216,6 +234,7 @@ module Selenium
           def wheel_source_actions: (?type: String, id: String, actions: Array[::Selenium::WebDriver::BiDi::Protocol::Input::wheel_source_action]) -> WheelSourceActions
           def wheel_source_action: () -> singleton(WheelSourceAction)
           def pause_action: (?type: String, ?duration: Integer) -> PauseAction
+          def scroll_into_view_action: (?type: String, element: ::Selenium::WebDriver::BiDi::Protocol::Input::ElementOrigin, ?only_if_necessary: bool, ?block: Symbol, ?inline: Symbol) -> ScrollIntoViewAction
           def key_down_action: (?type: String, value: String) -> KeyDownAction
           def key_up_action: (?type: String, value: String) -> KeyUpAction
           def pointer_up_action: (?type: String, button: Integer) -> PointerUpAction

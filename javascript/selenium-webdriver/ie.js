@@ -441,9 +441,11 @@ class Driver extends webdriver.WebDriver {
    * @param {(Capabilities|Options)=} options The configuration options.
    * @param {(remote.DriverService)=} opt_service The `DriverService` to use
    *   to start the IEDriverServer in a child process, optionally.
+   * @param {Object=} clientConfig The client settings, as described by
+   *     {@link ./index.Builder#usingClientConfig}.
    * @return {!Driver} A new driver instance.
    */
-  static createSession(options, opt_service) {
+  static createSession(options, opt_service, clientConfig = undefined) {
     options = options || new Options()
 
     let service
@@ -457,11 +459,11 @@ class Driver extends webdriver.WebDriver {
       service.setExecutable(getBinaryPaths(options).driverPath)
     }
 
-    let client = service.start().then((url) => new http.HttpClient(url))
+    let client = service.start().then((url) => new http.HttpClient(url, null, null, clientConfig))
     let executor = new http.Executor(client)
     executor[Symbols.localDriverService] = true
 
-    return /** @type {!Driver} */ (super.createSession(executor, options, () => service.kill()))
+    return /** @type {!Driver} */ (super.createSession(executor, options, () => service.kill(), clientConfig))
   }
 
   /**

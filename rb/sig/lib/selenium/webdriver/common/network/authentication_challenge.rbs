@@ -24,6 +24,8 @@ module Selenium
 
         @answer: Hash[Symbol, untyped]?
 
+        attr_reader original: BiDi::Protocol::Network::AuthRequiredParameters
+
         attr_reader answer: Hash[Symbol, untyped]?
 
         def initialize: (BiDi::Protocol::Network::AuthRequiredParameters original) -> void
@@ -40,9 +42,13 @@ module Selenium
 
         def cancel: () -> nil
 
-        private
+        def settled?: () -> bool
 
-        attr_reader original: BiDi::Protocol::Network::AuthRequiredParameters
+        def settlement: () -> [Symbol, Hash[Symbol, untyped]]
+
+        def failure: () -> [Symbol, Hash[Symbol, untyped]]
+
+        private
 
         def answer_with: (**untyped answer) -> nil
       end

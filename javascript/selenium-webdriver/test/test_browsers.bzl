@@ -31,6 +31,7 @@ TEST_BROWSERS = {
     "test/firefox/options_test.js": ["firefox"],
     # Internet Explorer and Safari have no Bazel browser targets.
     "test/ie/options_test.js": [],
+    "test/lib/bidi_json_clone_test.js": ["chrome", "firefox"],
     "test/lib/form_submit_test.js": ["chrome", "firefox"],
     "test/lib/webdriver_network_test.js": ["firefox"],
     "test/print_pdf_test.js": ["chrome", "firefox"],

@@ -33,8 +33,16 @@ const BiDi = require('../bidi')
  */
 const connections = new WeakMap()
 
+/**
+ * Keyed by Session, like the connections, because a connection can also be
+ * opened later from a driver that never saw the config.
+ * @type {WeakMap<object, object>}
+ */
+const clientConfigs = new WeakMap()
+
 // A failed connection only warns, so that classic commands keep working.
-async function openBidiConnection(session) {
+async function openBidiConnection(session, clientConfig) {
+  clientConfigs.set(session, clientConfig)
   if (!session.getCapabilities().get('webSocketUrl')) {
     return
   }
@@ -71,7 +79,7 @@ async function createConnection(session) {
   if (!/^wss?:\/\//i.test(webSocketUrl) || !URL.canParse(webSocketUrl)) {
     throw new Error('the remote end did not return a valid webSocketUrl')
   }
-  const bidi = new BiDi(webSocketUrl.replace('localhost', '127.0.0.1'))
+  const bidi = new BiDi(webSocketUrl.replace('localhost', '127.0.0.1'), clientConfigs.get(session))
   await bidi.waitForConnection()
   return bidi
 }

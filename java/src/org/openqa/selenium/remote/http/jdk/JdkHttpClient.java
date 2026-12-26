@@ -48,6 +48,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -82,10 +85,17 @@ public class JdkHttpClient implements HttpClient {
   private java.net.http.HttpClient client;
   private final List<WebSocket> websockets;
   private final ExecutorService executorService;
+  private final ScheduledThreadPoolExecutor timeoutExecutor;
   private final Duration readTimeout;
   private final Duration connectTimeout;
 
   JdkHttpClient(HttpClient.Factory factory, ClientConfig config) {
+    // The same idle time as the threads of the cached request pool
+    this(factory, config, Duration.ofSeconds(60));
+  }
+
+  /** visible for testing only */
+  JdkHttpClient(HttpClient.Factory factory, ClientConfig config, Duration timeoutThreadKeepAlive) {
     Objects.requireNonNull(config, "Client config must be set");
 
     this.messages = new JdkHttpMessages(config);
@@ -102,6 +112,19 @@ public class JdkHttpClient implements HttpClient {
           thread.setDaemon(true);
           return thread;
         });
+    timeoutExecutor =
+        new ScheduledThreadPoolExecutor(
+            1,
+            r -> {
+              Thread thread = new Thread(r, poolName + "-timeout");
+              thread.setDaemon(true);
+              return thread;
+            });
+    timeoutExecutor.setRemoveOnCancelPolicy(true);
+    // End the timeout thread when no deadline is pending, even if this client is never closed.
+    // The executor never retires its last thread while a deadline is queued.
+    timeoutExecutor.setKeepAliveTime(timeoutThreadKeepAlive.toMillis(), TimeUnit.MILLISECONDS);
+    timeoutExecutor.allowCoreThreadTimeOut(true);
 
     java.net.http.HttpClient.Builder builder =
         java.net.http.HttpClient.newBuilder()
@@ -414,7 +437,22 @@ public class JdkHttpClient implements HttpClient {
           }
         });
 
+    // Own the timeout thread: CompletableFuture.orTimeout uses a JVM-wide thread which
+    // inherits the first caller's context class loader and outlives this client.
+    ScheduledFuture<?> timeout;
+    try {
+      timeout =
+          timeoutExecutor.schedule(
+              () -> cf.completeExceptionally(new java.util.concurrent.TimeoutException()),
+              readTimeout.toMillis(),
+              TimeUnit.MILLISECONDS);
+    } catch (RejectedExecutionException e) {
+      future.cancel(true);
+      throw e;
+    }
+
     cf.whenComplete((result, throwable) -> {
+      timeout.cancel(false);
       if (throwable instanceof java.util.concurrent.CancellationException) {
         // try to interrupt the http request in case someone canceled the future returned
         future.cancel(true);
@@ -425,8 +463,7 @@ public class JdkHttpClient implements HttpClient {
       }
     });
 
-    // will complete exceptionally with a java.util.concurrent.TimeoutException
-    return cf.orTimeout(readTimeout.toMillis(), TimeUnit.MILLISECONDS);
+    return cf;
   }
 
   @Override
@@ -606,6 +643,7 @@ public class JdkHttpClient implements HttpClient {
     }
     this.client = null;
     executorService.shutdown();
+    timeoutExecutor.shutdown();
     this.factory.cleanupIdleClients();
   }
 
