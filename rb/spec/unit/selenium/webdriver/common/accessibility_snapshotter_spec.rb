@@ -51,36 +51,11 @@ module Selenium
         expect(bridge).to have_received(:switch_to_parent_frame).once
       end
 
-      it 'leaves an unreachable frame as a childless iframe node' do
-        allow(bridge).to receive(:execute_script).and_return(top)
-        allow(bridge).to receive(:switch_to_frame).and_raise(Error::NoSuchFrameError)
-
-        tree = described_class.new(bridge).classic(nil, interesting_only: true)
-
-        expect(tree.children.first.to_h).to include(role: 'iframe', children: [])
-        expect(bridge).not_to have_received(:switch_to_parent_frame)
-      end
-
       it 'raises a WebDriverError when the script result has no json' do
         allow(bridge).to receive(:execute_script).and_return('elements' => [], 'windows' => 1)
 
         expect { described_class.new(bridge).classic(nil, interesting_only: true) }
           .to raise_error(Error::WebDriverError, /unexpected result/)
-      end
-
-      [nil, {'a' => 'x', 'b' => 'y'}, {'a' => ''}, {'a' => 1}].each do |reference|
-        it "falls back to the Classic path when the window reference is #{reference.inspect}" do
-          allow(bridge).to receive(:execute_script).with('return window').and_return(reference)
-
-          expect(described_class.new(bridge).bidi(nil, interesting_only: true) { :classic }).to eq :classic
-        end
-      end
-
-      it 'falls back to the Classic path when the window cannot be serialized' do
-        error = Error::JavascriptError.new('cannot serialize cyclic structures.')
-        allow(bridge).to receive(:execute_script).with('return window').and_raise(error)
-
-        expect(described_class.new(bridge).bidi(nil, interesting_only: true) { :classic }).to eq :classic
       end
 
       # The JSON of a tree +levels+ nodes deep, each with one child.
@@ -90,14 +65,6 @@ module Selenium
           {'role' => 'generic', 'name' => '', 'states' => {}, 'children' => [inner]}
         end
         JSON.generate(wire, max_nesting: false)
-      end
-
-      it 'falls back to the Classic path for an element root too' do
-        error = Error::JavascriptError.new('cannot serialize cyclic structures.')
-        allow(bridge).to receive(:execute_script).with('return window').and_raise(error)
-
-        root = instance_double(Element)
-        expect(described_class.new(bridge).bidi(root, interesting_only: true) { :classic }).to eq :classic
       end
 
       describe '#classic' do
@@ -150,7 +117,7 @@ module Selenium
           expect { snapshotter.classic(root, interesting_only: true) }.to raise_error(Error::StaleElementReferenceError)
         end
 
-        [Error::NoSuchElementError, Error::StaleElementReferenceError].each do |error|
+        [Error::NoSuchFrameError, Error::NoSuchElementError, Error::StaleElementReferenceError].each do |error|
           it "leaves the frame childless without switching back when switching in raises #{error.name}" do
             allow(bridge).to receive(:execute_script).and_return(top)
             allow(bridge).to receive(:switch_to_frame).and_raise(error)
@@ -218,6 +185,65 @@ module Selenium
 
         def answers(*replies)
           allow(script).to receive(:call_function).and_invoke(*replies.map { |reply| ->(**) { reply.call } })
+        end
+
+        [nil, {'a' => 'x', 'b' => 'y'}, {'a' => ''}, {'a' => 1}].each do |reference|
+          it "falls back to the Classic path when the window reference is #{reference.inspect}" do
+            allow(bridge).to receive(:execute_script).with('return window').and_return(reference)
+
+            expect(snapshotter.bidi(nil, interesting_only: true) { :classic }).to eq :classic
+          end
+        end
+
+        it 'falls back to the Classic path when the window cannot be serialized' do
+          error = Error::JavascriptError.new('cannot serialize cyclic structures.')
+          allow(bridge).to receive(:execute_script).with('return window').and_raise(error)
+
+          expect(snapshotter.bidi(nil, interesting_only: true) { :classic }).to eq :classic
+        end
+
+        it 'falls back to the Classic path for an element root too' do
+          error = Error::JavascriptError.new('cannot serialize cyclic structures.')
+          allow(bridge).to receive(:execute_script).with('return window').and_raise(error)
+
+          expect(snapshotter.bidi(root, interesting_only: true) { :classic }).to eq :classic
+        end
+
+        it 'asks the current context for an element root before the others' do
+          allow(bridge).to receive(:execute_script).with('return window').and_return('frame' => 'child')
+          answers(-> { snapshot_value('Inner') })
+
+          expect(snapshotter.bidi(root, interesting_only: true).name).to eq 'Inner'
+          expect(script).to have_received(:call_function)
+            .with(hash_including(target: script.context_target(context: 'child', sandbox: 'selenium'))).once
+          expect(browsing_context).not_to have_received(:get_tree)
+        end
+
+        it 'asks each other context once when the current one does not own the root' do
+          allow(bridge).to receive(:execute_script).with('return window').and_return('frame' => 'child')
+          targets = []
+          allow(script).to receive(:call_function) do |target:, **|
+            targets << target.context
+            targets.size == 1 ? null_value : snapshot_value('Top')
+          end
+
+          expect(snapshotter.bidi(root, interesting_only: true).name).to eq 'Top'
+          expect(targets).to eq %w[child top]
+        end
+
+        it 'raises a WebDriverError when the tree is nested too deeply to parse' do
+          answers(-> { snapshot_value('Inner') })
+          allow(JSON).to receive(:parse).and_raise(SystemStackError)
+
+          expect { snapshotter.bidi(nil, interesting_only: true) { :classic } }
+            .to raise_error(Error::WebDriverError, /nested too deeply/)
+        end
+
+        it 'raises a WebDriverError when the result is neither a success nor an exception' do
+          allow(script).to receive(:call_function).and_return(nil)
+
+          expect { snapshotter.bidi(nil, interesting_only: true) { :classic } }
+            .to raise_error(Error::WebDriverError, /unexpected result/)
         end
 
         it 'reads a tree deeper than the HTML parser can nest' do

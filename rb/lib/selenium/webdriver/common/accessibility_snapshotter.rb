@@ -35,6 +35,8 @@ module Selenium
 
       UNEXPECTED_RESULT = 'accessibility snapshot: the script returned an unexpected result'
 
+      TOO_DEEP = 'accessibility snapshot: the tree is nested too deeply to read'
+
       def initialize(bridge)
         @bridge = bridge
       end
@@ -51,7 +53,7 @@ module Selenium
       #
 
       def classic(root, interesting_only:)
-        result = @bridge.execute_script(script, *classic_arguments(root, interesting_only))
+        result = @bridge.execute_script(classic_script, *classic_arguments(root, interesting_only))
         raise Error::StaleElementReferenceError, STALE_MESSAGE if !result.is_a?(Hash) || result.key?('error')
 
         unless result['json'].is_a?(String) && result['elements'].is_a?(Array)
@@ -71,8 +73,8 @@ module Selenium
       # Each frame node gets the snapshot of its document as its only child, taken in the frame's own
       # browsing context without switching to it; a frame that cannot be reached is left childless.
       #
-      # An element root may live in any browsing context of the window, not only the current one: each
-      # context is asked in turn until one accepts the element's shared id.
+      # An element root may live in any browsing context of the window, not only the current one: the
+      # current context is asked first, then each other one in turn until one accepts the element's shared id.
       #
       # @param [Element, nil] root
       # @param [Boolean] interesting_only
@@ -83,39 +85,45 @@ module Selenium
       def bidi(root, interesting_only:)
         context = current_context
         return yield unless context
-        return element_root(root, interesting_only) if root
+        return element_root(root, context, interesting_only) if root
 
-        node = snapshot_context(context, nil, interesting_only)
-        raise Error::WebDriverError, 'accessibility snapshot: the script returned nothing' unless node
-
-        node
+        snapshot_context(context, nil, interesting_only) ||
+          raise(Error::WebDriverError, 'accessibility snapshot: the script returned nothing')
       end
 
       private
 
-      # The default limit of 100 is too low for deep pages.
+      # The default limit of 100 is too low for deep pages. Without one the parser stops only when the
+      # stack runs out, which is not a StandardError, so it is reported as one.
       def parse_tree(json)
         JSON.parse(json, max_nesting: false)
+      rescue SystemStackError
+        raise Error::WebDriverError, TOO_DEEP
       end
 
-      # The snapshot of +root+ from whichever context of the window owns it.
-      def element_root(root, interesting_only)
+      # The snapshot of +root+ from whichever context of the window owns it: usually the current one,
+      # so that is asked before the window's tree is fetched.
+      def element_root(root, current, interesting_only)
         root_id = root.ref.last
-        contexts(@bridge.window_handle).each do |context|
-          node = snapshot_context(context, root_id, interesting_only)
-          return node if node
-        rescue Error::NoSuchNodeError, Error::NoSuchFrameError
-          # Chrome refuses a shared id from another document (Firefox answers null, handled above),
-          # and a frame can be destroyed after get_tree listed it.
-          next
-        end
-        raise Error::StaleElementReferenceError, STALE_MESSAGE
+        found = owned_snapshot(current, root_id, interesting_only)
+        found ||= (contexts(@bridge.window_handle) - [current]).lazy.filter_map { |context|
+          owned_snapshot(context, root_id, interesting_only)
+        }.first
+        found || raise(Error::StaleElementReferenceError, STALE_MESSAGE)
+      end
+
+      # The snapshot of +root_id+ in +context+, or nil when that context does not own it.
+      def owned_snapshot(context, root_id, interesting_only)
+        snapshot_context(context, root_id, interesting_only)
+      rescue Error::NoSuchNodeError, Error::NoSuchFrameError
+        # Chrome refuses a shared id from another document (Firefox answers null),
+        # and a frame can be destroyed after get_tree listed it.
+        nil
       end
 
       # +top+ first, then its descendants depth-first.
       def contexts(top)
-        tree = @bridge.bidi_browsing_context.get_tree(root: top)
-        tree.contexts.flat_map { |info| descendants(info) }
+        @bridge.bidi_browsing_context.get_tree(root: top).contexts.flat_map { |info| descendants(info) }
       end
 
       def descendants(info)
@@ -155,25 +163,25 @@ module Selenium
       end
 
       def call_atom(context, root_id, interesting_only)
-        script = @bridge.bidi_script
-        result = script.call_function(
+        domain = @bridge.bidi_script
+        result = domain.call_function(
           function_declaration: "(interestingOnly, root) => (#{atom})(root, {interestingOnly})",
           await_promise: false,
-          target: script.context_target(context: context, sandbox: SANDBOX),
-          arguments: atom_arguments(script, root_id, interesting_only),
+          target: domain.context_target(context: context, sandbox: SANDBOX),
+          arguments: atom_arguments(domain, root_id, interesting_only),
           result_ownership: :none,
-          serialization_options: script.serialization_options(max_dom_depth: 0)
+          serialization_options: domain.serialization_options(max_dom_depth: 0)
         )
         return result.result if result.is_a?(BiDi::Protocol::Script::EvaluationResultSuccess)
 
         text = result.exception_details.text if result.is_a?(BiDi::Protocol::Script::EvaluationResultException)
-        raise Error::WebDriverError, "accessibility snapshot failed in the page: #{text}"
+        raise Error::WebDriverError, text ? "accessibility snapshot failed in the page: #{text}" : UNEXPECTED_RESULT
       end
 
       # The flag goes first, so a whole-document call sends no placeholder for the root.
-      def atom_arguments(script, root_id, interesting_only)
-        flag = script.boolean_value(value: interesting_only ? true : false)
-        root_id ? [flag, script.shared_reference(shared_id: root_id)] : [flag]
+      def atom_arguments(domain, root_id, interesting_only)
+        flag = domain.boolean_value(value: interesting_only ? true : false)
+        root_id ? [flag, domain.shared_reference(shared_id: root_id)] : [flag]
       end
 
       # The document of a frame as the frame node's one child, or no children when it cannot be reached.
@@ -258,10 +266,10 @@ module Selenium
       end
 
       # The atom returns the windows it found as live objects; only their count crosses the wire here.
-      def script
-        @script ||= "var r = (#{atom})(arguments[1], {interestingOnly: arguments[0]}); " \
-                    'if (r && r.windows) { r.windows = r.windows.length; } ' \
-                    'return r;'
+      def classic_script
+        @classic_script ||= "var r = (#{atom})(arguments[1], {interestingOnly: arguments[0]}); " \
+                            'if (r && r.windows) { r.windows = r.windows.length; } ' \
+                            'return r;'
       end
 
       def atom

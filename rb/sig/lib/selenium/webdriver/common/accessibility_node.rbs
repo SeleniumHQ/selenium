@@ -54,6 +54,12 @@ module Selenium
 
       def to_text: () -> String
 
+      def inspect: () -> String
+
+      def to_s: () -> String
+
+      def pretty_print: (untyped printer) -> void
+
       # protected in the implementation; RBS has no protected
       def line: () -> String
 

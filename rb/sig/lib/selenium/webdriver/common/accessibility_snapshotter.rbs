@@ -26,9 +26,11 @@ module Selenium
 
       UNEXPECTED_RESULT: String
 
+      TOO_DEEP: String
+
       @bridge: Remote::Bridge
 
-      @script: String?
+      @classic_script: String?
 
       @atom: String?
 
@@ -42,7 +44,9 @@ module Selenium
 
       def parse_tree: (String json) -> Hash[String, untyped]
 
-      def element_root: (Element root, bool interesting_only) -> AccessibilityNode
+      def element_root: (Element root, String current, bool interesting_only) -> AccessibilityNode
+
+      def owned_snapshot: (String context, String root_id, bool interesting_only) -> AccessibilityNode?
 
       def contexts: (String top) -> Array[String]
 
@@ -55,7 +59,7 @@ module Selenium
       def call_atom: (String context, String? root_id, bool interesting_only) -> BiDi::Protocol::Script::remote_value
 
       # A shared reference is a valid local value on the wire, but the generated local_value type lacks it.
-      def atom_arguments: (BiDi::Protocol::Script script, String? root_id, bool interesting_only) -> Array[untyped]
+      def atom_arguments: (BiDi::Protocol::Script domain, String? root_id, bool interesting_only) -> Array[untyped]
 
       def frame_documents: (String? context, bool interesting_only) -> Array[AccessibilityNode]
 
@@ -75,7 +79,7 @@ module Selenium
 
       def log_unreachable: (String reason, ?String? context) -> Array[AccessibilityNode]
 
-      def script: () -> String
+      def classic_script: () -> String
 
       def atom: () -> String
     end

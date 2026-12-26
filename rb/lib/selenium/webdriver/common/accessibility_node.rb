@@ -28,6 +28,10 @@ module Selenium
     # Nodes are immutable: +states+ and +children+ are frozen, a collection that arrives unfrozen
     # being duplicated first so the caller's own is left alone.
     #
+    # +inspect+ and +to_s+ describe the node alone, so a node in an error message does not print its
+    # whole tree; +to_text+ renders the tree. +==+ and +hash+ compare the whole subtree recursively,
+    # which a tree thousands of levels deep can be too deep for.
+    #
     # @!attribute [r] role
     #   @return [String] the node's role, e.g. +"button"+ or +"heading"+
     # @!attribute [r] name
@@ -78,13 +82,15 @@ module Selenium
         order = [data]
         order.each { |node| order.concat(node.fetch('children', [])) unless node.key?('frame') }
 
+        # Frame indexes count up in document order, so the frames are asked for in that order.
+        frames = {}.compare_by_identity
+        order.select { |node| node.key?('frame') }.sort_by { |node| node['frame'] }.each do |node|
+          frames[node] = yield node['frame']
+        end
+
         built = {}.compare_by_identity
         order.reverse_each do |node|
-          children = if node.key?('frame')
-                       yield node['frame']
-                     else
-                       node.fetch('children', []).map { |child| built.fetch(child) }
-                     end
+          children = frames.fetch(node) { node.fetch('children', []).map { |child| built.fetch(child) } }
           built[node] = build(node, elements, children)
         end
         built[data]
@@ -195,6 +201,22 @@ module Selenium
           pending.concat(node.children.reverse.map { |child| [child, "#{indent}  "] })
         end
         lines.join("\n")
+      end
+
+      #
+      # Describes this node alone: its role, name and number of children. Use +to_text+ for the tree.
+      #
+      # @return [String]
+      #
+
+      def inspect
+        "#<#{self.class.name} role=#{role.inspect} name=#{name.inspect} children=#{children.size}>"
+      end
+      alias to_s inspect
+
+      # @api private
+      def pretty_print(printer)
+        printer.text(inspect)
       end
 
       protected

@@ -269,6 +269,8 @@ module Selenium
 
         private
 
+        def accessibility_snapshotter: () -> AccessibilitySnapshotter
+
         def encode_extension: (String path) -> String
 
         def execute: (untyped command, ?::Hash[untyped, untyped] opts, ?untyped? command_hash) -> String

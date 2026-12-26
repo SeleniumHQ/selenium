@@ -72,6 +72,21 @@ module Selenium
         expect(seen).to eq %w[root a a1 b]
       end
 
+      describe '#inspect' do
+        let(:tree) do
+          button = described_class.new(role: 'button', name: 'Submit', children: [leaf])
+          described_class.new(role: 'document', name: 'Page', children: [button, leaf])
+        end
+
+        it 'describes the node alone, not its tree' do
+          expected = '#<Selenium::WebDriver::AccessibilityNode role="document" name="Page" children=2>'
+
+          expect(tree.inspect).to eq expected
+          expect(tree.to_s).to eq expected
+          expect(tree.pretty_inspect).to eq "#{expected}\n"
+        end
+      end
+
       # A Fiber has the smallest stack, so recursion over the tree would overflow it.
       it 'handles a deep tree without exhausting the stack' do
         wire = 4999.times.reduce({'role' => 'text', 'name' => 'x'}) do |inner, _|
@@ -80,7 +95,7 @@ module Selenium
 
         nodes, lines = Fiber.new {
           tree = described_class.from_wire(wire, []) { [] }
-          [tree.each_node.count, tree.to_text.lines.size]
+          [tree.each_node.count, tree.to_text.lines.size, tree.inspect]
         }.resume
 
         expect(nodes).to eq 5000
@@ -143,6 +158,19 @@ module Selenium
           expect(iframe.element).to equal(frame_el)
           expect(iframe.children).to eq [frame_doc]
           expect(asked).to eq [0]
+        end
+
+        it 'asks for the frames in document order' do
+          frame = ->(index) { {'role' => 'iframe', 'name' => '', 'frame' => index, 'states' => {}} }
+          nested = {'role' => 'group', 'name' => 'g', 'states' => {}, 'children' => [frame.call(1)]}
+          page = {'role' => 'document', 'name' => '', 'states' => {},
+                  'children' => [frame.call(0), nested, frame.call(2)]}
+          asked = []
+
+          tree = described_class.from_wire(page, []) { |index| asked << index and [frame_doc.with(name: index.to_s)] }
+
+          expect(asked).to eq [0, 1, 2]
+          expect(tree.each_node.select { |node| node.role == 'document' }.map(&:name)).to eq ['', '0', '1', '2']
         end
 
         it 'raises for an element index the payload does not carry' do
@@ -212,8 +240,8 @@ module Selenium
           expect(described_class.new(role: 'list', name: '', children: [child]).to_text).to eq "- list\n  - text: c"
         end
 
-        it 'leaves to_s as the Data default' do
-          expect(leaf.to_s).to start_with('#<data ')
+        it 'is not what to_s answers' do
+          expect(leaf.to_s).not_to eq leaf.to_text
         end
       end
     end
