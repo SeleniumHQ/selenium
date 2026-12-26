@@ -26,8 +26,6 @@ module Selenium
 
       UNEXPECTED_RESULT: String
 
-      MAX_JSON_NESTING: Integer
-
       @bridge: Remote::Bridge
 
       @script: String?
@@ -41,6 +39,8 @@ module Selenium
       def bidi: (Element? root, interesting_only: bool) { () -> AccessibilityNode } -> AccessibilityNode
 
       private
+
+      def parse_tree: (String json) -> Hash[String, untyped]
 
       def element_root: (Element root, bool interesting_only) -> AccessibilityNode
 

@@ -158,6 +158,20 @@ module Selenium
         expect { item.accessibility_snapshot }.to raise_error(Error::StaleElementReferenceError)
       end
 
+      it 'reads a page nested deeper than the HTML parser allows' do
+        open_page('005-lists')
+        driver.execute_script(<<~JS)
+          let parent = document.body;
+          for (let i = 0; i < 800; i++) {
+            parent = parent.appendChild(document.createElement('div'));
+          }
+        JS
+
+        tree = driver.accessibility_snapshot(interesting_only: false)
+
+        expect(tree.each_node.count { |node| node.role == 'generic' }).to be >= 800
+      end
+
       it 'is a copy' do
         open_page('005-lists')
         first = driver.accessibility_snapshot

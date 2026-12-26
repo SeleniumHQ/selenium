@@ -35,9 +35,6 @@ module Selenium
 
       UNEXPECTED_RESULT = 'accessibility snapshot: the script returned an unexpected result'
 
-      # Each tree level costs two nesting levels (node and children); above twice the HTML parser's 512.
-      MAX_JSON_NESTING = 1100
-
       def initialize(bridge)
         @bridge = bridge
       end
@@ -61,7 +58,7 @@ module Selenium
           raise Error::WebDriverError, UNEXPECTED_RESULT
         end
 
-        data = JSON.parse(result['json'], max_nesting: MAX_JSON_NESTING)
+        data = parse_tree(result['json'])
         iframes = frame_elements(data, result['elements'])
         AccessibilityNode.from_wire(data, result['elements']) do |index|
           frame_children(iframes[index], interesting_only)
@@ -96,6 +93,11 @@ module Selenium
       end
 
       private
+
+      # The default limit of 100 is too low for deep pages.
+      def parse_tree(json)
+        JSON.parse(json, max_nesting: false)
+      end
 
       # The snapshot of +root+ from whichever context of the window owns it.
       def element_root(root, interesting_only)
@@ -148,7 +150,7 @@ module Selenium
 
         elements = array_items(fields['elements']).map { |node| element_for(node) }
         windows = array_items(fields['windows']).map { |window| context_of(window) }
-        AccessibilityNode.from_wire(JSON.parse(json.value, max_nesting: MAX_JSON_NESTING), elements) do |index|
+        AccessibilityNode.from_wire(parse_tree(json.value), elements) do |index|
           frame_documents(windows[index], interesting_only)
         end
       end

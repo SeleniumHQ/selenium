@@ -83,6 +83,15 @@ module Selenium
         expect(described_class.new(bridge).bidi(nil, interesting_only: true) { :classic }).to eq :classic
       end
 
+      # The JSON of a tree +levels+ nodes deep, each with one child.
+      def nested_json(levels)
+        leaf = {'role' => 'text', 'name' => 'x', 'states' => {}, 'children' => []}
+        wire = (levels - 1).times.reduce(leaf) do |inner, _|
+          {'role' => 'generic', 'name' => '', 'states' => {}, 'children' => [inner]}
+        end
+        JSON.generate(wire, max_nesting: false)
+      end
+
       describe '#classic' do
         let(:root) { instance_double(Element) }
 
@@ -91,18 +100,11 @@ module Selenium
            'elements' => [], 'windows' => 0}
         end
 
-        def depth(node)
-          node.children.empty? ? 1 : 1 + depth(node.children.first)
-        end
+        it 'reads a tree deeper than the HTML parser can nest' do
+          allow(bridge).to receive(:execute_script)
+            .and_return('json' => nested_json(800), 'elements' => [], 'windows' => 0)
 
-        it 'reads a tree deeper than the default JSON nesting limit' do
-          wire = 59.times.reduce({'role' => 'text', 'name' => 'x', 'states' => {}, 'children' => []}) do |inner, _|
-            {'role' => 'generic', 'name' => '', 'states' => {}, 'children' => [inner]}
-          end
-          json = JSON.generate(wire, max_nesting: false)
-          allow(bridge).to receive(:execute_script).and_return('json' => json, 'elements' => [], 'windows' => 0)
-
-          expect(depth(snapshotter.classic(nil, interesting_only: false))).to eq 60
+          expect(snapshotter.classic(nil, interesting_only: false).each_node.count).to eq 800
         end
 
         {
@@ -189,7 +191,10 @@ module Selenium
         end
 
         def snapshot_value(name)
-          json = JSON.generate('role' => 'document', 'name' => name, 'states' => {}, 'children' => [])
+          json_value(JSON.generate('role' => 'document', 'name' => name, 'states' => {}, 'children' => []))
+        end
+
+        def json_value(json)
           evaluation('type' => 'object', 'value' => [['json', {'type' => 'string', 'value' => json}],
                                                      ['elements', {'type' => 'array', 'value' => []}],
                                                      ['windows', {'type' => 'array', 'value' => []}]])
@@ -205,6 +210,12 @@ module Selenium
 
         def answers(*replies)
           allow(script).to receive(:call_function).and_invoke(*replies.map { |reply| ->(**) { reply.call } })
+        end
+
+        it 'reads a tree deeper than the HTML parser can nest' do
+          answers(-> { json_value(nested_json(800)) })
+
+          expect(snapshotter.bidi(root, interesting_only: false).each_node.count).to eq 800
         end
 
         it 'tries the next context when one refuses the shared id' do
