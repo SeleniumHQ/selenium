@@ -307,6 +307,10 @@ module Selenium
           execute :take_element_screenshot, id: element
         end
 
+        def accessibility_snapshot(root, interesting_only:)
+          accessibility_snapshotter.classic(root, interesting_only: interesting_only)
+        end
+
         #
         # javascript execution
         #
@@ -619,6 +623,10 @@ module Selenium
         end
 
         private
+
+        def accessibility_snapshotter
+          @accessibility_snapshotter ||= AccessibilitySnapshotter.new(self)
+        end
 
         def connection_error_message
           'BiDi must be enabled by setting #web_socket_url to true in options class'

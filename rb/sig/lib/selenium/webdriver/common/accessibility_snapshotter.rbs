@@ -1,0 +1,87 @@
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+module Selenium
+  module WebDriver
+    class AccessibilitySnapshotter
+      include Atoms
+
+      STALE_MESSAGE: String
+
+      SANDBOX: String
+
+      UNEXPECTED_RESULT: String
+
+      TOO_DEEP: String
+
+      @bridge: Remote::Bridge
+
+      @classic_script: String?
+
+      @atom: String?
+
+      def initialize: (Remote::Bridge bridge) -> void
+
+      def classic: (Element? root, interesting_only: bool) -> AccessibilityNode
+
+      def bidi: (Element? root, interesting_only: bool) { () -> AccessibilityNode } -> AccessibilityNode
+
+      private
+
+      def parse_tree: (String json) -> Hash[String, untyped]
+
+      def element_root: (Element root, String current, bool interesting_only) -> AccessibilityNode
+
+      def owned_snapshot: (String context, String root_id, bool interesting_only) -> AccessibilityNode?
+
+      def contexts: (String top) -> Array[String]
+
+      def descendants: (BiDi::Protocol::BrowsingContext::Info info) -> Array[String]
+
+      def current_context: () -> String?
+
+      def snapshot_context: (String context, String? root_id, bool interesting_only) -> AccessibilityNode?
+
+      def call_atom: (String context, String? root_id, bool interesting_only) -> BiDi::Protocol::Script::remote_value
+
+      # A shared reference is a valid local value on the wire, but the generated local_value type lacks it.
+      def atom_arguments: (BiDi::Protocol::Script domain, String? root_id, bool interesting_only) -> Array[untyped]
+
+      def frame_documents: (String? context, bool interesting_only) -> Array[AccessibilityNode]
+
+      def object_fields: (BiDi::Protocol::Script::remote_value value) -> Hash[String, BiDi::Protocol::Script::remote_value]
+
+      def array_items: (BiDi::Protocol::Script::remote_value? value) -> Array[BiDi::Protocol::Script::remote_value]
+
+      def element_for: (BiDi::Protocol::Script::remote_value node) -> Element
+
+      def context_of: (BiDi::Protocol::Script::remote_value window) -> String?
+
+      def classic_arguments: (Element? root, bool interesting_only) -> Array[bool | Element]
+
+      def frame_elements: (Hash[String, untyped] data, Array[Element] elements) -> Hash[Integer, Element]
+
+      def frame_children: (Element? iframe, bool interesting_only) -> Array[AccessibilityNode]
+
+      def log_unreachable: (String reason, ?String? context) -> Array[AccessibilityNode]
+
+      def classic_script: () -> String
+
+      def atom: () -> String
+    end
+  end
+end

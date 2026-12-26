@@ -1,0 +1,77 @@
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+module Selenium
+  module WebDriver
+    class AccessibilityNode < ::Data
+      STATE_ORDER: Array[Symbol]
+
+      attr_reader role: String
+      attr_reader name: String
+      attr_reader description: String
+      attr_reader value: String?
+      attr_reader url: String?
+      attr_reader states: Hash[Symbol, untyped]
+      attr_reader element: Element?
+      attr_reader children: Array[AccessibilityNode]
+
+      def self.new: (role: String, name: String, ?description: String, ?value: String?, ?url: String?, ?states: Hash[Symbol, untyped], ?element: Element?, ?children: Array[AccessibilityNode]) -> instance
+
+      def self.from_wire: (Hash[String, untyped] data, Array[Element] elements) { (Integer frame_index) -> Array[AccessibilityNode] } -> instance
+
+      def initialize: (role: String, name: String, ?description: String, ?value: String?, ?url: String?, ?states: Hash[Symbol, untyped], ?element: Element?, ?children: Array[AccessibilityNode]) -> void
+
+      def each_node: () { (AccessibilityNode node) -> void } -> self
+                   | () -> Enumerator[AccessibilityNode, self]
+
+      def checked?: () -> bool
+
+      def pressed?: () -> bool
+
+      def expanded?: () -> bool
+
+      def selected?: () -> bool
+
+      def disabled?: () -> bool
+
+      def focused?: () -> bool
+
+      def level: () -> Integer?
+
+      def to_text: () -> String
+
+      def inspect: () -> String
+
+      def to_s: () -> String
+
+      def pretty_print: (untyped printer) -> void
+
+      # protected in the implementation; RBS has no protected
+      def line: () -> String
+
+      private
+
+      def self.build: (Hash[String, untyped] data, Array[Element] elements, Array[AccessibilityNode] children) -> instance
+
+      def state_tokens: () -> String
+
+      def quote: (String text) -> String
+
+      def escape_value: (String text) -> String
+    end
+  end
+end

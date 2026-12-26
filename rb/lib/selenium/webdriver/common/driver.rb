@@ -287,6 +287,27 @@ module Selenium
       end
 
       #
+      # Takes an accessibility snapshot of the current document: the tree of roles, names,
+      # states and values, rooted at the document.
+      #
+      # The tree is computed from the DOM by Selenium following WAI-ARIA, html-aam and accname.
+      # It is not the browser's own accessibility tree and can differ from it at the edges.
+      #
+      # @example Print the page's accessibility tree
+      #   puts driver.accessibility_snapshot.to_text
+      #
+      # @param [Boolean] interesting_only with true, the default, unnamed generic and presentational
+      #   nodes are dropped and their children take their place; with false every rendered element
+      #   produces a node
+      # @return [AccessibilityNode] the root of the snapshot
+      # @see AccessibilityNode#to_text
+      #
+
+      def accessibility_snapshot(interesting_only: true)
+        bridge.accessibility_snapshot(nil, interesting_only: interesting_only)
+      end
+
+      #
       # Installs a browser extension from an unpacked directory, a packed extension (.xpi/.crx/.zip),
       # or base64-encoded bytes; works with remote (Grid) sessions.
       #
