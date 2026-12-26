@@ -181,6 +181,31 @@ module Selenium
       end
 
       #
+      # Takes an accessibility snapshot of the subtree under this element. The element always
+      # produces the root node.
+      #
+      # The tree is computed from the DOM by Selenium following WAI-ARIA, html-aam and accname.
+      # It is not the browser's own accessibility tree and can differ from it at the edges.
+      #
+      # In a session without BiDi the element must belong to the driver's current browsing context
+      # (the frame the driver is switched into); with BiDi it may be in any frame of the window.
+      #
+      # @example Print the accessibility tree of a form
+      #   puts driver.find_element(tag_name: 'form').accessibility_snapshot.to_text
+      #
+      # @param [Boolean] interesting_only with true, the default, unnamed generic and presentational
+      #   nodes below this one are dropped and their children take their place; with false every
+      #   rendered element produces a node
+      # @return [AccessibilityNode] the node for this element, with its subtree
+      # @raise [Error::StaleElementReferenceError] when the element is no longer attached to a document
+      # @see Driver#accessibility_snapshot
+      #
+
+      def accessibility_snapshot(interesting_only: true)
+        bridge.accessibility_snapshot(self, interesting_only: interesting_only)
+      end
+
+      #
       # Get the text content of this element
       #
       # @return [String]

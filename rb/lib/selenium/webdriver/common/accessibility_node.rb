@@ -1,0 +1,217 @@
+# frozen_string_literal: true
+
+# Licensed to the Software Freedom Conservancy (SFC) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The SFC licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+module Selenium
+  module WebDriver
+    AccessibilityNode = Data.define(:role, :name, :description, :value, :url, :states, :element, :children)
+
+    #
+    # One node of an accessibility snapshot.
+    #
+    # The tree is computed from the page by Selenium; it is not the browser's own accessibility tree.
+    # Nodes are immutable: +states+ and +children+ are frozen, a collection that arrives unfrozen
+    # being duplicated first so the caller's own is left alone.
+    #
+    # @!attribute [r] role
+    #   @return [String] the node's role, e.g. +"button"+ or +"heading"+
+    # @!attribute [r] name
+    #   @return [String] the accessible name
+    # @!attribute [r] description
+    #   @return [String] the accessible description, empty when there is none
+    # @!attribute [r] value
+    #   @return [String, nil] the current value, for example of a text input
+    # @!attribute [r] url
+    #   @return [String, nil] the link target, for links
+    # @!attribute [r] states
+    #   @return [Hash{Symbol => Object}] state flags such as +:checked+, +:disabled+ or +:level+
+    # @!attribute [r] element
+    #   @return [Element, nil] the element this node was computed from, when there is one. An element
+    #     inside a child frame can be used for further commands only after the driver switches into
+    #     that frame; the snapshot never switches implicitly.
+    # @!attribute [r] children
+    #   @return [Array<AccessibilityNode>] child nodes in document order
+    #
+    class AccessibilityNode
+      # The states the text form writes, in the order it writes them.
+      STATE_ORDER = %i[checked pressed expanded selected level disabled focused].freeze
+
+      def initialize(role:, name:, description: '', value: nil, url: nil, states: {}, element: nil, children: [])
+        states = states.dup.freeze unless states.frozen?
+        children = children.dup.freeze unless children.frozen?
+        super
+      end
+
+      #
+      # Builds a node from the accessibility atom's parsed JSON, leaving +data+ untouched.
+      #
+      # Each node is a Hash with String keys: +role+, +name+, optional +description+, +value+, +url+,
+      # +states+ (String keys, the String +"mixed"+ for a tri-state), optional +element+ (an index into
+      # +elements+), and either +children+ (an Array of nodes) or +frame+ (an Integer). A node with
+      # +frame+ takes its children from the block, which receives that Integer.
+      #
+      # @api private
+      # @param [Hash] data parsed atom JSON for one node
+      # @param [Array<Element>] elements the elements the +element+ indexes refer to
+      # @yieldparam [Integer] frame_index
+      # @yieldreturn [Array<AccessibilityNode>] the children of the frame's document
+      # @return [AccessibilityNode]
+      #
+
+      def self.from_wire(data, elements, &frame_children)
+        children = if data.key?('frame')
+                     yield data['frame']
+                   else
+                     data.fetch('children', []).map { |child| from_wire(child, elements, &frame_children) }
+                   end
+        states = data.fetch('states', {}).to_h { |key, value| [key.to_sym, value == 'mixed' ? :mixed : value] }
+        index = data['element']
+
+        new(role: data['role'], name: data['name'], description: data['description'] || '',
+            value: data['value'], url: data['url'], states: states,
+            element: index && elements.fetch(index), children: children)
+      end
+
+      #
+      # Yields this node, then each descendant, depth-first.
+      #
+      # @yieldparam [AccessibilityNode] node
+      # @return [AccessibilityNode, Enumerator] self when a block is given, otherwise an Enumerator
+      #
+
+      def each_node(&block)
+        return enum_for(:each_node) unless block
+
+        yield self
+        children.each { |child| child.each_node(&block) }
+        self
+      end
+
+      #
+      # @return [Boolean] true only when +states[:checked]+ is +true+; +:mixed+ answers false,
+      #   read +states[:checked]+ for the tri-state
+      #
+
+      def checked?
+        states[:checked] == true
+      end
+
+      #
+      # @return [Boolean] true only when +states[:pressed]+ is +true+; +:mixed+ answers false,
+      #   read +states[:pressed]+ for the tri-state
+      #
+
+      def pressed?
+        states[:pressed] == true
+      end
+
+      #
+      # @return [Boolean] true only when +states[:expanded]+ is +true+
+      #
+
+      def expanded?
+        states[:expanded] == true
+      end
+
+      #
+      # @return [Boolean] true only when +states[:selected]+ is +true+
+      #
+
+      def selected?
+        states[:selected] == true
+      end
+
+      #
+      # @return [Boolean] true only when +states[:disabled]+ is +true+
+      #
+
+      def disabled?
+        states[:disabled] == true
+      end
+
+      #
+      # @return [Boolean] true only when +states[:focused]+ is +true+
+      #
+
+      def focused?
+        states[:focused] == true
+      end
+
+      #
+      # @return [Integer, nil] the heading level, when the node has one
+      #
+
+      def level
+        states[:level]
+      end
+
+      #
+      # Renders the tree in the accessibility snapshot text form: one line per node,
+      # +- role "name" [state] [state=value]: value+, children indented two spaces more.
+      # The tree is computed by Selenium, not the browser's own accessibility tree.
+      #
+      # @return [String] the text form, without a trailing newline
+      #
+
+      def to_text
+        lines('').join("\n")
+      end
+
+      protected
+
+      # Protected so a parent can render its children at a deeper indent.
+      def lines(indent)
+        [indent + line] + children.flat_map { |child| child.lines("#{indent}  ") }
+      end
+
+      private
+
+      def line
+        return "- text: #{name}" if role == 'text'
+
+        out = "- #{role}"
+        out += " #{quote(name)}" unless name.empty?
+        out += state_tokens
+        out += ": #{escape_value(value)}" if value && !value.empty?
+        out
+      end
+
+      # A true state bare, a false one left out, any other value spelled.
+      def state_tokens
+        STATE_ORDER.filter_map { |key|
+          next unless states.key?(key)
+
+          state = states[key]
+          next if state == false
+
+          state == true ? " [#{key}]" : " [#{key}=#{state}]"
+        }.join
+      end
+
+      # A name escapes only the backslash and the quote; it may span lines as written.
+      def quote(text)
+        "\"#{text.gsub('\\') { '\\\\' }.gsub('"') { '\\"' }}\""
+      end
+
+      # A value sits on one line, so line breaks are escaped too.
+      def escape_value(text)
+        text.gsub('\\') { '\\\\' }.gsub("\r") { '\\r' }.gsub("\n") { '\\n' }
+      end
+    end
+  end
+end

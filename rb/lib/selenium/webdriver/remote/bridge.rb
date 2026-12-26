@@ -307,6 +307,11 @@ module Selenium
           execute :take_element_screenshot, id: element
         end
 
+        def accessibility_snapshot(root, interesting_only:)
+          @accessibility_snapshotter ||= AccessibilitySnapshotter.new(self)
+          @accessibility_snapshotter.classic(root, interesting_only: interesting_only)
+        end
+
         #
         # javascript execution
         #
