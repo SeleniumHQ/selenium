@@ -402,7 +402,7 @@ public class RemoteWebDriverBuilder {
     if (result.isRight()) {
       try {
         CommandExecutor executor = result.map(res -> createExecutor(handler, res));
-        return new RemoteWebDriver(executor, new ImmutableCapabilities(), clientConfig);
+        return new RemoteWebDriver(executor, requestedBiDi(), clientConfig);
       } catch (Throwable t) {
         try (client) {
           throw t;
@@ -413,6 +413,18 @@ public class RemoteWebDriverBuilder {
         throw result.left();
       }
     }
+  }
+
+  // The session exists already, so the driver only has to know whether it must have BiDi. That is
+  // certain if every alternative asked for it.
+  private Capabilities requestedBiDi() {
+    boolean requested =
+        RemoteWebDriver.isBiDiRequested(new ImmutableCapabilities(additionalCapabilities))
+            || (!requestedCapabilities.isEmpty()
+                && requestedCapabilities.stream().allMatch(RemoteWebDriver::isBiDiRequested));
+    return requested
+        ? new ImmutableCapabilities("webSocketUrl", true)
+        : new ImmutableCapabilities();
   }
 
   private URI getBaseUri() {
