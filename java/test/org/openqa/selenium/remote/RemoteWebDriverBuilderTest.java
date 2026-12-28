@@ -428,10 +428,12 @@ class RemoteWebDriverBuilderTest {
   }
 
   @Test
-  void shouldNotRequireBiDiIfOnlySomeAlternativesRequestedIt() {
-    // The remote end does not say which alternative it chose, so it may be the one without BiDi
+  void shouldNotRequireBiDiIfAnAlternativeWithoutItIsChosen() {
     WebDriver driver =
-        buildWithBiDi(Map.of(), new FirefoxOptions().enableBiDi(), new ChromeOptions());
+        buildWithBiDi(
+            Map.of("browserName", "chrome"),
+            new FirefoxOptions().enableBiDi(),
+            new ChromeOptions());
 
     assertThat(((RemoteWebDriver) driver).getSessionId()).isEqualTo(SESSION_ID);
   }
