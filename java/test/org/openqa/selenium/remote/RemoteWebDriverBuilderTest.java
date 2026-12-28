@@ -427,14 +427,28 @@ class RemoteWebDriverBuilderTest {
         .withMessageContaining("did not return a valid webSocketUrl");
   }
 
+  @Test
+  void shouldNotRequireBiDiIfOnlySomeAlternativesRequestedIt() {
+    // The remote end does not say which alternative it chose, so it may be the one without BiDi
+    WebDriver driver =
+        buildWithBiDi(Map.of(), new FirefoxOptions().enableBiDi(), new ChromeOptions());
+
+    assertThat(((RemoteWebDriver) driver).getSessionId()).isEqualTo(SESSION_ID);
+  }
+
   private static WebDriver buildWithBiDi(Map<String, Object> returned) {
+    return buildWithBiDi(returned, new FirefoxOptions().enableBiDi());
+  }
+
+  private static WebDriver buildWithBiDi(
+      Map<String, Object> returned, Capabilities first, Capabilities... others) {
     HttpResponse response =
         new HttpResponse()
             .setContent(
                 Contents.asJson(
                     Map.of("value", Map.of("sessionId", SESSION_ID, "capabilities", returned))));
     return RemoteWebDriver.builder()
-        .oneOf(new FirefoxOptions().enableBiDi())
+        .oneOf(first, others)
         .address("http://localhost:34576")
         .connectingWith(config -> req -> response)
         .build();
