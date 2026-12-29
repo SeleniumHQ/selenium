@@ -39,6 +39,11 @@ module Selenium
           end
         end
 
+        # The atom runs in a sandbox of the current browsing context, and frames in their own contexts.
+        def accessibility_snapshot(root, interesting_only:)
+          accessibility_snapshotter.bidi(root, interesting_only: interesting_only) { super }
+        end
+
         def install_web_extension(path)
           result = bidi_web_extension.install(extension_data: web_extension_data(path))
           WebExtension.new(result.extension)

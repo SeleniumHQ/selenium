@@ -38,6 +38,8 @@ module Selenium
 
         @browser: untyped
 
+        @accessibility_snapshotter: AccessibilitySnapshotter?
+
         @manage: untyped
 
         @escaper: untyped
@@ -52,6 +54,8 @@ module Selenium
         attr_accessor file_detector: untyped
 
         attr_reader capabilities: untyped
+
+        def self.element_class: () -> singleton(Element)
 
         def initialize: (http_client: untyped) -> void
 
@@ -217,6 +221,8 @@ module Selenium
 
         def element_aria_label: (untyped element) -> untyped
 
+        def accessibility_snapshot: (Element? root, interesting_only: bool) -> AccessibilityNode
+
         def element_value: (untyped element) -> untyped
 
         def element_text: (untyped element) -> untyped
@@ -262,6 +268,8 @@ module Selenium
         def user_verified: (untyped verified, untyped authenticator_id) -> untyped
 
         private
+
+        def accessibility_snapshotter: () -> AccessibilitySnapshotter
 
         def encode_extension: (String path) -> String
 
