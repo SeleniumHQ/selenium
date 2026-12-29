@@ -34,6 +34,7 @@ from the generator, which is what makes them an oracle.
 """
 
 import ast
+import importlib.util
 import re
 import sys
 import types
@@ -987,8 +988,11 @@ def test_rendered_scalar_union_list_record_validates_round_trip(monkeypatch):
     assert 'primitive=["int", "str"]' in source
     assert "min=0, max=9007199254740991" in source
 
+    from selenium.webdriver.common._bidi import serialization
+
+    monkeypatch.setattr(serialization, "_REGISTRY", dict(serialization._REGISTRY))
     errors_mod = "selenium.webdriver.common._bidi.errors"
-    if errors_mod not in sys.modules:
+    if errors_mod not in sys.modules and importlib.util.find_spec(errors_mod) is None:
         stub = types.ModuleType(errors_mod)
         stub.exception_for = lambda _code: Exception
         monkeypatch.setitem(sys.modules, errors_mod, stub)
@@ -1003,3 +1007,8 @@ def test_rendered_scalar_union_list_record_validates_round_trip(monkeypatch):
     assert isinstance(parsed.page_ranges[1], int)
     assert parsed.as_json() == {"pageRanges": [0, 5, "1-3"]}
     assert params_cls(page_ranges=[1, "2-4"]).as_json() == {"pageRanges": [1, "2-4"]}
+
+    with pytest.raises(serialization.BiDiSerializationError, match=r"expected int or str"):
+        params_cls(page_ranges=[True]).as_json()
+    with pytest.raises(serialization.BiDiSerializationError, match=r"is out of range"):
+        params_cls.from_json({"pageRanges": [-1]})
