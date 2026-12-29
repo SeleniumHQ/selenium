@@ -22,8 +22,8 @@ GEM
     crack (1.0.1)
       bigdecimal
       rexml
-    csv (3.3.8)
-    debug (1.13.2)
+    csv (3.4.0)
+    debug (1.13.3)
       irb (~> 1.17)
       reline (>= 0.3.8)
     diff-lcs (1.6.2)
@@ -44,8 +44,8 @@ GEM
       rdoc (>= 4.0.0)
       reline (>= 0.4.2)
     jar-dependencies (0.6.2-java)
-    json (3.3.1)
-    json (3.3.1-java)
+    json (3.3.2)
+    json (3.3.2-java)
     language_server-protocol (3.17.0.6)
     lint_roller (1.1.0)
     listen (3.10.1)
@@ -53,7 +53,7 @@ GEM
       rb-fsevent (~> 0.10, >= 0.10.3)
       rb-inotify (~> 0.9, >= 0.9.10)
     logger (1.7.0)
-    parallel (2.3.0)
+    parallel (2.3.1)
     parser (3.3.14.0)
       ast (~> 2.4.1)
       racc
@@ -74,25 +74,25 @@ GEM
     rb-fsevent (0.11.2)
     rb-inotify (0.11.1)
       ffi (~> 1.0)
-    rbs (4.3.0)
+    rbs (4.4.1)
       logger
       prism (>= 1.6.0)
       tsort
-    rbs (4.3.0-java)
+    rbs (4.4.1-java)
       jar-dependencies (>= 0.1.7)
       logger
       prism (>= 1.6.0)
       tsort
     rchardet (1.10.2)
-    rdoc (8.1.0)
+    rdoc (8.2.0)
       erb
       prism (>= 1.6.0)
       rbs (>= 4.0.0)
       tsort
-    regexp_parser (2.13.4)
+    regexp_parser (2.14.0)
     reline (0.8.0)
       io-console (~> 0.9)
-    rexml (3.5.0)
+    rexml (3.5.3)
     rspec (3.13.2)
       rspec-core (~> 3.13.0)
       rspec-expectations (~> 3.13.0)
@@ -133,9 +133,9 @@ GEM
       lint_roller (~> 1.1)
       rubocop (~> 1.92)
     ruby-progressbar (1.13.0)
-    rubyzip (3.8.0)
+    rubyzip (3.10.0)
     securerandom (0.4.1)
-    steep (2.2.0)
+    steep (2.2.1)
       concurrent-ruby (>= 1.1.10)
       csv (>= 3.0.9)
       fileutils (>= 1.1.0)
@@ -151,8 +151,8 @@ GEM
       strscan (>= 1.0.0)
       terminal-table (>= 2, < 5)
       uri (>= 0.12.0)
-    strscan (3.2.0)
-    strscan (3.2.0-java)
+    strscan (3.2.1)
+    strscan (3.2.1-java)
     terminal-table (4.1.0)
       unicode-display_width (>= 1.1.1, < 4)
     tsort (0.2.0)
@@ -166,7 +166,7 @@ GEM
       hashdiff (>= 0.4.0, < 2.0.0)
     webrick (1.9.2)
     websocket (1.2.11)
-    yard (0.9.47)
+    yard (0.9.49)
 
 PLATFORMS
   arm64-darwin-23
