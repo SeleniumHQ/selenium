@@ -35,6 +35,8 @@ from the generator, which is what makes them an oracle.
 
 import ast
 import re
+import sys
+import types
 
 import pytest
 from generate_bidi_protocol import (
@@ -57,10 +59,12 @@ from generate_bidi_protocol import (
     _emit_record,
     _emit_union,
     _imports,
+    build_module,
     camel_to_snake,
     enum_member,
     frozenset_lit,
     lit,
+    render_module,
     safe_name,
     snake_to_class,
     tuple_lit,
@@ -807,3 +811,195 @@ def test_a_vendor_overlay_on_a_type_that_is_not_a_record_is_rejected():
 def test_a_vendor_overlay_may_not_redeclare_a_shared_field():
     with pytest.raises(ValueError, match=re.escape("'moz' redeclares 'url' on 'x.Info'")):
         _vendor_schema({"moz": {"extends": {"x.Info": {"fields": [_scope_field("url")]}}}})
+
+
+# --------------------------------------------------------------------------- #
+# Scalar-union list elements
+# --------------------------------------------------------------------------- #
+
+
+def _union_schema(field_type, extra_types=None):
+    types = {
+        "js-uint": {"kind": "alias", "type": {"primitive": "integer", "min": 0, "max": 9007199254740991}},
+        "js-int": {
+            "kind": "alias",
+            "type": {"primitive": "integer", "min": -9007199254740991, "max": 9007199254740991},
+        },
+        "x.PrintParameters": {
+            "kind": "record",
+            "fields": [{"name": "pageRanges", "wire": "pageRanges", "required": False, "type": field_type}],
+        },
+    }
+    if extra_types:
+        types.update(extra_types)
+    commands = [
+        {
+            "domain": "x",
+            "name": "print",
+            "method": "x.print",
+            "params": {"ref": "x.PrintParameters"},
+            "result": None,
+        }
+    ]
+    return Schema({"types": types, "commands": commands, "events": []})
+
+
+def test_scalar_union_list_emits_allowed_primitives_bounds_and_typed_annotation():
+    schema = _union_schema({"list": {"union": [{"ref": "js-uint"}, {"primitive": "string"}]}})
+    schema._pending_refs = set()
+    records, _ = schema.types_for("x")
+    field_ir = records[0].fields[0]
+
+    assert field_ir.is_list is True
+    assert field_ir.primitive == ["int", "str"]
+    assert field_ir.bounds == {"min": 0, "max": 9007199254740991}
+    assert field_ir.py_type == "Sequence[int | str]"
+
+    emitted = _emit_field(field_ir, optional_default=True)
+    assert "Sequence[int | str] | UnsetType" in emitted
+    assert 'primitive=["int", "str"]' in emitted
+    assert "min=0, max=9007199254740991" in emitted
+
+    params = schema.params_for({"ref": "x.PrintParameters"})
+    assert params is not None
+    assert params[0].py_type == "Sequence[int | str]"
+
+
+def test_scalar_union_deduplicates_identical_primitives_and_drops_conflicting_bounds():
+    schema = _union_schema({"list": {"union": [{"ref": "js-uint"}, {"ref": "js-int"}]}})
+    schema._pending_refs = set()
+    records, _ = schema.types_for("x")
+    field_ir = records[0].fields[0]
+
+    assert field_ir.primitive == "int"
+    assert field_ir.bounds == {}
+    assert field_ir.py_type == "Sequence[int]"
+
+
+def test_scalar_union_with_two_numeric_primitives_keeps_both_without_bounds():
+    schema = _union_schema({"list": {"union": [{"ref": "js-uint"}, {"primitive": "number"}]}})
+    schema._pending_refs = set()
+    records, _ = schema.types_for("x")
+    field_ir = records[0].fields[0]
+
+    assert field_ir.primitive == ["int", "float"]
+    assert field_ir.bounds == {}
+    assert field_ir.py_type == "Sequence[int | float]"
+
+
+@pytest.mark.parametrize(
+    ("field_type", "extra_types"),
+    [
+        # Enum arm
+        (
+            {"list": {"union": [{"ref": "x.Mode"}, {"primitive": "string"}]}},
+            {"x.Mode": {"kind": "enum", "values": ["a", "b"], "primitive": "string"}},
+        ),
+        # Record arm
+        (
+            {"list": {"union": [{"ref": "x.Item"}, {"primitive": "string"}]}},
+            {
+                "x.Item": {
+                    "kind": "record",
+                    "fields": [{"name": "id", "wire": "id", "required": True, "type": {"primitive": "string"}}],
+                }
+            },
+        ),
+        # Const arm
+        ({"list": {"union": [{"const": "auto"}, {"primitive": "integer"}]}}, None),
+        # Nullable arm
+        ({"list": {"union": [{"primitive": "integer", "nullable": True}, {"primitive": "string"}]}}, None),
+        # Nullable alias arm
+        (
+            {"list": {"union": [{"ref": "x.MaybeInt"}, {"primitive": "string"}]}},
+            {"x.MaybeInt": {"kind": "alias", "type": {"primitive": "integer", "nullable": True}}},
+        ),
+        # Nested list arm
+        ({"list": {"union": [{"list": {"primitive": "string"}}, {"primitive": "integer"}]}}, None),
+    ],
+)
+def test_union_with_non_scalar_arm_stays_opaque(field_type, extra_types):
+    schema = _union_schema(field_type, extra_types)
+    schema._pending_refs = set()
+    records, _ = schema.types_for("x")
+    field_ir = records[0].fields[0]
+
+    assert field_ir.primitive is None
+    assert field_ir.bounds == {}
+    assert field_ir.py_type == "Sequence[Any]"
+
+
+def test_nested_list_leaves_primitive_and_bounds_empty():
+    schema = _union_schema({"list": {"list": {"ref": "js-uint"}}})
+    schema._pending_refs = set()
+    records, _ = schema.types_for("x")
+    field_ir = records[0].fields[0]
+
+    assert field_ir.is_list is True
+    assert field_ir.primitive is None
+    assert field_ir.bounds == {}
+    assert field_ir.py_type == "Sequence[Sequence[int]]"
+
+
+def test_duplicate_alias_across_sibling_union_arms_does_not_trigger_cycle_detection():
+    schema = _union_schema(
+        {"list": {"union": [{"ref": "x.First"}, {"ref": "x.Second"}]}},
+        {
+            "x.Shared": {"kind": "alias", "type": {"primitive": "integer", "min": 0}},
+            "x.First": {"kind": "alias", "type": {"ref": "x.Shared"}},
+            "x.Second": {"kind": "alias", "type": {"ref": "x.Shared"}},
+        },
+    )
+    schema._pending_refs = set()
+    records, _ = schema.types_for("x")
+    field_ir = records[0].fields[0]
+
+    assert field_ir.primitive == "int"
+    assert field_ir.bounds == {}
+    assert field_ir.py_type == "Sequence[int]"
+
+
+def test_named_domain_union_alias_keeps_its_ref_without_primitive():
+    schema = _union_schema(
+        {"ref": "x.MyUnion"},
+        {
+            "x.MyUnion": {
+                "kind": "alias",
+                "type": {"union": [{"primitive": "integer"}, {"primitive": "string"}], "scalarValues": ["a"]},
+            }
+        },
+    )
+    schema._pending_refs = set()
+    records, _ = schema.types_for("x")
+    field_ir = records[0].fields[0]
+
+    assert field_ir.ref == "x.MyUnion"
+    assert field_ir.primitive is None
+    assert field_ir.bounds == {}
+
+
+def test_rendered_scalar_union_list_record_validates_round_trip(monkeypatch):
+    schema = _union_schema({"list": {"union": [{"ref": "js-uint"}, {"primitive": "string"}]}})
+    source = render_module(build_module(schema, "x"))
+    ast.parse(source)
+    assert "from collections.abc import Sequence" in source
+    assert "page_ranges: Sequence[int | str] | UnsetType" in source
+    assert 'primitive=["int", "str"]' in source
+    assert "min=0, max=9007199254740991" in source
+
+    errors_mod = "selenium.webdriver.common._bidi.errors"
+    if errors_mod not in sys.modules:
+        stub = types.ModuleType(errors_mod)
+        stub.exception_for = lambda _code: Exception
+        monkeypatch.setitem(sys.modules, errors_mod, stub)
+
+    mod = types.ModuleType("test_rendered_scalar_union")
+    monkeypatch.setitem(sys.modules, mod.__name__, mod)
+    exec(compile(source, "<generated>", "exec"), mod.__dict__)
+    params_cls = mod.PrintParameters
+
+    parsed = params_cls.from_json({"pageRanges": [0, 5.0, "1-3"]})
+    assert parsed.page_ranges == (0, 5, "1-3")
+    assert isinstance(parsed.page_ranges[1], int)
+    assert parsed.as_json() == {"pageRanges": [0, 5, "1-3"]}
+    assert params_cls(page_ranges=[1, "2-4"]).as_json() == {"pageRanges": [1, "2-4"]}

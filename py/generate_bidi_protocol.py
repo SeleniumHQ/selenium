@@ -218,7 +218,7 @@ class FieldIR:
     ref: str | None
     is_list: bool
     enum: str | None
-    primitive: str | None
+    primitive: str | list[str] | None
     scalar: str | list[str] | None
     fixed: Any
     py_type: str
@@ -443,11 +443,11 @@ class Schema:
             ref=resolved["ref"],
             is_list=resolved["list"],
             enum=self._enum_ref(field_["type"]),
-            primitive=self._leaf_primitive(field_["type"]),
+            primitive=None if resolved["ref"] else self._leaf_primitive(field_["type"]),
             scalar=self._scalar_py(resolved.get("scalar")),
             fixed=const,
             py_type=py,
-            bounds=self._leaf_bounds(field_["type"]),
+            bounds={} if resolved["ref"] else self._leaf_bounds(field_["type"]),
         )
 
     # The projector's ``scalar`` primitive name(s) mapped to the runtime check names
@@ -680,41 +680,95 @@ class Schema:
             return ref
         return None
 
-    # The runtime-checkable scalar type of a field (or of a list's elements),
-    # following alias chains (e.g. js-uint -> integer). None for a record ref,
-    # union, const, enum, or opaque/unknown type — those are validated elsewhere.
-    def _leaf_primitive(self, node: dict, seen: set[str] | None = None) -> str | None:
-        seen = seen or set()
-        if "list" in node:
-            return self._leaf_primitive(node["list"], seen)
+    # The runtime-checkable scalar type(s) of a field (or of a list's elements),
+    # following alias chains (e.g. js-uint -> int) and resolving unions of scalars
+    # (e.g. js-uint / text -> ["int", "str"]). Returns None for nested lists, record
+    # refs, named domain unions, consts, enums, nullable union arms, or opaque types.
+    def _scalar_primitive(
+        self, node: dict, seen: frozenset[str] = frozenset(), *, allow_nullable: bool = True
+    ) -> str | list[str] | None:
+        if not allow_nullable and node.get("nullable"):
+            return None
         if "primitive" in node:
             return _LEAF_PRIMITIVE.get(node["primitive"])
+        if "union" in node:
+            return self._union_primitives(node["union"], seen)
         if "ref" in node:
             name = node["ref"]
             type_ = self.types.get(name)
             if name in seen or not type_ or type_["kind"] != "alias":
                 return None
-            seen.add(name)
-            return self._leaf_primitive(type_["type"], seen)
+            if self._domain_ref(name) and "union" in type_["type"]:
+                return None
+            return self._scalar_primitive(type_["type"], seen | {name}, allow_nullable=allow_nullable)
+        return None
+
+    def _union_primitives(self, arms: list[dict], seen: frozenset[str] = frozenset()) -> str | list[str] | None:
+        resolved: list[str] = []
+        for arm in arms:
+            primitive = self._scalar_primitive(arm, seen, allow_nullable=False)
+            if primitive is None:
+                return None
+            if isinstance(primitive, list):
+                resolved.extend(primitive)
+            else:
+                resolved.append(primitive)
+        unique = list(dict.fromkeys(resolved))
+        if not unique:
+            return None
+        return unique[0] if len(unique) == 1 else unique
+
+    def _leaf_primitive(
+        self, node: dict, seen: frozenset[str] = frozenset(), *, in_list: bool = False
+    ) -> str | list[str] | None:
+        if "list" in node:
+            if in_list:
+                return None
+            return self._leaf_primitive(node["list"], seen, in_list=True)
+        if "primitive" in node:
+            return _LEAF_PRIMITIVE.get(node["primitive"])
+        if "union" in node:
+            return self._union_primitives(node["union"], seen)
+        if "ref" in node:
+            name = node["ref"]
+            type_ = self.types.get(name)
+            if name in seen or not type_ or type_["kind"] != "alias":
+                return None
+            if self._domain_ref(name) and "union" in type_["type"]:
+                return None
+            return self._leaf_primitive(type_["type"], seen | {name}, in_list=in_list)
         return None
 
     # The numeric bounds a field's values (or a list's elements) are held to: an alias chain's
     # bounds (js-uint's 0..2**53-1) narrowed by each referencing node's own (`js-uint .ge 1`).
-    # Empty for a non-numeric leaf, the same leaves _leaf_primitive leaves unchecked.
-    def _leaf_bounds(self, node: dict, seen: set[str] | None = None) -> dict[str, Any]:
-        seen = seen or set()
+    # For a union of scalars, bounds are kept only when strictly one arm is numeric; otherwise
+    # empty, matching _leaf_primitive for non-numeric and nested-list leaves.
+    def _leaf_bounds(self, node: dict, seen: frozenset[str] = frozenset(), *, in_list: bool = False) -> dict[str, Any]:
         if "list" in node:
-            return self._leaf_bounds(node["list"], seen)
+            if in_list:
+                return {}
+            return self._leaf_bounds(node["list"], seen, in_list=True)
         own = {k: node[k] for k in _BOUND_KEYS if k in node}
         if "primitive" in node:
             return own if node["primitive"] in _NUMERIC_PRIMITIVES else {}
+        if "union" in node:
+            numeric_arms: list[dict] = []
+            for arm in node["union"]:
+                arm_primitive = self._scalar_primitive(arm, seen, allow_nullable=False)
+                if arm_primitive is None:
+                    return {}
+                arm_primitives = arm_primitive if isinstance(arm_primitive, list) else [arm_primitive]
+                if any(p in ("int", "float") for p in arm_primitives):
+                    numeric_arms.append(arm)
+            return self._leaf_bounds(numeric_arms[0], seen, in_list=in_list) if len(numeric_arms) == 1 else {}
         if "ref" in node:
             name = node["ref"]
             type_ = self.types.get(name)
             if name in seen or not type_ or type_["kind"] != "alias":
                 return {}
-            seen.add(name)
-            return _narrow_bounds(self._leaf_bounds(type_["type"], seen), own)
+            if self._domain_ref(name) and "union" in type_["type"]:
+                return {}
+            return _narrow_bounds(self._leaf_bounds(type_["type"], seen | {name}, in_list=in_list), own)
         return {}
 
     # --- Python type annotations ---
@@ -731,7 +785,10 @@ class Schema:
         if "ref" in node:
             return self._py_ref(node["ref"], refs)
         if "union" in node:
-            return "Any"
+            primitives = self._union_primitives(node["union"])
+            if primitives is None:
+                return "Any"
+            return primitives if isinstance(primitives, str) else " | ".join(primitives)
         if "const" in node:
             value = node["const"]
             if isinstance(value, bool):
@@ -899,6 +956,10 @@ def _annotation(f: FieldIR) -> str:
     return _with_unset(f.py_type)
 
 
+def _primitive_lit(value: str | list[str]) -> str:
+    return f"[{', '.join(lit(v) for v in value)}]" if isinstance(value, list) else lit(value)
+
+
 def _wire_args(f: FieldIR) -> list[str]:
     args = [lit(f.wire)]
     if f.required:
@@ -912,10 +973,9 @@ def _wire_args(f: FieldIR) -> list[str]:
     if f.enum:
         args.append(f"enum={lit(f.enum)}")
     if f.primitive:
-        args.append(f"primitive={lit(f.primitive)}")
+        args.append(f"primitive={_primitive_lit(f.primitive)}")
     if f.scalar:
-        value = f"[{', '.join(lit(s) for s in f.scalar)}]" if isinstance(f.scalar, list) else lit(f.scalar)
-        args.append(f"scalar={value}")
+        args.append(f"scalar={_primitive_lit(f.scalar)}")
     if f.fixed is not _NO_FIXED:
         args.append(f"fixed={lit(f.fixed)}")
     args += [f"{camel_to_snake(key)}={lit(value)}" for key, value in f.bounds.items()]
