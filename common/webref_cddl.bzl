@@ -9,14 +9,14 @@ see scripts/update_cddl.py for how they are resolved and when the pins advance.
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
 # The w3c/webref "main" commit every CDDL grammar and dfns index below is taken from.
-_COMMIT = "dcd9e030e95fb85d31bec2b5f6fa25fababf5fb6"
+_COMMIT = "bdb29dd2d9d18a2f16a91e199746aab0746c2877"
 _CDDL_BASE_URL = "https://raw.githubusercontent.com/w3c/webref/{commit}/ed/cddl".format(commit = _COMMIT)
 _DFNS_BASE_URL = "https://raw.githubusercontent.com/w3c/webref/{commit}/ed/dfns".format(commit = _COMMIT)
 
 # The rendered WebDriver BiDi spec, pinned at a w3c/webdriver-bidi "gh-pages" commit. Only this
 # file carries the readable prose section ids (`#type-`/`#command-`/`#event-`/`#module-`).
-_BIDI_SPEC_HTML_COMMIT = "d13f01709b914bbf4d545fc060072c1ad8dec9a9"
-_BIDI_SPEC_HTML_SHA256 = "5e6d66ad4080de9066e99534bf8410b56ee5218121b220143c249730388ef2cc"
+_BIDI_SPEC_HTML_COMMIT = "828a55becdcbd85cb6580351446619ec078ae57f"
+_BIDI_SPEC_HTML_SHA256 = "d0d818383bcb2e795c5821e3682b6a7713c4576ed950708c25ccfc34dc783901"
 _BIDI_SPEC_HTML_URL = "https://raw.githubusercontent.com/w3c/webdriver-bidi/{commit}/index.html".format(
     commit = _BIDI_SPEC_HTML_COMMIT,
 )
@@ -29,7 +29,7 @@ _MOZ_CDDL_BASE_URL = "https://raw.githubusercontent.com/mozilla-firefox/firefox/
 # index as "dfns.json", so they are referenced as @<repo_name>//file:spec.cddl and
 # @<repo_name>//file:dfns.json.
 _CDDL_FILES = [
-    ("webdriver_bidi_all_cddl", "webdriver-bidi.cddl", "8cf49291f09a0d2bb93dc1c4ee1333232a3d43946fa4d623748f6d92363ab0a9"),
+    ("webdriver_bidi_all_cddl", "webdriver-bidi-all.cddl", "a016d75ef415cc52acc930c47abda8ada9cb1577e5f868c1ec51f3473496784f"),
     ("digital_credentials_all_cddl", "digital-credentials-all.cddl", "8c2875ff7a25a39c99c3a4e20270a1f74cfe516cd13470673fde5ffcc7e5413e"),
     ("permissions_all_cddl", "permissions-all.cddl", "50e9b0017415e27a18a190bf37df048d4513f8432e42fe97901c9f2d55204b50"),
     ("prefetch_all_cddl", "prefetch-all.cddl", "51409b998176a81f681252f8ee16bea5a54a3be9d1cfee9f13ca34efd1feb5ea"),
