@@ -836,7 +836,7 @@ class RequestHandlerRegistry(_BaseHandlerRegistry):
             except WebDriverException as e:
                 if not (e.msg or "").startswith("unknown command"):
                     raise
-                logger.debug("network.setExtraHeaders is unknown to this browser; pausing requests instead")
+                logger.warning("network.setExtraHeaders is unknown to this browser; pausing requests instead")
                 self._native_extra_headers = False
         if not self._native_extra_headers:
             self._sync_extra_headers_intercept(bool(headers))
