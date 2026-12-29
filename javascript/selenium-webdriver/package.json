@@ -39,7 +39,7 @@
     "eslint-plugin-no-only-tests": "^3.4.0",
     "eslint-plugin-prettier": "^5.5.7",
     "express": "^5.3.0",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "has-flag": "^5.0.1",
     "jsdoc": "^4.0.5",
     "mocha": "^11.8.2",
