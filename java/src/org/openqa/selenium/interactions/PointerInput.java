@@ -54,6 +54,10 @@ public class PointerInput implements InputSource, Encodable {
     return SourceType.POINTER;
   }
 
+  Kind getKind() {
+    return kind;
+  }
+
   @Override
   public Map<String, @Nullable Object> encode() {
     Map<String, @Nullable Object> toReturn = new HashMap<>();
@@ -102,22 +106,46 @@ public class PointerInput implements InputSource, Encodable {
     return new PointerPress(this, PointerPress.Direction.UP, button, eventProperties);
   }
 
+  /**
+   * Creates a {@code pointerCancel} interaction for this pointer source.
+   *
+   * @return the cancel interaction
+   */
+  public Interaction createPointerCancel() {
+    return new PointerCancel(this);
+  }
+
+  private static class PointerCancel extends Interaction implements Encodable {
+
+    PointerCancel(InputSource source) {
+      super(source);
+    }
+
+    @Override
+    public Map<String, Object> encode() {
+      return Map.of("type", "pointerCancel");
+    }
+  }
+
   private static class PointerPress extends Interaction implements Encodable {
 
     private final Direction direction;
     private final int button;
     private final PointerEventProperties eventProperties;
 
-    public PointerPress(InputSource source, Direction direction, int button) {
-      super(source);
-
+    private static int requireValidButton(int button) {
       if (button < 0) {
         throw new IllegalStateException(
             String.format("Button must be greater than or equal to 0: %d", button));
       }
+      return button;
+    }
+
+    public PointerPress(InputSource source, Direction direction, int button) {
+      super(source);
 
       this.direction = Require.nonNull("Direction of move", direction);
-      this.button = button;
+      this.button = requireValidButton(button);
       this.eventProperties = new PointerEventProperties();
     }
 
@@ -136,8 +164,8 @@ public class PointerInput implements InputSource, Encodable {
         int button,
         PointerEventProperties eventProperties) {
       super(source);
-      this.button = button;
-      this.eventProperties = Require.nonNull("pointer event properties", eventProperties);
+      this.button = requireValidButton(button);
+      this.eventProperties = Require.nonNull("pointer event properties", eventProperties).copy();
       this.direction = Require.nonNull("Direction of press", direction);
     }
 
@@ -188,7 +216,7 @@ public class PointerInput implements InputSource, Encodable {
       this.x = x;
       this.y = y;
       this.duration = nonNegative(duration);
-      this.eventProperties = Require.nonNull("pointer event properties", eventProperties);
+      this.eventProperties = Require.nonNull("pointer event properties", eventProperties).copy();
     }
 
     protected Move(PointerInput source, Duration duration, Origin origin, int x, int y) {
@@ -238,6 +266,7 @@ public class PointerInput implements InputSource, Encodable {
     RIGHT(2),
     BACK(3),
     FORWARD(4),
+    TOUCH(0),
     ;
 
     private final int button;
@@ -296,8 +325,8 @@ public class PointerInput implements InputSource, Encodable {
 
     public PointerEventProperties setWidth(float width) {
       Require.nonNull("width", width);
-      if (width < 0) {
-        throw new IllegalArgumentException("Width must be a positive Number");
+      if (!Float.isFinite(width) || width < 0) {
+        throw new IllegalArgumentException("Width must be a finite non-negative Number");
       }
       this.width = width;
       return this;
@@ -305,8 +334,8 @@ public class PointerInput implements InputSource, Encodable {
 
     public PointerEventProperties setHeight(float height) {
       Require.nonNull("height", height);
-      if (height < 0) {
-        throw new IllegalArgumentException("Height must be a positive Number");
+      if (!Float.isFinite(height) || height < 0) {
+        throw new IllegalArgumentException("Height must be a finite non-negative Number");
       }
       this.height = height;
       return this;
@@ -314,7 +343,7 @@ public class PointerInput implements InputSource, Encodable {
 
     public PointerEventProperties setPressure(float pressure) {
       Require.nonNull("pressure", pressure);
-      if (pressure < 0 || pressure > 1) {
+      if (!Float.isFinite(pressure) || pressure < 0 || pressure > 1) {
         throw new IllegalArgumentException("pressure must be a number between 0 and 1");
       }
       this.pressure = pressure;
@@ -323,7 +352,9 @@ public class PointerInput implements InputSource, Encodable {
 
     public PointerEventProperties setTangentialPressure(float tangentialPressure) {
       Require.nonNull("tangentialPressure", tangentialPressure);
-      if (tangentialPressure < -1 || tangentialPressure > 1) {
+      if (!Float.isFinite(tangentialPressure)
+          || tangentialPressure < -1
+          || tangentialPressure > 1) {
         throw new IllegalArgumentException("tangentialPressure must be a Number between -1 and 1");
       }
       this.tangentialPressure = tangentialPressure;
@@ -359,7 +390,7 @@ public class PointerInput implements InputSource, Encodable {
 
     public PointerEventProperties setAltitudeAngle(float altitudeAngle) {
       Require.nonNull("altitudeAngle", altitudeAngle);
-      if (altitudeAngle < 0 || altitudeAngle > Math.PI / 2) {
+      if (!Float.isFinite(altitudeAngle) || altitudeAngle < 0 || altitudeAngle > Math.PI / 2) {
         throw new IllegalArgumentException("altitudeAngle must be a number between 0 and π/2");
       }
       this.altitudeAngle = altitudeAngle;
@@ -368,11 +399,25 @@ public class PointerInput implements InputSource, Encodable {
 
     public PointerEventProperties setAzimuthAngle(float azimuthAngle) {
       Require.nonNull("azimuthAngle", azimuthAngle);
-      if (azimuthAngle < 0 || azimuthAngle > Math.PI * 2) {
+      if (!Float.isFinite(azimuthAngle) || azimuthAngle < 0 || azimuthAngle > Math.PI * 2) {
         throw new IllegalArgumentException("azimuthAngle must be a number between 0 and 2π");
       }
       this.azimuthAngle = azimuthAngle;
       return this;
+    }
+
+    PointerEventProperties copy() {
+      PointerEventProperties copy = new PointerEventProperties();
+      copy.width = this.width;
+      copy.height = this.height;
+      copy.pressure = this.pressure;
+      copy.tangentialPressure = this.tangentialPressure;
+      copy.tiltX = this.tiltX;
+      copy.tiltY = this.tiltY;
+      copy.twist = this.twist;
+      copy.altitudeAngle = this.altitudeAngle;
+      copy.azimuthAngle = this.azimuthAngle;
+      return copy;
     }
 
     @Override
