@@ -58,13 +58,13 @@ from selenium.webdriver.common.bidi.browser import Browser
 from selenium.webdriver.common.bidi.browsing_context import BrowsingContext
 from selenium.webdriver.common.bidi.emulation import Emulation
 from selenium.webdriver.common.bidi.input import Input
-from selenium.webdriver.common.bidi.network import Network
 from selenium.webdriver.common.bidi.permissions import Permissions
 from selenium.webdriver.common.bidi.script import Script as BidiScript
 from selenium.webdriver.common.bidi.session import Session
 from selenium.webdriver.common.bidi.storage import Storage
 from selenium.webdriver.common.bidi.webextension import WebExtension as BidiWebExtension
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.network import Network
 from selenium.webdriver.common.options import ArgOptions, BaseOptions
 from selenium.webdriver.common.web_extension import WebExtension
 from selenium.webdriver.remote.accessibility_snapshot import AccessibilityNode, AccessibilitySnapshotter
@@ -555,6 +555,10 @@ class WebDriver(BaseWebDriver):
             return self._websocket_connection.execute(driver_command)
 
         # Legacy WebDriver command: handle normally
+        network = getattr(self, "_network", None)
+        # Raising from quit would stop the session being ended.
+        if network is not None and driver_command != Command.QUIT:
+            network._raise_pending_handler_error()
         params = self._wrap_value(params)
 
         if self.session_id:
@@ -1350,7 +1354,7 @@ class WebDriver(BaseWebDriver):
         assert self._websocket_connection is not None
         if not hasattr(self, "_network") or self._network is None:
             assert self._websocket_connection is not None
-            self._network = Network(self._websocket_connection)
+            self._network = Network(self)
 
         return self._network
 

@@ -26,6 +26,7 @@ from threading import Thread
 from websocket import WebSocketApp
 
 from selenium.common import WebDriverException
+from selenium.webdriver.common._bidi.dispatcher import handling_event
 
 
 def _snake_to_camel(name: str) -> str:
@@ -78,6 +79,11 @@ class _BiDiEncoder(json.JSONEncoder):
 logger = logging.getLogger(__name__)
 
 
+def _handle_event(callback, params):
+    with handling_event():
+        callback(params)
+
+
 class WebSocketConnection:
     _max_log_message_size = 9999
 
@@ -96,6 +102,7 @@ class WebSocketConnection:
         self.response_wait_interval = interval
 
         self.callbacks = {}
+        self._command_guards = []
         self._event_receiver = None
         self._event_receiver_lock = threading.Lock()
         self._closing = False
@@ -153,12 +160,18 @@ class WebSocketConnection:
             if self._event_receiver is not None:
                 self._event_receiver.close()
 
+    def add_command_guard(self, guard):
+        """Call ``guard`` before every command is sent; whatever it raises stops the command."""
+        self._command_guards.append(guard)
+
     def _round_trip(self, payload):
         """Assign an id, envelope and send the frame, and return the correlated raw reply.
 
         Shared by ``execute`` (coroutine path) and ``send_cmd`` (direct path). Raises on
         timeout; the caller decides what to do with a reply that carries ``error``.
         """
+        for guard in list(self._command_guards):
+            guard()
         with self._id_lock:
             self._id += 1
             current_id = self._id
@@ -285,7 +298,7 @@ class WebSocketConnection:
         if "method" in message:
             params = message["params"]
             for callback in self.callbacks.get(message["method"], []):
-                Thread(target=callback, args=(params,), daemon=True).start()
+                Thread(target=_handle_event, args=(callback, params), daemon=True).start()
             if self._event_receiver is not None:
                 self._event_receiver.receive(message["method"], params)
 

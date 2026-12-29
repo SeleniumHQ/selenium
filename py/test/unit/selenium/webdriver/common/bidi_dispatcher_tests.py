@@ -33,7 +33,7 @@ import pytest
 
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common._bidi.browsing_context import BrowsingContext, NavigationInfo
-from selenium.webdriver.common._bidi.dispatcher import EventDispatcher
+from selenium.webdriver.common._bidi.dispatcher import EventDispatcher, on_event_thread
 from selenium.webdriver.common._bidi.network import Network
 from selenium.webdriver.common._bidi.transport import Transport
 from selenium.webdriver.remote import websocket_connection
@@ -383,3 +383,14 @@ def test_the_legacy_callbacks_still_receive_raw_params_beside_a_listener(connect
 
     assert raw.get(timeout=5) == load()
     assert received.get(timeout=5) == NavigationInfo.from_json(load())
+
+
+def test_a_listener_runs_marked_as_handling_an_event(connection, remote_end):
+    """Commands it sends then resolve events rather than surface errors meant for the user."""
+    received = queue.Queue()
+    contexts(connection).add_load_listener(lambda payload: received.put(on_event_thread()))
+
+    emit_load(remote_end)
+
+    assert received.get(timeout=5) is True
+    assert not on_event_thread()
