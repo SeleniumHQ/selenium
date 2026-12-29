@@ -238,20 +238,39 @@ def _get_set_cookie_headers(resp: urllib3.BaseHTTPResponse) -> list[str]:
     return [sc] if sc else []
 
 
-def _resolve_redirect_url(resp: urllib3.BaseHTTPResponse, original_url: str) -> str:
-    """Return the final URL after any redirects.
+_BODY_HEADERS = frozenset({"content-length", "content-type", "transfer-encoding"})
+_CROSS_ORIGIN_STRIP_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie", "host"})
 
-    urllib3's retry history records each hop.  When redirects occurred,
-    the last entry's redirect_location resolved against its URL gives
-    the final destination.  When no redirects occurred, the original
-    request URL is returned unchanged.
-    """
-    history = resp.retries.history if resp.retries else ()
-    if history:
-        last = history[-1]
-        if last.url and last.redirect_location:
-            return urllib.parse.urljoin(last.url, last.redirect_location)
-    return original_url
+
+def _is_same_origin(url1: str, url2: str) -> bool:
+    """Return whether two URLs share the same (scheme, hostname, port) origin."""
+    parsed1 = urllib.parse.urlparse(url1)
+    parsed2 = urllib.parse.urlparse(url2)
+    default_ports = {"http": 80, "https": 443}
+    scheme1 = (parsed1.scheme or "http").lower()
+    scheme2 = (parsed2.scheme or "http").lower()
+    host1 = (parsed1.hostname or "").lower()
+    host2 = (parsed2.hostname or "").lower()
+    port1 = parsed1.port if parsed1.port is not None else default_ports.get(scheme1)
+    port2 = parsed2.port if parsed2.port is not None else default_ports.get(scheme2)
+    return (scheme1, host1, port1) == (scheme2, host2, port2)
+
+
+def _strip_headers(headers: dict[str, str], names: frozenset[str]) -> dict[str, str]:
+    """Return a copy of headers with keys matching names (case-insensitively) removed."""
+    return {k: v for k, v in headers.items() if k.lower() not in names}
+
+
+def _merge_cookie_header(headers: dict[str, str], matching_cookies: list[Cookie]) -> dict[str, str]:
+    """Return a copy of headers with matching cookies merged case-insensitively."""
+    merged = dict(headers)
+    cookie_header = "; ".join(f"{c['name']}={c['value']}" for c in matching_cookies)
+    existing_key = next((k for k in merged if k.lower() == "cookie"), None)
+    if existing_key is not None and merged[existing_key]:
+        merged[existing_key] = f"{merged[existing_key]}; {cookie_header}"
+    else:
+        merged[existing_key or "Cookie"] = cookie_header
+    return merged
 
 
 class _BaseRequestContext:
@@ -416,17 +435,14 @@ class _BaseRequestContext:
     def _execute_request(
         self, method: str, url: str, headers: dict[str, str], body: bytes | None, kwargs: dict[str, Any]
     ) -> urllib3.BaseHTTPResponse:
-        """Execute the HTTP request via urllib3."""
+        """Execute a single HTTP request hop via urllib3."""
         timeout = kwargs.get("timeout", self._timeout)
-        max_redirects = kwargs.get("max_redirects", self._max_redirects)
-
-        follow = max_redirects > 0
         retries = Retry(
             connect=0,
             read=0,
             status=0,
             other=0,
-            redirect=max_redirects if follow else 0,
+            redirect=0,
             raise_on_redirect=False,
         )
 
@@ -436,7 +452,7 @@ class _BaseRequestContext:
             headers=headers,
             body=body,
             timeout=timeout,
-            redirect=follow,
+            redirect=False,
             retries=retries,
             preload_content=True,
         )
@@ -470,7 +486,7 @@ class _BaseRequestContext:
         """Process Set-Cookie headers from the response. Overridden by subclasses."""
 
     def _fetch(self, url: str, method: str, **kwargs: Any) -> APIResponse:
-        """Execute an HTTP request with cookie handling.
+        """Execute an HTTP request with hop-by-hop redirect and cookie handling.
 
         Args:
             url: The request URL.
@@ -480,32 +496,49 @@ class _BaseRequestContext:
         Returns:
             An APIResponse object.
         """
-        url = self._resolve_url(url)
-        headers = self._build_headers(kwargs)
+        current_url = self._append_params(self._resolve_url(url), kwargs)
+        base_headers = self._build_headers(kwargs)
+        current_body = self._prepare_body(base_headers, kwargs)
+        current_method = method
+        max_redirects = max(0, kwargs.get("max_redirects", self._max_redirects))
+        redirects_followed = 0
 
-        # Apply cookies
-        matching_cookies = self._get_cookies_for_request(url)
-        if matching_cookies:
-            cookie_header = "; ".join(f"{c['name']}={c['value']}" for c in matching_cookies)
-            if "Cookie" in headers:
-                headers["Cookie"] = headers["Cookie"] + "; " + cookie_header
-            else:
-                headers["Cookie"] = cookie_header
+        while True:
+            matching_cookies = self._get_cookies_for_request(current_url)
+            hop_headers = (
+                _merge_cookie_header(base_headers, matching_cookies) if matching_cookies else dict(base_headers)
+            )
 
-        body = self._prepare_body(headers, kwargs)
-        url = self._append_params(url, kwargs)
-        resp = self._execute_request(method, url, headers, body, kwargs)
+            resp = self._execute_request(current_method, current_url, hop_headers, current_body, kwargs)
 
-        # After redirects, associate cookies with the final destination's
-        # origin, not the initial request URL.
-        final_url = _resolve_redirect_url(resp, url)
+            set_cookie_headers = _get_set_cookie_headers(resp)
+            if set_cookie_headers:
+                self._handle_response_cookies(set_cookie_headers, current_url)
 
-        # Process response cookies
-        set_cookie_headers = _get_set_cookie_headers(resp)
-        if set_cookie_headers:
-            self._handle_response_cookies(set_cookie_headers, final_url)
+            redirect_location = resp.get_redirect_location()
+            if not isinstance(redirect_location, str) or not redirect_location or redirects_followed >= max_redirects:
+                break
 
-        response = self._build_response(resp, final_url)
+            next_url = urllib.parse.urldefrag(urllib.parse.urljoin(current_url, redirect_location))[0]
+            release_conn = getattr(resp, "release_conn", None)
+            if callable(release_conn):
+                release_conn()
+
+            method_upper = current_method.upper()
+            if (resp.status == 303 and method_upper not in ("GET", "HEAD")) or (
+                resp.status in (301, 302) and method_upper == "POST"
+            ):
+                current_method = "GET"
+                current_body = None
+                base_headers = _strip_headers(base_headers, _BODY_HEADERS)
+
+            if not _is_same_origin(current_url, next_url):
+                base_headers = _strip_headers(base_headers, _CROSS_ORIGIN_STRIP_HEADERS)
+
+            current_url = next_url
+            redirects_followed += 1
+
+        response = self._build_response(resp, current_url)
 
         fail = kwargs.get("fail_on_status_code", self._fail_on_status_code)
         if fail and not response.ok:
