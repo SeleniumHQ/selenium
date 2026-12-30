@@ -241,17 +241,17 @@ public class FirefoxOptions extends AbstractDriverOptions<FirefoxOptions> {
 
   public FirefoxOptions setAndroidPackage(String androidPackage) {
     Require.nonNull("Android package", androidPackage);
-    return setFirefoxOption("androidPackage", androidPackage);
+    return setFirefoxOption(Keys.ANDROID_PACKAGE, androidPackage);
   }
 
   public FirefoxOptions setAndroidActivity(String activity) {
     Require.nonNull("Android activity", activity);
-    return setFirefoxOption("androidActivity", activity);
+    return setFirefoxOption(Keys.ANDROID_ACTIVITY, activity);
   }
 
   public FirefoxOptions setAndroidDeviceSerialNumber(String serial) {
     Require.nonNull("Android device serial number", serial);
-    return setFirefoxOption("androidDeviceSerial", serial);
+    return setFirefoxOption(Keys.ANDROID_DEVICE_SERIAL, serial);
   }
 
   public FirefoxOptions setAndroidIntentArguments(String[] args) {
@@ -261,7 +261,7 @@ public class FirefoxOptions extends AbstractDriverOptions<FirefoxOptions> {
 
   public FirefoxOptions setAndroidIntentArguments(List<String> args) {
     Require.nonNull("Android intent arguments", args);
-    return setFirefoxOption("androidIntentArguments", args);
+    return setFirefoxOption(Keys.ANDROID_INTENT_ARGUMENTS, List.copyOf(args));
   }
 
   private FirefoxOptions setFirefoxOption(Keys key, Object value) {
@@ -411,6 +411,13 @@ public class FirefoxOptions extends AbstractDriverOptions<FirefoxOptions> {
         if (logLevel != null) {
           newInstance.setLogLevel(logLevel);
         }
+
+        for (Keys key : Keys.ANDROID_KEYS) {
+          Object value = options.get(key.key());
+          if (value != null) {
+            newInstance.setFirefoxOption(key, value);
+          }
+        }
       }
     }
 
@@ -434,16 +441,10 @@ public class FirefoxOptions extends AbstractDriverOptions<FirefoxOptions> {
   }
 
   private enum Keys {
-    ANDROID_PACKAGE("androidPackage") {
-      @Override
-      public void amend(Map<String, Object> sourceOptions, Map<String, Object> toAmend) {}
-
-      @Nullable
-      @Override
-      public Object mirror(Map<String, Object> first, Map<String, Object> second) {
-        return null;
-      }
-    },
+    ANDROID_PACKAGE("androidPackage"),
+    ANDROID_ACTIVITY("androidActivity"),
+    ANDROID_DEVICE_SERIAL("androidDeviceSerial"),
+    ANDROID_INTENT_ARGUMENTS("androidIntentArguments"),
     ARGS("args") {
       @Override
       public void amend(Map<String, Object> sourceOptions, Map<String, Object> toAmend) {
@@ -552,7 +553,7 @@ public class FirefoxOptions extends AbstractDriverOptions<FirefoxOptions> {
     LOG("log") {
       @Override
       public void amend(Map<String, Object> sourceOptions, Map<String, Object> toAmend) {
-        Object o = toAmend.get(key());
+        Object o = sourceOptions.get(key());
         if (o == null) {
           return;
         }
@@ -650,6 +651,9 @@ public class FirefoxOptions extends AbstractDriverOptions<FirefoxOptions> {
     },
     ;
 
+    private static final List<Keys> ANDROID_KEYS =
+        List.of(ANDROID_PACKAGE, ANDROID_ACTIVITY, ANDROID_DEVICE_SERIAL, ANDROID_INTENT_ARGUMENTS);
+
     private final String key;
 
     Keys(String key) {
@@ -660,9 +664,17 @@ public class FirefoxOptions extends AbstractDriverOptions<FirefoxOptions> {
       return key;
     }
 
-    public abstract void amend(Map<String, Object> sourceOptions, Map<String, Object> toAmend);
+    public void amend(Map<String, Object> sourceOptions, Map<String, Object> toAmend) {
+      Object value = sourceOptions.get(key());
+      if (value != null) {
+        toAmend.put(key(), value);
+      }
+    }
 
     @Nullable
-    public abstract Object mirror(Map<String, Object> first, Map<String, Object> second);
+    public Object mirror(Map<String, Object> first, Map<String, Object> second) {
+      Object value = second.get(key());
+      return value != null ? value : first.get(key());
+    }
   }
 }
