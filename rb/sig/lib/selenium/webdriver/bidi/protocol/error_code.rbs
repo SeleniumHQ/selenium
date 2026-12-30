@@ -33,6 +33,8 @@ module Selenium
     module Error
       class InvalidWebExtensionError < WebDriverError
       end
+      class NoSuchClientWindowError < WebDriverError
+      end
       class NoSuchNetworkCollectorError < WebDriverError
       end
       class NoSuchHandleError < WebDriverError
