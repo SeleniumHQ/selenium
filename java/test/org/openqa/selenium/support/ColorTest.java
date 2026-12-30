@@ -18,7 +18,9 @@
 package org.openqa.selenium.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -97,6 +99,38 @@ class ColorTest {
     String hex = "#0f3";
     String rgba = "rgba(0, 255, 51, 1)";
     assertThat(Color.fromString(hex).asRgba()).isEqualTo(rgba);
+  }
+
+  @Test
+  void hex8ToRgba() {
+    assertThat(Color.fromString("#ff000080").asRgba()).isEqualTo("rgba(255, 0, 0, 0.5)");
+    assertThat(Color.fromString("#01Ff03fF").asRgba()).isEqualTo("rgba(1, 255, 3, 1)");
+    assertThat(Color.fromString("#01ff0300").asRgba()).isEqualTo("rgba(1, 255, 3, 0)");
+  }
+
+  @Test
+  void hex4ToRgba() {
+    assertThat(Color.fromString("#f008").asRgba()).isEqualTo("rgba(255, 0, 0, 0.533)");
+  }
+
+  @Test
+  void hexAlphaIsRoundedLikeInBrowsers() {
+    assertThat(Color.fromString("#ff00004c").asRgba()).isEqualTo("rgba(255, 0, 0, 0.298)");
+    assertThat(Color.fromString("#ff00004d").asRgba()).isEqualTo("rgba(255, 0, 0, 0.3)");
+  }
+
+  @Test
+  void hexAllowsWhitespace() {
+    assertThat(Color.fromString(" #ff00a0\t").asHex()).isEqualTo("#ff00a0");
+  }
+
+  @Test
+  void invalidHexIsRejected() {
+    for (String hex : List.of("#12", "#12345", "#1234567", "#123456789", "#ff00a0 x")) {
+      assertThatExceptionOfType(IllegalArgumentException.class)
+          .as(hex)
+          .isThrownBy(() -> Color.fromString(hex));
+    }
   }
 
   @Test

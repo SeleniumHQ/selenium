@@ -37,6 +37,8 @@ public class Color {
     new RgbaPctConverter(),
     new HexConverter(),
     new Hex3Converter(),
+    new Hex8Converter(),
+    new Hex4Converter(),
     new HslConverter(),
     new HslaConverter(),
     new NamedColorConverter(),
@@ -130,7 +132,7 @@ public class Color {
       if (matcher.find()) {
         double a = 1.0;
         if (matcher.groupCount() == 4) {
-          a = Double.parseDouble(matcher.group(4));
+          a = alphaFromMatchGroup(matcher, 4);
         }
         return createColor(matcher, a);
       }
@@ -144,6 +146,10 @@ public class Color {
 
     protected short fromMatchGroup(Matcher matcher, int index) {
       return Short.parseShort(matcher.group(index), 10);
+    }
+
+    protected double alphaFromMatchGroup(Matcher matcher, int index) {
+      return Double.parseDouble(matcher.group(index));
     }
 
     protected abstract Pattern getPattern();
@@ -213,7 +219,7 @@ public class Color {
 
   private static class HexConverter extends Converter {
     private static final Pattern HEX_PATTERN =
-        Pattern.compile("#(\\p{XDigit}{2})(\\p{XDigit}{2})(\\p{XDigit}{2})");
+        Pattern.compile("^\\s*#(\\p{XDigit}{2})(\\p{XDigit}{2})(\\p{XDigit}{2})\\s*$");
 
     @Override
     protected Pattern getPattern() {
@@ -228,7 +234,7 @@ public class Color {
 
   private static class Hex3Converter extends Converter {
     private static final Pattern HEX3_PATTERN =
-        Pattern.compile("#(\\p{XDigit}{1})(\\p{XDigit}{1})(\\p{XDigit}{1})");
+        Pattern.compile("^\\s*#(\\p{XDigit}{1})(\\p{XDigit}{1})(\\p{XDigit}{1})\\s*$");
 
     @Override
     protected Pattern getPattern() {
@@ -239,6 +245,50 @@ public class Color {
     protected short fromMatchGroup(Matcher matcher, int index) {
       return Short.parseShort(matcher.group(index) + matcher.group(index), 16);
     }
+  }
+
+  private static class Hex8Converter extends HexConverter {
+    private static final Pattern HEX8_PATTERN =
+        Pattern.compile(
+            "^\\s*#(\\p{XDigit}{2})(\\p{XDigit}{2})(\\p{XDigit}{2})(\\p{XDigit}{2})\\s*$");
+
+    @Override
+    protected Pattern getPattern() {
+      return HEX8_PATTERN;
+    }
+
+    @Override
+    protected double alphaFromMatchGroup(Matcher matcher, int index) {
+      return alphaFromByte(fromMatchGroup(matcher, index));
+    }
+  }
+
+  private static class Hex4Converter extends Hex3Converter {
+    private static final Pattern HEX4_PATTERN =
+        Pattern.compile(
+            "^\\s*#(\\p{XDigit}{1})(\\p{XDigit}{1})(\\p{XDigit}{1})(\\p{XDigit}{1})\\s*$");
+
+    @Override
+    protected Pattern getPattern() {
+      return HEX4_PATTERN;
+    }
+
+    @Override
+    protected double alphaFromMatchGroup(Matcher matcher, int index) {
+      return alphaFromByte(fromMatchGroup(matcher, index));
+    }
+  }
+
+  /**
+   * Converts an 8-bit alpha to the shortest decimal that maps back to it, as browsers do. Integer
+   * arithmetic keeps the round-half-up exact: 0x4c gives 0.298, not 0.3.
+   */
+  private static double alphaFromByte(int value) {
+    int twoDigits = (value * 200 + 255) / 510;
+    if ((twoDigits * 510 + 100) / 200 == value) {
+      return twoDigits / 100.0;
+    }
+    return ((value * 2000 + 255) / 510) / 1000.0;
   }
 
   private static class HslConverter extends Converter {
