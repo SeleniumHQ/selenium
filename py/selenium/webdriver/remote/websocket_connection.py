@@ -25,7 +25,7 @@ from threading import Thread
 
 from websocket import WebSocketApp
 
-from selenium.common import WebDriverException
+from selenium.common import TimeoutException, WebDriverException
 
 
 def _snake_to_camel(name: str) -> str:
@@ -76,6 +76,9 @@ class _BiDiEncoder(json.JSONEncoder):
 
 
 logger = logging.getLogger(__name__)
+
+# Distinguishes "use the connection's own wait" from None, which waits indefinitely.
+_CONNECTION_TIMEOUT = object()
 
 
 class WebSocketConnection:
@@ -153,12 +156,15 @@ class WebSocketConnection:
             if self._event_receiver is not None:
                 self._event_receiver.close()
 
-    def _round_trip(self, payload):
+    def _round_trip(self, payload, timeout=_CONNECTION_TIMEOUT):
         """Assign an id, envelope and send the frame, and return the correlated raw reply.
 
         Shared by ``execute`` (coroutine path) and ``send_cmd`` (direct path). Raises on
         timeout; the caller decides what to do with a reply that carries ``error``.
+        ``timeout`` replaces the connection's own wait for this one command; ``None``
+        waits until the reply arrives or the connection closes.
         """
+        wait = self.response_wait_timeout if timeout is _CONNECTION_TIMEOUT else timeout
         with self._id_lock:
             self._id += 1
             current_id = self._id
@@ -175,8 +181,8 @@ class WebSocketConnection:
             logger.debug(f"-> {data}"[: self._max_log_message_size])
             self._ws.send(data)
 
-            if not event.wait(timeout=self.response_wait_timeout):
-                raise WebDriverException(f"Timed out waiting for response to BiDi command {current_id}")
+            if not event.wait(timeout=wait):
+                raise TimeoutException(f"Timed out waiting for response to BiDi command {current_id}")
             with self._events_lock:
                 response = self._messages.pop(current_id, None)
             if response is None:
@@ -197,8 +203,8 @@ class WebSocketConnection:
         """
         return self._round_trip({"method": method, "params": params})
 
-    def execute(self, command):
-        response = self._round_trip(self._serialize_command(command))
+    def execute(self, command, timeout=_CONNECTION_TIMEOUT):
+        response = self._round_trip(self._serialize_command(command), timeout)
 
         if "error" in response:
             error = response["error"]

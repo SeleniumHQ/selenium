@@ -223,6 +223,12 @@ copy_file(
 )
 
 copy_file(
+    name = "bidi-json-clone",
+    src = "//javascript/bidi-support:bidi-json-clone.js",
+    out = "selenium/webdriver/remote/bidiJsonClone.js",
+)
+
+copy_file(
     name = "webextensions-selenium-example-xpi",
     testonly = True,
     src = "//common/extensions:webextensions-selenium-example.xpi",
@@ -340,6 +346,7 @@ py_library(
     srcs = glob(["selenium/webdriver/remote/**/*.py"]),
     data = [
         ":accessibility-snapshot",
+        ":bidi-json-clone",
         ":find-elements",
         ":get-attribute",
         ":is-displayed",
