@@ -1,8 +1,8 @@
 diff --git a/ruby/extensions.bzl b/ruby/extensions.bzl
-index 8507e76b..d1d32dfc 100644
+index 59e7f14..61771b1 100644
 --- a/ruby/extensions.bzl
 +++ b/ruby/extensions.bzl
-@@ -37,6 +37,7 @@ ruby_bundle = tag_class(attrs = {
+@@ -29,6 +29,7 @@ def _resolve_version(module_ctx, toolchain):
  ruby_bundle_fetch = tag_class(attrs = {
      "name": attr.string(doc = "Resulting repository name for the bundle"),
      "srcs": attr.label_list(),
@@ -10,7 +10,7 @@ index 8507e76b..d1d32dfc 100644
      "env": attr.string_dict(),
      "extra_args": attr.string_list(doc = "Extra arguments appended to `bundle install`. Supports `$(location ...)` against `data`."),
      "data": attr.label_list(doc = "Files referenced from `extra_args` via `$(location ...)`."),
-@@ -101,6 +102,7 @@ def _ruby_module_extension(module_ctx):
+@@ -80,6 +81,7 @@ def _ruby_module_extension(module_ctx):
              rb_bundle_fetch(
                  name = bundle_fetch.name,
                  srcs = bundle_fetch.srcs,
@@ -19,7 +19,7 @@ index 8507e76b..d1d32dfc 100644
                  extra_args = bundle_fetch.extra_args,
                  data = [str(label) for label in bundle_fetch.data],
 diff --git a/ruby/private/BUILD b/ruby/private/BUILD
-index b0cd9446..882a1527 100644
+index 0338254..bd5971a 100644
 --- a/ruby/private/BUILD
 +++ b/ruby/private/BUILD
 @@ -110,6 +110,7 @@ bzl_library(
@@ -31,7 +31,7 @@ index b0cd9446..882a1527 100644
  )
  
 diff --git a/ruby/private/bundle_fetch.bzl b/ruby/private/bundle_fetch.bzl
-index ccbf1192..f50793cc 100644
+index d9ab31c..57f6691 100644
 --- a/ruby/private/bundle_fetch.bzl
 +++ b/ruby/private/bundle_fetch.bzl
 @@ -133,23 +133,19 @@ def _rb_bundle_fetch_impl(repository_ctx):
@@ -108,7 +108,7 @@ index ccbf1192..f50793cc 100644
          "env": attr.string_dict(
              doc = "Environment variables to use during installation. Values support " +
 diff --git a/ruby/private/bundle_fetch/BUILD.tpl b/ruby/private/bundle_fetch/BUILD.tpl
-index 9537cf29..43e38e8d 100644
+index 9537cf2..43e38e8 100644
 --- a/ruby/private/bundle_fetch/BUILD.tpl
 +++ b/ruby/private/bundle_fetch/BUILD.tpl
 @@ -11,8 +11,8 @@ rb_bundle_install(
@@ -123,7 +123,7 @@ index 9537cf29..43e38e8d 100644
      jars_path = "{jars_path}",
      gems = {gems},
 diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
-index 121b0740..38f89828 100644
+index e69f10c..1e049c9 100644
 --- a/ruby/private/bundle_install.bzl
 +++ b/ruby/private/bundle_install.bzl
 @@ -1,5 +1,6 @@
@@ -144,7 +144,7 @@ index 121b0740..38f89828 100644
  def _jars_home(ctx, jars, jars_path):
      # Runtime environment includes JARS_HOME for JRuby to find pre-downloaded JARs,
      # but it needs to be an rlocation path that can be resolved at runtime.
-@@ -36,6 +41,68 @@ def _jars_home(ctx, jars, jars_path):
+@@ -36,6 +41,69 @@ def _jars_home(ctx, jars, jars_path):
  
      return struct(env = {}, strip = "")
  
@@ -187,7 +187,7 @@ index 121b0740..38f89828 100644
 +    env = dict(toolchain.env)
 +    tools = list(toolchain.files)
 +    if toolchain.version.startswith("jruby"):
-+        java_runtime = ctx.toolchains["@bazel_tools//tools/jdk:runtime_toolchain_type"].java_runtime
++        java_runtime = ctx.exec_groups["ruby"].toolchains["@bazel_tools//tools/jdk:runtime_toolchain_type"].java_runtime
 +        env["JAVA_HOME"] = java_runtime.java_home
 +        tools.extend(java_runtime.files.to_list())
 +        if _is_windows(ctx):
@@ -199,6 +199,7 @@ index 121b0740..38f89828 100644
 +    args.add(gemfile)
 +    args.add(output)
 +    ctx.actions.run(
++        exec_group = "ruby",
 +        executable = toolchain.ruby,
 +        arguments = [args],
 +        inputs = [ctx.file._normalize_lock, ctx.file.gemfile_lock, gemfile] + srcs,
@@ -211,9 +212,9 @@ index 121b0740..38f89828 100644
 +    return output
 +
  def _rb_bundle_install_impl(ctx):
-     toolchain = ctx.toolchains["@rules_ruby//ruby:toolchain_type"]
+     toolchain = ctx.exec_groups["ruby"].toolchains["@rules_ruby//ruby:toolchain_type"]
      if ctx.attr.ruby != None:
-@@ -55,6 +122,26 @@ def _rb_bundle_install_impl(ctx):
+@@ -55,6 +123,26 @@ def _rb_bundle_install_impl(ctx):
      binstubs = ctx.actions.declare_directory(BINSTUBS_LOCATION)
      bundle_path = ctx.actions.declare_directory("vendor/bundle")
  
@@ -240,7 +241,7 @@ index 121b0740..38f89828 100644
      jar_files = ctx.files.jars if ctx.attr.jars else []
  
      attr_env = {
-@@ -93,18 +180,14 @@ def _rb_bundle_install_impl(ctx):
+@@ -93,18 +181,14 @@ def _rb_bundle_install_impl(ctx):
          path = attr_env.get("PATH", "$PATH")
          env.update({"PATH": toolchain.ruby.dirname + ":" + path})
  
@@ -261,16 +262,16 @@ index 121b0740..38f89828 100644
          "BUNDLE_IGNORE_CONFIG": "1",
          "BUNDLE_PATH": _normalize_path(ctx, "".join([relative_dir, bundle_path.path])),
          "BUNDLE_SHEBANG": _normalize_path(ctx, toolchain.ruby.short_path),
-@@ -142,7 +225,7 @@ def _rb_bundle_install_impl(ctx):
- 
+@@ -143,7 +227,7 @@ def _rb_bundle_install_impl(ctx):
      ctx.actions.run(
+         exec_group = "ruby",
          executable = script,
 -        inputs = depset([ctx.file.gemfile, ctx.file.gemfile_lock] + ctx.files.srcs + ctx.files.data + ctx.files.gems + jar_files),
 +        inputs = depset([gemfile, gemfile_lock] + srcs + ctx.files.data + ctx.files.gems + jar_files),
          outputs = [binstubs, bundle_path],
          mnemonic = "BundleInstall",
          progress_message = "Running bundle install (%{label})",
-@@ -151,11 +234,11 @@ def _rb_bundle_install_impl(ctx):
+@@ -152,11 +236,11 @@ def _rb_bundle_install_impl(ctx):
      )
  
      files = [
@@ -285,7 +286,7 @@ index 121b0740..38f89828 100644
  
      return [
          DefaultInfo(
-@@ -169,7 +252,7 @@ def _rb_bundle_install_impl(ctx):
+@@ -170,14 +254,14 @@ def _rb_bundle_install_impl(ctx):
          OutputGroupInfo(gems = depset([bundle_path])),
          RubyFilesInfo(
              binary = None,
@@ -293,8 +294,7 @@ index 121b0740..38f89828 100644
 +            transitive_srcs = depset([gemfile, gemfile_lock] + srcs),
              transitive_deps = depset(),
              transitive_data = depset(),
-             bundle_env = {},
-@@ -177,7 +260,7 @@ def _rb_bundle_install_impl(ctx):
+         ),
          BundlerInfo(
              bin = binstubs,
              env = bundler_env,
@@ -303,7 +303,7 @@ index 121b0740..38f89828 100644
              jars_home_strip_suffix = jars_home_strip_suffix,
              path = bundle_path,
          ),
-@@ -189,12 +272,17 @@ rb_bundle_install = rule(
+@@ -189,12 +273,17 @@ rb_bundle_install = rule(
          "gemfile": attr.label(
              allow_single_file = ["Gemfile"],
              mandatory = True,
@@ -323,7 +323,7 @@ index 121b0740..38f89828 100644
          ),
          "gems": attr.label_list(
              allow_files = [".gem"],
-@@ -210,7 +298,9 @@ rb_bundle_install = rule(
+@@ -210,7 +299,9 @@ rb_bundle_install = rule(
          ),
          "srcs": attr.label_list(
              allow_files = True,
@@ -334,7 +334,7 @@ index 121b0740..38f89828 100644
          ),
          "env": attr.string_dict(
              doc = "Environment variables to use during installation. Values support " +
-@@ -244,6 +334,10 @@ rb_bundle_install = rule(
+@@ -244,6 +335,10 @@ rb_bundle_install = rule(
              allow_single_file = True,
              default = "@rules_ruby//ruby/private/bundle_install:bundle_install.sh.tpl",
          ),
@@ -346,7 +346,7 @@ index 121b0740..38f89828 100644
              allow_single_file = True,
              default = "@rules_ruby//ruby/private/bundle_install:bundle_install.cmd.tpl",
 diff --git a/ruby/private/bundle_install/BUILD b/ruby/private/bundle_install/BUILD
-index 61e222e4..ae73bfc9 100644
+index 61e222e..ae73bfc 100644
 --- a/ruby/private/bundle_install/BUILD
 +++ b/ruby/private/bundle_install/BUILD
 @@ -1,4 +1,5 @@
@@ -357,7 +357,7 @@ index 61e222e4..ae73bfc9 100644
  ])
 diff --git a/ruby/private/bundle_install/normalize_lock.rb b/ruby/private/bundle_install/normalize_lock.rb
 new file mode 100644
-index 00000000..16480159
+index 0000000..1648015
 --- /dev/null
 +++ b/ruby/private/bundle_install/normalize_lock.rb
 @@ -0,0 +1,39 @@
