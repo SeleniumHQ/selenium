@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.util.Date;
+import java.util.Locale;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -82,6 +83,35 @@ class CookieTest {
     Cookie builderCookie = new Cookie.Builder("name", "value").sameSite("Lax").build();
     assertThat(builderCookie.getSameSite()).isEqualTo("Lax");
     assertThat(builderCookie.toJson().get("sameSite")).isEqualTo("Lax");
+  }
+
+  @Test
+  void testToStringSeparatesAllAttributesWithASingleSemicolon() {
+    Cookie cookie =
+        new Cookie("name", "value", "example.com", "/path", new Date(0), true, true, "Lax");
+
+    assertThat(cookie)
+        .hasToString(
+            "name=value; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/path; domain=example.com;"
+                + " secure; HttpOnly; sameSite=Lax");
+  }
+
+  @Test
+  void testToStringOmitsAttributesThatAreNotSet() {
+    assertThat(new Cookie("name", "value")).hasToString("name=value; path=/");
+  }
+
+  @Test
+  void testToStringFormatsExpiryIndependentlyOfTheDefaultLocale() {
+    Locale defaultLocale = Locale.getDefault();
+    try {
+      Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+      Cookie cookie = new Cookie("name", "value", "/", new Date(0));
+
+      assertThat(cookie).hasToString("name=value; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/");
+    } finally {
+      Locale.setDefault(defaultLocale);
+    }
   }
 
   @Test

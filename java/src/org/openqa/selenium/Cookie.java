@@ -20,6 +20,7 @@ package org.openqa.selenium;
 import java.io.Serializable;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TimeZone;
@@ -267,7 +268,7 @@ public class Cookie implements Serializable {
 
   @Override
   public String toString() {
-    SimpleDateFormat sdf = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z");
+    SimpleDateFormat sdf = new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.ENGLISH);
     sdf.setTimeZone(TimeZone.getTimeZone("GMT"));
     return name
         + "="
@@ -275,7 +276,8 @@ public class Cookie implements Serializable {
         + (expiry == null ? "" : "; expires=" + sdf.format(expiry))
         + ("".equals(path) ? "" : "; path=" + path)
         + (domain == null ? "" : "; domain=" + domain)
-        + (isSecure ? ";secure;" : "")
+        + (isSecure ? "; secure" : "")
+        + (isHttpOnly ? "; HttpOnly" : "")
         + (sameSite == null ? "" : "; sameSite=" + sameSite);
   }
 
