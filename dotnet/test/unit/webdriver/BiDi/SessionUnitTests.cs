@@ -216,4 +216,62 @@ class SessionUnitTests
 
         await stream.DisposeAsync().WithResponse(_transport);
     }
+
+    [TestCase(1, 3)]
+    [TestCase(2, 3)]
+    [TestCase(int.MaxValue, 3)]
+    public async Task HandlersRunConcurrentlyUpToMaxConcurrency(int maxConcurrency, int events)
+    {
+        using var started = new SemaphoreSlim(0);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completed = 0;
+
+        var subscription = await _bidi.Script.RealmDestroyed.SubscribeAsync(async _ =>
+        {
+            started.Release();
+            await gate.Task;
+            Interlocked.Increment(ref completed);
+        }, new SubscriptionOptions { MaxConcurrency = maxConcurrency })
+            .WithResponse(_transport, """{"subscription":"sub-1"}""");
+
+        for (var i = 0; i < events; i++)
+        {
+            _transport.EnqueueEvent("script.realmDestroyed", $$"""{"realm":"r-{{i}}"}""");
+        }
+
+        var expectedConcurrent = Math.Min(maxConcurrency, events);
+        for (var i = 0; i < expectedConcurrent; i++)
+        {
+            Assert.That(await started.WaitAsync(TimeSpan.FromSeconds(5)), Is.True, $"Handler {i + 1} should have started.");
+        }
+
+        Assert.That(await started.WaitAsync(TimeSpan.FromMilliseconds(200)), Is.False, "No handler may start beyond MaxConcurrency.");
+
+        gate.SetResult();
+        await subscription.DisposeAsync().WithResponse(_transport);
+
+        Assert.That(completed, Is.EqualTo(events), "Dispose must drain all handlers.");
+    }
+
+    [Test]
+    public async Task ConcurrentHandlerFailureSurfacesOnDispose()
+    {
+        var subscription = await _bidi.Script.RealmDestroyed.SubscribeAsync(
+            _ => Task.FromException(new InvalidOperationException("boom")),
+            new SubscriptionOptions { MaxConcurrency = int.MaxValue })
+            .WithResponse(_transport, """{"subscription":"sub-1"}""");
+
+        _transport.EnqueueEvent("script.realmDestroyed", """{"realm":"r-1"}""");
+
+        Assert.That(
+            async () => await subscription.DisposeAsync().WithResponse(_transport),
+            Throws.InstanceOf<InvalidOperationException>().With.Message.EqualTo("boom"));
+    }
+
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void MaxConcurrencyRejectsInvalidValues(int value)
+    {
+        Assert.That(() => new SubscriptionOptions { MaxConcurrency = value }, Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
 }

@@ -17,6 +17,7 @@
 // under the License.
 // </copyright>
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
@@ -50,11 +51,14 @@ internal sealed class Subscription<TEventArgs> : ISubscription, ISubscriptionSin
 
     private readonly Func<TEventArgs, bool>? _filter;
 
-    internal Subscription(Func<CancellationToken, ValueTask> unsubscribe, Func<TEventArgs, ValueTask> handler, Func<TEventArgs, bool>? filter = null)
+    private readonly int _maxConcurrency;
+
+    internal Subscription(Func<CancellationToken, ValueTask> unsubscribe, Func<TEventArgs, ValueTask> handler, Func<TEventArgs, bool>? filter = null, int maxConcurrency = 1)
     {
         _unsubscribe = unsubscribe;
         _handler = handler;
         _filter = filter;
+        _maxConcurrency = maxConcurrency;
 
         // Detach from the caller's ambient context so events dispatched over this subscription's lifetime
         // aren't parented to whatever activity/AsyncLocal state happened to be current at subscribe time.
@@ -115,39 +119,117 @@ internal sealed class Subscription<TEventArgs> : ISubscription, ISubscriptionSin
         }
     }
 
+    private bool HasFailed => Volatile.Read(ref _handlerError) is not null;
+
     private async Task DispatchEventsAsync()
+    {
+        if (_maxConcurrency == 1)
+        {
+            await DispatchSeriallyAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            await DispatchConcurrentlyAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task DispatchSeriallyAsync()
     {
         try
         {
-            while (await _channel.Reader.WaitToReadAsync().ConfigureAwait(false))
+            while (!HasFailed && await _channel.Reader.WaitToReadAsync().ConfigureAwait(false))
             {
-                while (_channel.Reader.TryRead(out var item))
+                while (!HasFailed && _channel.Reader.TryRead(out var item))
                 {
-                    using var activity = SeleniumActivitySource.Instance.StartActivity(item.Method, ActivityKind.Consumer);
-
-                    try
-                    {
-                        await _handler(item.Args).ConfigureAwait(false);
-
-                        activity?.SetStatus(ActivityStatusCode.Ok);
-                    }
-                    catch (Exception ex)
-                    {
-                        // Avoid recording the exception message: handler exceptions may carry remote/user-supplied content.
-                        activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
-
-                        _logger.Error($"BiDi event handler threw an exception; the subscription is stopped and will no longer dispatch events: {ex}");
-                        _handlerError = ExceptionDispatchInfo.Capture(ex);
-                        _channel.Writer.TryComplete(ex);
-                        return;
-                    }
+                    await InvokeHandlerAsync(item).ConfigureAwait(false);
                 }
             }
         }
-        catch (Exception ex) when (_handlerError is null)
+        catch (Exception ex) when (!HasFailed)
         {
             _logger.Error($"BiDi event source error: {ex.Message}");
             _sourceError = ExceptionDispatchInfo.Capture(ex);
+        }
+    }
+
+    private async Task DispatchConcurrentlyAsync()
+    {
+        using var throttle = new SemaphoreSlim(_maxConcurrency, _maxConcurrency);
+        var inFlight = new ConcurrentDictionary<Task, byte>();
+
+        try
+        {
+            while (!HasFailed && await _channel.Reader.WaitToReadAsync().ConfigureAwait(false))
+            {
+                while (!HasFailed && _channel.Reader.TryRead(out var item))
+                {
+                    await throttle.WaitAsync().ConfigureAwait(false);
+
+                    if (HasFailed)
+                    {
+                        throttle.Release();
+                        break;
+                    }
+
+                    // Task.Run so synchronous handlers don't block the reader loop.
+                    var task = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await InvokeHandlerAsync(item).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            throttle.Release();
+                        }
+                    });
+
+                    inFlight.TryAdd(task, 0);
+                    _ = task.ContinueWith(
+                        static (t, state) => ((ConcurrentDictionary<Task, byte>)state!).TryRemove(t, out _),
+                        inFlight,
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                }
+            }
+        }
+        catch (Exception ex) when (!HasFailed)
+        {
+            _logger.Error($"BiDi event source error: {ex.Message}");
+            _sourceError = ExceptionDispatchInfo.Capture(ex);
+        }
+        finally
+        {
+            // Drain-on-dispose: never leave handler invocations running unobserved.
+            await Task.WhenAll(inFlight.Keys).ConfigureAwait(false);
+        }
+    }
+
+    private async Task InvokeHandlerAsync((string Method, TEventArgs Args) item)
+    {
+        using var activity = SeleniumActivitySource.Instance.StartActivity(item.Method, ActivityKind.Consumer);
+
+        try
+        {
+            await _handler(item.Args).ConfigureAwait(false);
+
+            activity?.SetStatus(ActivityStatusCode.Ok);
+        }
+        catch (Exception ex)
+        {
+            // Avoid recording the exception message: handler exceptions may carry remote/user-supplied content.
+            activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+
+            if (Interlocked.CompareExchange(ref _handlerError, ExceptionDispatchInfo.Capture(ex), null) is null)
+            {
+                _logger.Error($"BiDi event handler threw an exception; the subscription is stopped and will no longer dispatch events: {ex}");
+                _channel.Writer.TryComplete();
+            }
+            else
+            {
+                _logger.Warn($"BiDi event handler threw after the subscription was already stopped: {ex}");
+            }
         }
     }
 }
