@@ -348,12 +348,13 @@ function computeContentText(element: Element, t: Traversal): string {
     if (childElement === t.skip || isCollapsedDetailsContent(childElement, childElement.parentElement || element)) {
       continue
     }
-    if (childElement.localName === 'br') {
-      text += ' '
-      continue
-    }
     const childState = t.includeHidden ? 'rendered' : hiddenState(childElement, t.context)
     if (childState === 'subtree' || childState === 'contents') {
+      continue
+    }
+    // After the hidden check: a br that is not rendered breaks no line.
+    if (childElement.localName === 'br') {
+      text += ' '
       continue
     }
     // An invisible child has no text alternative of its own (2A); only what

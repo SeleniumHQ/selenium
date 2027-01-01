@@ -187,6 +187,10 @@ under the License.
       assertNames(assert, { 'br': 'Line one Line two' });
     });
 
+    QUnit.test('a br that is not rendered is not a space', function (assert) {
+      assertNames(assert, { 'br-hidden': 'Checkout', 'br-hidden-in-inline': 'Checkout', 'br-in-inline': 'Check out' });
+    });
+
     QUnit.test('hidden children are left out', function (assert) {
       assertNames(assert, { 'hidden-children': 'Save' });
     });
@@ -363,6 +367,9 @@ under the License.
   <a id="block-children" href="#"><div>A</div><div>B</div></a>
   <a id="inline-block-children" href="#"><span class="block">A</span><span>B</span></a>
   <button id="br">Line one<br>Line two</button>
+  <button id="br-hidden">Check<br hidden>out</button>
+  <button id="br-hidden-in-inline">Check<span><br hidden></span>out</button>
+  <button id="br-in-inline">Check<span><br></span>out</button>
   <button id="hidden-children">Save <span aria-hidden="true">x</span><span class="gone">y</span></button>
   <button id="whitespace">  lots   of
     space </button>
