@@ -49,10 +49,11 @@ internal sealed class EventDispatcher : IAsyncDisposable
         Func<TEventArgs, ValueTask> handler,
         ImmutableArray<BrowsingContext.BrowsingContext>? contexts = null,
         Func<TEventArgs, bool>? filter = null,
+        SubscriptionOptions? options = null,
         CancellationToken cancellationToken = default)
         where TEventArgs : EventArgs
     {
-        return SubscribeAsync<TEventArgs>([descriptor], handler, contexts, filter, cancellationToken);
+        return SubscribeAsync<TEventArgs>([descriptor], handler, contexts, filter, options, cancellationToken);
     }
 
     public async Task<ISubscription> SubscribeAsync<TEventArgs>(
@@ -60,6 +61,7 @@ internal sealed class EventDispatcher : IAsyncDisposable
         Func<TEventArgs, ValueTask> handler,
         ImmutableArray<BrowsingContext.BrowsingContext>? contexts = null,
         Func<TEventArgs, bool>? filter = null,
+        SubscriptionOptions? options = null,
         CancellationToken cancellationToken = default)
         where TEventArgs : EventArgs
     {
@@ -69,7 +71,8 @@ internal sealed class EventDispatcher : IAsyncDisposable
         subscription = new Subscription<TEventArgs>(
             ct => UnsubscribeAsync(subscribeResult, slots, subscription, ct),
             handler,
-            filter);
+            filter,
+            options?.MaxConcurrency ?? 1);
 
         foreach (var slot in slots)
         {
