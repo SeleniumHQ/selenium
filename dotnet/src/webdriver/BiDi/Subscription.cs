@@ -145,7 +145,7 @@ internal sealed class Subscription<TEventArgs> : ISubscription, ISubscriptionSin
                 }
             }
         }
-        catch (Exception ex) when (!HasFailed)
+        catch (Exception ex)
         {
             _logger.Error($"BiDi event source error: {ex.Message}");
             _sourceError = ExceptionDispatchInfo.Capture(ex);
@@ -176,7 +176,17 @@ internal sealed class Subscription<TEventArgs> : ISubscription, ISubscriptionSin
                     {
                         try
                         {
-                            await InvokeHandlerAsync(item).ConfigureAwait(false);
+                            // Another worker may have failed while this one waited for a thread-pool thread.
+                            if (!HasFailed)
+                            {
+                                await InvokeHandlerAsync(item).ConfigureAwait(false);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            // InvokeHandlerAsync only catches handler exceptions; telemetry listeners can still throw.
+                            // Record it here because completed workers leave inFlight before the drain can observe them.
+                            RecordHandlerFailure(ex);
                         }
                         finally
                         {
@@ -194,7 +204,7 @@ internal sealed class Subscription<TEventArgs> : ISubscription, ISubscriptionSin
                 }
             }
         }
-        catch (Exception ex) when (!HasFailed)
+        catch (Exception ex)
         {
             _logger.Error($"BiDi event source error: {ex.Message}");
             _sourceError = ExceptionDispatchInfo.Capture(ex);
@@ -221,15 +231,20 @@ internal sealed class Subscription<TEventArgs> : ISubscription, ISubscriptionSin
             // Avoid recording the exception message: handler exceptions may carry remote/user-supplied content.
             activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
 
-            if (Interlocked.CompareExchange(ref _handlerError, ExceptionDispatchInfo.Capture(ex), null) is null)
-            {
-                _logger.Error($"BiDi event handler threw an exception; the subscription is stopped and will no longer dispatch events: {ex}");
-                _channel.Writer.TryComplete();
-            }
-            else
-            {
-                _logger.Warn($"BiDi event handler threw after the subscription was already stopped: {ex}");
-            }
+            RecordHandlerFailure(ex);
+        }
+    }
+
+    private void RecordHandlerFailure(Exception ex)
+    {
+        if (Interlocked.CompareExchange(ref _handlerError, ExceptionDispatchInfo.Capture(ex), null) is null)
+        {
+            _logger.Error($"BiDi event handler threw an exception; the subscription is stopped and will no longer dispatch events: {ex}");
+            _channel.Writer.TryComplete();
+        }
+        else
+        {
+            _logger.Warn($"BiDi event handler threw after the subscription was already stopped: {ex}");
         }
     }
 }
