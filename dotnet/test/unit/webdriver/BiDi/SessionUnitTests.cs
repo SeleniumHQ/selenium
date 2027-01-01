@@ -239,16 +239,22 @@ class SessionUnitTests
             _transport.EnqueueEvent("script.realmDestroyed", $$"""{"realm":"r-{{i}}"}""");
         }
 
-        var expectedConcurrent = Math.Min(maxConcurrency, events);
-        for (var i = 0; i < expectedConcurrent; i++)
+        try
         {
-            Assert.That(await started.WaitAsync(TimeSpan.FromSeconds(5)), Is.True, $"Handler {i + 1} should have started.");
+            var expectedConcurrent = Math.Min(maxConcurrency, events);
+            for (var i = 0; i < expectedConcurrent; i++)
+            {
+                Assert.That(await started.WaitAsync(TimeSpan.FromSeconds(5)), Is.True, $"Handler {i + 1} should have started.");
+            }
+
+            Assert.That(await started.WaitAsync(TimeSpan.FromMilliseconds(200)), Is.False, "No handler may start beyond MaxConcurrency.");
         }
-
-        Assert.That(await started.WaitAsync(TimeSpan.FromMilliseconds(200)), Is.False, "No handler may start beyond MaxConcurrency.");
-
-        gate.SetResult();
-        await subscription.DisposeAsync().WithResponse(_transport);
+        finally
+        {
+            // Dispose drains in-flight handlers, so the gate must open even when an assertion fails.
+            gate.SetResult();
+            await subscription.DisposeAsync().WithResponse(_transport);
+        }
 
         Assert.That(completed, Is.EqualTo(events), "Dispose must drain all handlers.");
     }
