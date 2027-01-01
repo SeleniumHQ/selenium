@@ -173,6 +173,14 @@ under the License.
       assertNames(assert, { 'inline-children': 'Savenow', 'block-children': 'A B', 'inline-block-children': 'A B' });
     });
 
+    QUnit.test('a space at the edge of an inline child is kept', function (assert) {
+      assertNames(assert, {
+        'inline-leading-space': 'Change plan',
+        'inline-trailing-space': 'Save all',
+        'inline-whitespace-only': 'Pay now',
+      });
+    });
+
     QUnit.test('br is a space', function (assert) {
       assertNames(assert, { 'br': 'Line one Line two' });
     });
@@ -345,6 +353,9 @@ under the License.
   <ul id="list"><li id="listitem">Item</li></ul>
   <nav id="navigation">Nav text</nav>
   <button id="inline-children">Save<b>now</b></button>
+  <button id="inline-leading-space">Change<span> plan</span></button>
+  <button id="inline-trailing-space"><b>Save </b>all</button>
+  <button id="inline-whitespace-only">Pay<span> </span>now</button>
   <a id="block-children" href="#"><div>A</div><div>B</div></a>
   <a id="inline-block-children" href="#"><span class="block">A</span><span>B</span></a>
   <button id="br">Line one<br>Line two</button>

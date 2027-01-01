@@ -536,9 +536,19 @@ function computeTextAlternative(element: Element, t: Traversal): NameResult {
   }
   // 2F, 2H
   if (NAME_FROM_CONTENT.has(role) || t.recursive || t.inReference) {
-    const content = normalize(fromContent(element, t))
-    if (content !== '') {
-      return { text: content, source: 'content' }
+    const content = fromContent(element, t)
+    // A recursive result is concatenated into the enclosing content, so the
+    // space at its edge belongs to the parent's text; only the finished name
+    // is trimmed and collapsed.
+    if (t.recursive) {
+      if (content !== '') {
+        return { text: content, source: 'content' }
+      }
+    } else {
+      const normalized = normalize(content)
+      if (normalized !== '') {
+        return { text: normalized, source: 'content' }
+      }
     }
   }
   // 2I
