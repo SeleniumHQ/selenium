@@ -534,11 +534,18 @@ function computeTextAlternative(element: Element, t: Traversal): NameResult {
   if (native !== null && normalize(native) !== '') {
     return { text: normalize(native), source: 'native' }
   }
-  // 2F, 2H
+  // 2F, 2H. A descendant's content is joined into its parent's, where the
+  // white space at its edges still separates words ("Change<span> plan</span>"),
+  // so it is returned as it is and only the finished name is trimmed.
+  let unjoined = ''
   if (NAME_FROM_CONTENT.has(role) || t.recursive || t.inReference) {
-    const content = normalize(fromContent(element, t))
+    const raw = fromContent(element, t)
+    const content = normalize(raw)
     if (content !== '') {
-      return { text: content, source: 'content' }
+      return { text: t.recursive ? raw : content, source: 'content' }
+    }
+    if (t.recursive) {
+      unjoined = raw
     }
   }
   // 2I
@@ -550,7 +557,9 @@ function computeTextAlternative(element: Element, t: Traversal): NameResult {
   if (hint !== null) {
     return { text: normalize(hint), source: 'placeholder' }
   }
-  return { text: '', source: 'none' }
+  // A descendant holding only white space names nothing, but still separates
+  // the words on either side of it ("Pay<span> </span>now").
+  return { text: unjoined, source: 'none' }
 }
 
 function traversal(context: SnapshotContext, describing: boolean): Traversal {
