@@ -21,9 +21,13 @@ namespace OpenQA.Selenium.BiDi;
 
 public interface IEventSource<TEventArgs> where TEventArgs : EventArgs
 {
-    Task<ISubscription> SubscribeAsync(Action<TEventArgs> handler, SubscriptionOptions? options = null, CancellationToken cancellationToken = default);
+    Task<ISubscription> SubscribeAsync(Action<TEventArgs> handler, CancellationToken cancellationToken = default);
 
-    Task<ISubscription> SubscribeAsync(Func<TEventArgs, Task> handler, SubscriptionOptions? options = null, CancellationToken cancellationToken = default);
+    Task<ISubscription> SubscribeAsync(Action<TEventArgs> handler, SubscriptionOptions? options, CancellationToken cancellationToken = default);
+
+    Task<ISubscription> SubscribeAsync(Func<TEventArgs, Task> handler, CancellationToken cancellationToken = default);
+
+    Task<ISubscription> SubscribeAsync(Func<TEventArgs, Task> handler, SubscriptionOptions? options, CancellationToken cancellationToken = default);
 
     Task<IEventStream<TEventArgs>> StreamAsync(CancellationToken cancellationToken = default);
 }
