@@ -35,17 +35,23 @@ internal sealed class ContextEventSource<TEventArgs> : IEventSource<TEventArgs> 
     }
 
     public Task<ISubscription> SubscribeAsync(Action<TEventArgs> handler, CancellationToken cancellationToken = default)
+        => SubscribeAsync(handler, options: null, cancellationToken);
+
+    public Task<ISubscription> SubscribeAsync(Action<TEventArgs> handler, SubscriptionOptions? options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
-        return _dispatcher.SubscribeAsync<TEventArgs>(_descriptor, e => { handler(e); return default; }, [_context], _filter, cancellationToken);
+        return _dispatcher.SubscribeAsync<TEventArgs>(_descriptor, e => { handler(e); return default; }, [_context], _filter, options, cancellationToken);
     }
 
     public Task<ISubscription> SubscribeAsync(Func<TEventArgs, Task> handler, CancellationToken cancellationToken = default)
+        => SubscribeAsync(handler, options: null, cancellationToken);
+
+    public Task<ISubscription> SubscribeAsync(Func<TEventArgs, Task> handler, SubscriptionOptions? options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
-        return _dispatcher.SubscribeAsync<TEventArgs>(_descriptor, e => new ValueTask(handler(e)), [_context], _filter, cancellationToken);
+        return _dispatcher.SubscribeAsync<TEventArgs>(_descriptor, e => new ValueTask(handler(e)), [_context], _filter, options, cancellationToken);
     }
 
     public async Task<IEventStream<TEventArgs>> StreamAsync(CancellationToken cancellationToken = default)
