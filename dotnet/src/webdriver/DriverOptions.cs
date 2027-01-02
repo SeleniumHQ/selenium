@@ -220,6 +220,15 @@ public abstract class DriverOptions
     /// <returns>The <see cref="ICapabilities"/> for browser driver with these options.</returns>
     public abstract ICapabilities ToCapabilities();
 
+    internal ICapabilities ToCapabilitiesForSession(string binaryPath)
+    {
+        // Copy only the options object: the session overrides replace two scalar properties.
+        DriverOptions sessionOptions = (DriverOptions)this.MemberwiseClone();
+        sessionOptions.BinaryLocation = binaryPath;
+        sessionOptions.BrowserVersion = null;
+        return sessionOptions.ToCapabilities();
+    }
+
     /// <summary>
     /// Compares this <see cref="DriverOptions"/> object with another to see if there
     /// are merge conflicts between them.
