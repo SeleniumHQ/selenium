@@ -58,8 +58,12 @@ interface Traversal {
   readonly skip: Element | null
 }
 
+function collapse(text: string): string {
+  return text.replace(/\s+/g, ' ')
+}
+
 function normalize(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
+  return collapse(text).trim()
 }
 
 function attribute(element: Element, name: string): string | null {
@@ -537,16 +541,17 @@ function computeTextAlternative(element: Element, t: Traversal): NameResult {
   }
   // 2F, 2H. A descendant's content is joined into its parent's, where the
   // white space at its edges still separates words ("Change<span> plan</span>"),
-  // so it is returned as it is and only the finished name is trimmed.
+  // so it keeps them and only the finished name is trimmed. Runs are still
+  // collapsed here, so an enclosing element does not scan them again.
   let unjoined = ''
   if (NAME_FROM_CONTENT.has(role) || t.recursive || t.inReference) {
-    const raw = fromContent(element, t)
-    const content = normalize(raw)
+    const collapsed = collapse(fromContent(element, t))
+    const content = collapsed.trim()
     if (content !== '') {
-      return { text: t.recursive ? raw : content, source: 'content' }
+      return { text: t.recursive ? collapsed : content, source: 'content' }
     }
     if (t.recursive) {
-      unjoined = raw
+      unjoined = collapsed
     }
   }
   // 2I
