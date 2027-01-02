@@ -17,6 +17,7 @@
 // under the License.
 // </copyright>
 
+using System.Buffers.Binary;
 using System.IO;
 using OpenQA.Selenium.BiDi.BrowsingContext;
 
@@ -277,6 +278,37 @@ internal class BrowsingContextTests : BiDiTestFixture
 
         Assert.That(screenshot, Is.Not.Null);
         Assert.That(screenshot.Data.Length, Is.Not.Zero);
+    }
+
+    [Test]
+    [IgnoreBrowser(Testing.NUnit.Browser.Safari, "Safari ignores the captureScreenshot imageSize parameter")]
+    public async Task CanLimitScreenshotImageSize()
+    {
+        await context.NavigateAsync(Urls.FormsPage, new() { Wait = ReadinessState.Complete });
+
+        // Chrome applies the limit to CSS pixels; use a 1:1 device pixel ratio.
+        await context.SetViewportAsync(new()
+        {
+            Viewport = new Viewport(800, 600),
+            DevicePixelRatio = 1
+        });
+
+        var screenshot = await context.CaptureScreenshotAsync(new()
+        {
+            Format = new ImageFormat("image/png"),
+            ImageSize = new ImageSize { MaxWidth = 50, MaxHeight = 40 }
+        });
+
+        var png = screenshot.ToByteArray();
+        Assert.That(png.Length, Is.GreaterThanOrEqualTo(24));
+        Assert.That(png.Take(8), Is.EqualTo(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }));
+
+        // The PNG IHDR chunk stores width and height as big-endian integers.
+        int width = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16, 4));
+        int height = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20, 4));
+
+        Assert.That(width, Is.InRange(1, 50));
+        Assert.That(height, Is.InRange(1, 40));
     }
 
     [Test]
