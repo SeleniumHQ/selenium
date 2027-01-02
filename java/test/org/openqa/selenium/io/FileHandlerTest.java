@@ -23,9 +23,12 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Random;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 @Tag("UnitTests")
 class FileHandlerTest {
@@ -46,6 +49,42 @@ class FileHandlerTest {
       tmpFile.delete();
       newFile.delete();
     }
+  }
+
+  @Test
+  void createDirCreatesMissingParentDirectories(@TempDir Path tempDir) {
+    File dir = tempDir.resolve("parent/child").toFile();
+
+    assertThat(FileHandler.createDir(dir)).isTrue();
+    assertThat(dir).isDirectory();
+  }
+
+  @Test
+  void createDirCreatesDirectoriesBelowReadOnlyParent(@TempDir Path tempDir) {
+    File readOnly = tempDir.resolve("read-only").toFile();
+    assertThat(readOnly.mkdir()).isTrue();
+    readOnly.setWritable(false);
+    File dir = new File(readOnly, "parent/child");
+
+    assertThat(FileHandler.createDir(dir)).isTrue();
+    assertThat(dir).isDirectory();
+  }
+
+  @Test
+  void createDirReturnsFalseBelowRegularFile(@TempDir Path tempDir) throws IOException {
+    File file = Files.createFile(tempDir.resolve("file")).toFile();
+    File dir = new File(file, "child");
+
+    assertThat(FileHandler.createDir(dir)).isFalse();
+    assertThat(dir).doesNotExist();
+  }
+
+  @Test
+  void createDirReturnsFalseForRegularFile(@TempDir Path tempDir) throws IOException {
+    File file = Files.createFile(tempDir.resolve("file")).toFile();
+
+    assertThat(FileHandler.createDir(file)).isFalse();
+    assertThat(file).isFile();
   }
 
   private File writeTestFile(File file) throws IOException {

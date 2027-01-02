@@ -67,16 +67,16 @@ public class FileHandler {
   }
 
   public static boolean createDir(File dir) {
-    if ((dir.exists() || dir.mkdirs()) && dir.canWrite()) return true;
+    if ((dir.isDirectory() || dir.mkdirs()) && dir.canWrite()) return true;
 
     if (dir.exists()) {
-      FileHandler.makeWritable(dir);
-      return dir.canWrite();
+      return dir.isDirectory() && makeWritable(dir);
     }
 
-    // Iterate through the parent directories until we find that exists,
+    // Iterate through the parent directories until we find one that exists,
     // then sink down.
-    return createDir(dir.getParentFile());
+    File parent = dir.getParentFile();
+    return parent != null && createDir(parent) && dir.mkdir();
   }
 
   public static boolean makeWritable(File file) {
