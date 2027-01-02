@@ -27,6 +27,7 @@ const { WebDriver } = require('selenium-webdriver/lib/webdriver')
 const { Session } = require('selenium-webdriver/lib/session')
 const { Capabilities } = require('selenium-webdriver/lib/capabilities')
 const command = require('selenium-webdriver/lib/command')
+const { SessionNotCreatedError } = require('selenium-webdriver/lib/error')
 
 function startEchoServer() {
   return new Promise((resolve) => {
@@ -199,6 +200,147 @@ describe('bidi_connection', function () {
       await assert.rejects(getBidiConnection(driver), /did not return a valid webSocketUrl/)
     })
   }
+
+  for (const [name, webSocketUrl] of [
+    ['no URL', undefined],
+    ['false', false],
+    ['an empty URL', ''],
+    ['true', true],
+    ['a non-WebSocket URL', 'http://user:secret@127.0.0.1:4444'],
+    ['an array', ['ws://127.0.0.1:4444']],
+  ]) {
+    it(`createSession() fails and deletes the session when requested BiDi returns ${name}`, async function () {
+      const commands = []
+      const executor = {
+        async execute(cmd) {
+          commands.push(cmd.getName())
+          if (cmd.getName() === command.Name.NEW_SESSION) {
+            return new Session('test-session-id', { webSocketUrl })
+          }
+          assert.strictEqual(cmd.getParameter('sessionId'), 'test-session-id')
+          return null
+        },
+      }
+      const driver = WebDriver.createSession(executor, new Capabilities().set('webSocketUrl', true))
+
+      await assert.rejects(driver.getSession(), (err) => {
+        assert.ok(err instanceof SessionNotCreatedError)
+        assert.match(err.message, /BiDi was enabled/)
+        assert.ok(!err.message.includes('secret'))
+        return true
+      })
+      assert.deepStrictEqual(commands, [command.Name.NEW_SESSION, command.Name.QUIT])
+    })
+  }
+
+  it('createSession() rejects requested BiDi when the WebSocket connection fails', async function () {
+    const started = await startEchoServer()
+    await closeServer(started.server)
+    const commands = []
+    const executor = {
+      async execute(cmd) {
+        commands.push(cmd.getName())
+        return cmd.getName() === command.Name.NEW_SESSION
+          ? new Session('test-session-id', { webSocketUrl: started.url })
+          : null
+      },
+    }
+
+    const driver = WebDriver.createSession(executor, new Capabilities().set('webSocketUrl', true))
+    await assert.rejects(driver.getSession(), SessionNotCreatedError)
+    assert.deepStrictEqual(commands, [command.Name.NEW_SESSION, command.Name.QUIT])
+  })
+
+  for (const [name, webSocketUrl] of [
+    ['no endpoint', undefined],
+    ['an unusable endpoint', 'http://127.0.0.1:4444'],
+  ]) {
+    it(`createSession() rejects promised BiDi requests with ${name}`, async function () {
+      const commands = []
+      const executor = {
+        async execute(cmd) {
+          commands.push(cmd.getName())
+          if (cmd.getName() === command.Name.NEW_SESSION) {
+            assert.strictEqual(cmd.getParameter('capabilities').alwaysMatch.webSocketUrl, true)
+            return new Session('test-session-id', { webSocketUrl })
+          }
+          assert.strictEqual(cmd.getParameter('sessionId'), 'test-session-id')
+          return null
+        },
+      }
+      const caps = new Capabilities().set('webSocketUrl', Promise.resolve(true))
+      const driver = WebDriver.createSession(executor, caps)
+      await assert.rejects(driver.getSession(), SessionNotCreatedError)
+      assert.deepStrictEqual(commands, [command.Name.NEW_SESSION, command.Name.QUIT])
+    })
+  }
+
+  for (const value of [false, undefined]) {
+    it(`createSession() preserves classic sessions when promised webSocketUrl resolves to ${value}`, async function () {
+      const commands = []
+      const executor = {
+        async execute(cmd) {
+          commands.push(cmd.getName())
+          if (cmd.getName() === command.Name.NEW_SESSION) {
+            assert.strictEqual(cmd.getParameter('capabilities').alwaysMatch.webSocketUrl, value)
+            return new Session('test-session-id', {})
+          }
+          return null
+        },
+      }
+      const driver = WebDriver.createSession(executor, new Capabilities().set('webSocketUrl', Promise.resolve(value)))
+      assert.strictEqual((await driver.getSession()).getId(), 'test-session-id')
+      assert.deepStrictEqual(commands, [command.Name.NEW_SESSION])
+      await driver.quit()
+      assert.deepStrictEqual(commands, [command.Name.NEW_SESSION, command.Name.QUIT])
+    })
+  }
+
+  it('createSession() succeeds when explicitly requested BiDi connects', async function () {
+    const started = await startEchoServer()
+    server = started.server
+
+    const driver = WebDriver.createSession(newSessionExecutor({ webSocketUrl: started.url }), {
+      webSocketUrl: true,
+    })
+    await driver.getSession()
+    assert.strictEqual(server.clients.size, 1)
+    await driver.quit()
+  })
+
+  it('createSession() still creates a classic session when BiDi is explicitly disabled', async function () {
+    const driver = WebDriver.createSession(newSessionExecutor({}), { webSocketUrl: false })
+    assert.strictEqual((await driver.getSession()).getId(), 'test-session-id')
+    await driver.quit()
+  })
+
+  it('createSession() preserves the BiDi failure and invokes onQuit when remote cleanup fails', async function () {
+    let cleanup = 0
+    const executor = {
+      async execute(cmd) {
+        if (cmd.getName() === command.Name.NEW_SESSION) {
+          return new Session('test-session-id', {})
+        }
+        assert.strictEqual(cmd.getName(), command.Name.QUIT)
+        throw new Error('remote cleanup failed: http://user:secret@127.0.0.1:4444')
+      },
+    }
+
+    const warnings = []
+    const onWarning = (warning) => warnings.push(warning)
+    process.on('warning', onWarning)
+    try {
+      const driver = WebDriver.createSession(executor, { webSocketUrl: true }, () => cleanup++)
+      await assert.rejects(driver.getSession(), SessionNotCreatedError)
+      assert.strictEqual(cleanup, 1)
+      await new Promise(setImmediate)
+      const cleanupWarnings = warnings.filter((warning) => warning.name === 'BiDiConnectionWarning')
+      assert.strictEqual(cleanupWarnings.length, 1)
+      assert.strictEqual(cleanupWarnings[0].message, 'Could not end the remote session after the BiDi failure')
+    } finally {
+      process.removeListener('warning', onWarning)
+    }
+  })
 
   it('createSession() still creates the session when the BiDi connection fails', async function () {
     const started = await startEchoServer()
