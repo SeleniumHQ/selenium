@@ -18,12 +18,12 @@
 
 module Selenium
   module WebDriver
-    class SocketLock
+    class PortLock
       @port: untyped
 
-      @server: untyped
-
       @timeout: untyped
+
+      @path: untyped
 
       def initialize: (untyped port, untyped timeout) -> void
 
@@ -31,15 +31,19 @@ module Selenium
 
       private
 
-      def lock: () -> untyped?
+      def lock: () -> untyped
+
+      def bind_socket: () -> untyped
+
+      def lock_file: () -> untyped
+
+      def open_lock_file: () -> untyped
+
+      def path: () -> untyped
+
+      def release: (untyped handle) -> untyped
 
       def current_time: () -> untyped
-
-      def release: () -> untyped
-
-      def can_lock?: () -> untyped
-
-      def did_lock?: () -> untyped
     end
   end
 end
