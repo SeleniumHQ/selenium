@@ -1813,7 +1813,7 @@ class WebDriver(BaseWebDriver):
 
     def get_downloadable_files(self) -> list:
         """Retrieves the downloadable files as a list of file names."""
-        if "se:downloadsEnabled" not in self.capabilities:
+        if not self.capabilities.get("se:downloadsEnabled"):
             raise WebDriverException("You must enable downloads in order to work with downloadable files.")
 
         return self.execute(Command.GET_DOWNLOADABLE_FILES)["value"]["names"]
@@ -1828,7 +1828,7 @@ class WebDriver(BaseWebDriver):
         Example:
             `driver.download_file("example.zip", "/path/to/directory")`
         """
-        if "se:downloadsEnabled" not in self.capabilities:
+        if not self.capabilities.get("se:downloadsEnabled"):
             raise WebDriverException("You must enable downloads in order to work with downloadable files.")
 
         if not os.path.exists(target_directory):
@@ -1846,7 +1846,7 @@ class WebDriver(BaseWebDriver):
 
     def delete_downloadable_files(self) -> None:
         """Deletes all downloadable files."""
-        if "se:downloadsEnabled" not in self.capabilities:
+        if not self.capabilities.get("se:downloadsEnabled"):
             raise WebDriverException("You must enable downloads in order to work with downloadable files.")
 
         self.execute(Command.DELETE_DOWNLOADABLE_FILES)
