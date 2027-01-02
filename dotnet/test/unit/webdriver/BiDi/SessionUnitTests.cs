@@ -231,7 +231,7 @@ class SessionUnitTests
             started.Release();
             await gate.Task;
             Interlocked.Increment(ref completed);
-        }, new SubscriptionOptions { MaxConcurrency = maxConcurrency })
+        }, new() { MaxConcurrency = maxConcurrency })
             .WithResponse(_transport, """{"subscription":"sub-1"}""");
 
         for (var i = 0; i < events; i++)
@@ -264,7 +264,7 @@ class SessionUnitTests
     {
         var subscription = await _bidi.Script.RealmDestroyed.SubscribeAsync(
             _ => Task.FromException(new InvalidOperationException("boom")),
-            new SubscriptionOptions { MaxConcurrency = int.MaxValue })
+            new() { MaxConcurrency = int.MaxValue })
             .WithResponse(_transport, """{"subscription":"sub-1"}""");
 
         _transport.EnqueueEvent("script.realmDestroyed", """{"realm":"r-1"}""");
