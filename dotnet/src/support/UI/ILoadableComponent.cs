@@ -24,6 +24,7 @@ namespace OpenQA.Selenium.Support.UI;
 /// child component class does not have to declare the generic type of the parent explicitly.
 /// </summary>
 /// <example>
+/// <code>
 /// public class HypotheticalLoadableComponent : LoadableComponent&lt;T&gt; {
 ///   ILoadableComponent parent;
 ///   public HypotheticalLoadableComponent(ILoadableComponent parent) {
@@ -35,6 +36,7 @@ namespace OpenQA.Selenium.Support.UI;
 ///     //code to load this component
 ///   }
 /// }
+/// </code>
 /// </example>
 public interface ILoadableComponent
 {
