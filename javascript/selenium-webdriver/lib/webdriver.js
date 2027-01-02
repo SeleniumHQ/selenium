@@ -747,13 +747,16 @@ class WebDriver {
 
     // For W3C remote ends.
     const alwaysMatch = filterNonW3CCaps(capabilities)
-    const bidiRequested = alwaysMatch.get('webSocketUrl') === true
     cmd.setParameter('capabilities', {
       firstMatch: [{}],
       alwaysMatch,
     })
 
-    let session = executeCommand(executor, cmd).then(async (s) => {
+    let session = toWireValue(cmd.getParameters()).then(async (parameters) => {
+      // Capability values may be promises. Use the same resolved value sent to the remote end.
+      const bidiRequested = parameters.capabilities.alwaysMatch.webSocketUrl === true
+      cmd.setParameters(parameters)
+      const s = await executor.execute(cmd)
       try {
         await openBidiConnection(s, clientConfig, bidiRequested)
       } catch {
@@ -762,7 +765,8 @@ class WebDriver {
         try {
           await executeCommand(executor, new command.Command(command.Name.QUIT).setParameter('sessionId', s.getId()))
         } catch {
-          // Preserve the session creation failure if remote cleanup fails.
+          // Preserve the session creation failure without exposing details from the cleanup error.
+          process.emitWarning('Could not end the remote session after the BiDi failure', 'BiDiConnectionWarning')
         }
         // Do not include a URL or the socket error, which can contain credentials.
         throw new error.SessionNotCreatedError(
