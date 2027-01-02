@@ -9,14 +9,14 @@ see scripts/update_cddl.py for how they are resolved and when the pins advance.
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
 # The w3c/webref "main" commit every CDDL grammar and dfns index below is taken from.
-_COMMIT = "bdb29dd2d9d18a2f16a91e199746aab0746c2877"
+_COMMIT = "ee0213571aac40baaedf7141312dd7ea2c1bc58d"
 _CDDL_BASE_URL = "https://raw.githubusercontent.com/w3c/webref/{commit}/ed/cddl".format(commit = _COMMIT)
 _DFNS_BASE_URL = "https://raw.githubusercontent.com/w3c/webref/{commit}/ed/dfns".format(commit = _COMMIT)
 
 # The rendered WebDriver BiDi spec, pinned at a w3c/webdriver-bidi "gh-pages" commit. Only this
 # file carries the readable prose section ids (`#type-`/`#command-`/`#event-`/`#module-`).
-_BIDI_SPEC_HTML_COMMIT = "828a55becdcbd85cb6580351446619ec078ae57f"
-_BIDI_SPEC_HTML_SHA256 = "d0d818383bcb2e795c5821e3682b6a7713c4576ed950708c25ccfc34dc783901"
+_BIDI_SPEC_HTML_COMMIT = "03219d73f69d087b3103a4cd4b7687f2bc75bab1"
+_BIDI_SPEC_HTML_SHA256 = "91ab3089463890d3a33d8c5382e94fcd3bacf94ded6d0a1a2add7e2927fb00c0"
 _BIDI_SPEC_HTML_URL = "https://raw.githubusercontent.com/w3c/webdriver-bidi/{commit}/index.html".format(
     commit = _BIDI_SPEC_HTML_COMMIT,
 )
@@ -29,7 +29,7 @@ _MOZ_CDDL_BASE_URL = "https://raw.githubusercontent.com/mozilla-firefox/firefox/
 # index as "dfns.json", so they are referenced as @<repo_name>//file:spec.cddl and
 # @<repo_name>//file:dfns.json.
 _CDDL_FILES = [
-    ("webdriver_bidi_all_cddl", "webdriver-bidi-all.cddl", "a016d75ef415cc52acc930c47abda8ada9cb1577e5f868c1ec51f3473496784f"),
+    ("webdriver_bidi_all_cddl", "webdriver-bidi-all.cddl", "189935a9b15ce21acbef77fc8b5534b7a11bee773234ba81978418d9700825b5"),
     ("digital_credentials_all_cddl", "digital-credentials-all.cddl", "8c2875ff7a25a39c99c3a4e20270a1f74cfe516cd13470673fde5ffcc7e5413e"),
     ("permissions_all_cddl", "permissions-all.cddl", "50e9b0017415e27a18a190bf37df048d4513f8432e42fe97901c9f2d55204b50"),
     ("prefetch_all_cddl", "prefetch-all.cddl", "51409b998176a81f681252f8ee16bea5a54a3be9d1cfee9f13ca34efd1feb5ea"),
@@ -38,7 +38,7 @@ _CDDL_FILES = [
 ]
 
 _DFNS_FILES = [
-    ("webdriver_bidi_dfns", "webdriver-bidi.json", "25e38728b677b2cc1bf2355ec80eb22bd4710741ff32edb9d9f75bbd979373aa"),
+    ("webdriver_bidi_dfns", "webdriver-bidi.json", "eeadfd9e437f9a1f4b7377da656e8e62e7c87e9ba2e11373a2ef85b7064e143c"),
     ("digital_credentials_dfns", "digital-credentials.json", "70aa241d7252e135ebec38e4952d1b6fa88710b5ac3a5e136d91f2c51ad83ab9"),
     ("permissions_dfns", "permissions.json", "c8587b0853a10b056876e9448aa39a873038fa6ea85cb3c85d1aa7c99cda4bc2"),
     ("prefetch_dfns", "prefetch.json", "b647ef493f8f09a6266c2269c344b16b28344bd14b2b987d660df01ce5833433"),

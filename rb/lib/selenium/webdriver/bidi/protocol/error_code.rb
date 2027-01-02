@@ -34,6 +34,7 @@ module Selenium
             'invalid web extension' => 'InvalidWebExtensionError',
             'move target out of bounds' => 'MoveTargetOutOfBoundsError',
             'no such alert' => 'NoSuchAlertError',
+            'no such client window' => 'NoSuchClientWindowError',
             'no such network collector' => 'NoSuchNetworkCollectorError',
             'no such element' => 'NoSuchElementError',
             'no such frame' => 'NoSuchFrameError',
