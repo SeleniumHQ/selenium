@@ -41,7 +41,7 @@ public sealed record PrintOptions : CommandOptions
     public bool? ShrinkToFit { get; init; }
 }
 
-public struct PrintMargin
+public sealed record PrintMargin
 {
     public double? Bottom { get; init; }
 
@@ -59,7 +59,7 @@ public enum PrintOrientation
     Landscape
 }
 
-public struct PrintPage
+public sealed record PrintPage
 {
     public double? Height { get; init; }
 
@@ -67,7 +67,7 @@ public struct PrintPage
 }
 
 [JsonConverter(typeof(PrintPageRangeConverter))]
-public readonly record struct PrintPageRange(int? Start, int? End)
+public sealed record PrintPageRange(int? Start, int? End)
 {
     public static implicit operator PrintPageRange(int index) { return new PrintPageRange(index, index); }
 

@@ -56,6 +56,6 @@ public sealed record ContextSetViewportOptions : CommandOptions
     };
 }
 
-public readonly record struct Viewport(long Width, long Height);
+public sealed record Viewport(long Width, long Height);
 
 public sealed record SetViewportResult : EmptyResult;
