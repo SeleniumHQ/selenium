@@ -17,6 +17,7 @@
 
 """APIRequestContext for making HTTP requests with browser cookie synchronization."""
 
+import ipaddress
 import json
 import logging
 import pathlib
@@ -138,16 +139,7 @@ def _cookie_matches(cookie: Cookie, url: str, default_domain: str = "") -> bool:
             return False
 
     # Path matching (RFC 6265 section 5.1.4)
-    cookie_path = cookie.get("path") or "/"
-    if cookie_path == "/":
-        pass  # root path matches everything
-    elif path == cookie_path:
-        pass
-    elif cookie_path.endswith("/") and path.startswith(cookie_path):
-        pass
-    elif not cookie_path.endswith("/") and path.startswith(cookie_path + "/"):
-        pass
-    else:
+    if not _path_matches(path, cookie.get("path") or "/"):
         return False
 
     # Secure matching
@@ -238,20 +230,166 @@ def _get_set_cookie_headers(resp: urllib3.BaseHTTPResponse) -> list[str]:
     return [sc] if sc else []
 
 
-def _resolve_redirect_url(resp: urllib3.BaseHTTPResponse, original_url: str) -> str:
-    """Return the final URL after any redirects.
+_BODY_HEADERS = frozenset({"content-length", "content-type", "transfer-encoding"})
+_CROSS_ORIGIN_STRIP_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie", "host"})
 
-    urllib3's retry history records each hop.  When redirects occurred,
-    the last entry's redirect_location resolved against its URL gives
-    the final destination.  When no redirects occurred, the original
-    request URL is returned unchanged.
+
+def _is_ip_address(host: str) -> bool:
+    """Return whether host is an IPv4 or IPv6 literal."""
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def _domain_matches(host: str, cookie_domain: str) -> bool:
+    """Return whether host domain-matches cookie_domain per RFC 6265 section 5.1.3."""
+    norm_host = host.lower().rstrip(".")
+    raw = cookie_domain.strip().lower()
+    if not norm_host or not raw or raw.startswith("..") or raw.endswith("."):
+        return False
+    norm_domain = raw.removeprefix(".")
+    if not norm_domain or norm_domain.startswith("."):
+        return False
+    if norm_host == norm_domain:
+        return True
+    if _is_ip_address(norm_host) or _is_ip_address(norm_domain):
+        return False
+    if "." not in norm_domain:
+        return False
+    return norm_host.endswith("." + norm_domain)
+
+
+def _path_matches(request_path: str, cookie_path: str) -> bool:
+    """Return whether request_path path-matches cookie_path per RFC 6265 section 5.1.4."""
+    req_path = request_path or "/"
+    norm_cookie_path = cookie_path or "/"
+    if norm_cookie_path == "/" or req_path == norm_cookie_path:
+        return True
+    if norm_cookie_path.endswith("/") and req_path.startswith(norm_cookie_path):
+        return True
+    if not norm_cookie_path.endswith("/") and req_path.startswith(norm_cookie_path + "/"):
+        return True
+    return False
+
+
+def _origin_for_log(url: str) -> str:
+    """Return scheme://host[:port] for logging without userinfo, path, or query."""
+    parsed = urllib.parse.urlparse(url)
+    scheme = (parsed.scheme or "http").lower()
+    host = (parsed.hostname or "").lower()
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    if port is not None:
+        return f"{scheme}://{host}:{port}"
+    return f"{scheme}://{host}"
+
+
+def _parse_response_cookie(sc_header: str, url: str) -> tuple[Cookie, bool] | None:
+    """Parse and domain-validate a Set-Cookie header against the responding URL.
+
+    Returns (cookie, host_only) or None if malformed or disallowed for the responding host.
     """
-    history = resp.retries.history if resp.retries else ()
-    if history:
-        last = history[-1]
-        if last.url and last.redirect_location:
-            return urllib.parse.urljoin(last.url, last.redirect_location)
-    return original_url
+    cookie = _parse_set_cookie(sc_header)
+    if cookie is None or not cookie["name"]:
+        return None
+    request_host = (urllib.parse.urlparse(url).hostname or "").lower().rstrip(".")
+    if not request_host:
+        return None
+    raw_domain = cookie.get("domain")
+    if raw_domain is not None and raw_domain.strip():
+        if not _domain_matches(request_host, raw_domain):
+            logger.debug(
+                "Ignoring Set-Cookie '%s' with disallowed domain '%s' from host '%s'",
+                cookie["name"],
+                raw_domain,
+                request_host,
+            )
+            return None
+        cookie["domain"] = raw_domain.strip().lower().removeprefix(".")
+        host_only = False
+    else:
+        cookie["domain"] = request_host
+        host_only = True
+    cookie.setdefault("path", "/")
+    if not cookie["path"].startswith("/"):
+        cookie["path"] = "/"
+    return cookie, host_only
+
+
+class _RedirectCookieJar:
+    """Request-scoped jar retaining validated cookies and deletions across redirect hops."""
+
+    def __init__(self) -> None:
+        self._entries: dict[tuple[str, str, str], tuple[Cookie, bool]] = {}
+        self._deleted: set[tuple[str, str, str]] = set()
+
+    @staticmethod
+    def _key(cookie: Cookie, default_domain: str = "") -> tuple[str, str, str]:
+        domain = (cookie.get("domain") or default_domain).lower().removeprefix(".")
+        path = cookie.get("path") or "/"
+        return (cookie.get("name", ""), domain, path)
+
+    def store(self, cookie: Cookie, host_only: bool, now: int) -> None:
+        key = self._key(cookie)
+        expiry = cookie.get("expiry")
+        if expiry is not None and expiry <= now:
+            self._entries.pop(key, None)
+            self._deleted.add(key)
+            return
+        self._deleted.discard(key)
+        self._entries[key] = (dict(cookie), host_only)
+
+    def merge(self, base_cookies: list[Cookie], url: str, default_domain: str = "") -> list[Cookie]:
+        merged = [
+            c
+            for c in base_cookies
+            if self._key(c, default_domain) not in self._entries and self._key(c, default_domain) not in self._deleted
+        ]
+        for cookie, host_only in self._entries.values():
+            if host_only:
+                candidate = cast(Cookie, {**cookie, "domain": ""})
+                if _cookie_matches(candidate, url, default_domain=cookie.get("domain", "")):
+                    merged.append(cookie)
+            elif _cookie_matches(cookie, url):
+                merged.append(cookie)
+        return merged
+
+
+def _is_same_origin(url1: str, url2: str) -> bool:
+    """Return whether two URLs share the same (scheme, hostname, port) origin."""
+    parsed1 = urllib.parse.urlparse(url1)
+    parsed2 = urllib.parse.urlparse(url2)
+    default_ports = {"http": 80, "https": 443}
+    scheme1 = (parsed1.scheme or "http").lower()
+    scheme2 = (parsed2.scheme or "http").lower()
+    host1 = (parsed1.hostname or "").lower()
+    host2 = (parsed2.hostname or "").lower()
+    port1 = parsed1.port if parsed1.port is not None else default_ports.get(scheme1)
+    port2 = parsed2.port if parsed2.port is not None else default_ports.get(scheme2)
+    return (scheme1, host1, port1) == (scheme2, host2, port2)
+
+
+def _strip_headers(headers: dict[str, str], names: frozenset[str]) -> dict[str, str]:
+    """Return a copy of headers with keys matching names (case-insensitively) removed."""
+    return {k: v for k, v in headers.items() if k.lower() not in names}
+
+
+def _merge_cookie_header(headers: dict[str, str], matching_cookies: list[Cookie]) -> dict[str, str]:
+    """Return a copy of headers with matching cookies merged case-insensitively."""
+    merged = dict(headers)
+    cookie_header = "; ".join(f"{c['name']}={c['value']}" for c in matching_cookies)
+    existing_key = next((k for k in merged if k.lower() == "cookie"), None)
+    if existing_key is not None and merged[existing_key]:
+        merged[existing_key] = f"{merged[existing_key]}; {cookie_header}"
+    else:
+        merged[existing_key or "Cookie"] = cookie_header
+    return merged
 
 
 class _BaseRequestContext:
@@ -416,17 +554,14 @@ class _BaseRequestContext:
     def _execute_request(
         self, method: str, url: str, headers: dict[str, str], body: bytes | None, kwargs: dict[str, Any]
     ) -> urllib3.BaseHTTPResponse:
-        """Execute the HTTP request via urllib3."""
+        """Execute a single HTTP request hop via urllib3."""
         timeout = kwargs.get("timeout", self._timeout)
-        max_redirects = kwargs.get("max_redirects", self._max_redirects)
-
-        follow = max_redirects > 0
         retries = Retry(
             connect=0,
             read=0,
             status=0,
             other=0,
-            redirect=max_redirects if follow else 0,
+            redirect=0,
             raise_on_redirect=False,
         )
 
@@ -436,7 +571,7 @@ class _BaseRequestContext:
             headers=headers,
             body=body,
             timeout=timeout,
-            redirect=follow,
+            redirect=False,
             retries=retries,
             preload_content=True,
         )
@@ -462,6 +597,14 @@ class _BaseRequestContext:
             body=resp.data,
         )
 
+    def _create_redirect_cookie_jar(self) -> _RedirectCookieJar | None:
+        """Create a request-scoped cookie jar for redirect hops if needed."""
+        return None
+
+    def _get_default_cookie_domain(self) -> str:
+        """Return default domain for host-only cookies from the underlying store."""
+        return ""
+
     def _get_cookies_for_request(self, url: str) -> list[Cookie]:
         """Get cookies that should be sent with the request. Overridden by subclasses."""
         return []
@@ -470,7 +613,7 @@ class _BaseRequestContext:
         """Process Set-Cookie headers from the response. Overridden by subclasses."""
 
     def _fetch(self, url: str, method: str, **kwargs: Any) -> APIResponse:
-        """Execute an HTTP request with cookie handling.
+        """Execute an HTTP request with hop-by-hop redirect and cookie handling.
 
         Args:
             url: The request URL.
@@ -480,32 +623,79 @@ class _BaseRequestContext:
         Returns:
             An APIResponse object.
         """
-        url = self._resolve_url(url)
-        headers = self._build_headers(kwargs)
+        current_url = self._append_params(self._resolve_url(url), kwargs)
+        base_headers = self._build_headers(kwargs)
+        current_body = self._prepare_body(base_headers, kwargs)
+        current_method = method
+        max_redirects = max(0, kwargs.get("max_redirects", self._max_redirects))
+        redirects_followed = 0
+        hop_jar = self._create_redirect_cookie_jar()
 
-        # Apply cookies
-        matching_cookies = self._get_cookies_for_request(url)
-        if matching_cookies:
-            cookie_header = "; ".join(f"{c['name']}={c['value']}" for c in matching_cookies)
-            if "Cookie" in headers:
-                headers["Cookie"] = headers["Cookie"] + "; " + cookie_header
-            else:
-                headers["Cookie"] = cookie_header
+        while True:
+            matching_cookies = self._get_cookies_for_request(current_url)
+            if hop_jar is not None:
+                matching_cookies = hop_jar.merge(
+                    matching_cookies,
+                    current_url,
+                    default_domain=self._get_default_cookie_domain(),
+                )
+            hop_headers = (
+                _merge_cookie_header(base_headers, matching_cookies) if matching_cookies else dict(base_headers)
+            )
 
-        body = self._prepare_body(headers, kwargs)
-        url = self._append_params(url, kwargs)
-        resp = self._execute_request(method, url, headers, body, kwargs)
+            resp = self._execute_request(current_method, current_url, hop_headers, current_body, kwargs)
 
-        # After redirects, associate cookies with the final destination's
-        # origin, not the initial request URL.
-        final_url = _resolve_redirect_url(resp, url)
+            set_cookie_headers = _get_set_cookie_headers(resp)
+            if set_cookie_headers:
+                self._handle_response_cookies(set_cookie_headers, current_url)
+                if hop_jar is not None:
+                    now = int(time.time())
+                    for sc_header in set_cookie_headers:
+                        parsed = _parse_response_cookie(sc_header, current_url)
+                        if parsed is not None:
+                            cookie, host_only = parsed
+                            hop_jar.store(cookie, host_only=host_only, now=now)
 
-        # Process response cookies
-        set_cookie_headers = _get_set_cookie_headers(resp)
-        if set_cookie_headers:
-            self._handle_response_cookies(set_cookie_headers, final_url)
+            redirect_location = resp.get_redirect_location()
+            if not isinstance(redirect_location, str) or not redirect_location or redirects_followed >= max_redirects:
+                break
 
-        response = self._build_response(resp, final_url)
+            next_url = urllib.parse.urldefrag(urllib.parse.urljoin(current_url, redirect_location))[0]
+            release_conn = getattr(resp, "release_conn", None)
+            if callable(release_conn):
+                release_conn()
+
+            method_upper = current_method.upper()
+            if (resp.status == 303 and method_upper not in ("GET", "HEAD")) or (
+                resp.status in (301, 302) and method_upper == "POST"
+            ):
+                logger.debug(
+                    "Redirect %s from %s to %s rewrote method %s -> GET and cleared request body",
+                    resp.status,
+                    _origin_for_log(current_url),
+                    _origin_for_log(next_url),
+                    current_method,
+                )
+                current_method = "GET"
+                current_body = None
+                base_headers = _strip_headers(base_headers, _BODY_HEADERS)
+
+            if not _is_same_origin(current_url, next_url):
+                stripped_names = sorted(k for k in base_headers if k.lower() in _CROSS_ORIGIN_STRIP_HEADERS)
+                if stripped_names:
+                    logger.debug(
+                        "Cross-origin redirect %s from %s to %s stripped headers: %s",
+                        resp.status,
+                        _origin_for_log(current_url),
+                        _origin_for_log(next_url),
+                        ", ".join(stripped_names),
+                    )
+                base_headers = _strip_headers(base_headers, _CROSS_ORIGIN_STRIP_HEADERS)
+
+            current_url = next_url
+            redirects_followed += 1
+
+        response = self._build_response(resp, current_url)
 
         fail = kwargs.get("fail_on_status_code", self._fail_on_status_code)
         if fail and not response.ok:
@@ -611,6 +801,65 @@ class APIRequestContext(_BaseRequestContext):
                 raise OSError(f"Cannot write storage state to {file_path}: {e}") from e
         return state
 
+    def _create_redirect_cookie_jar(self) -> _RedirectCookieJar:
+        return _RedirectCookieJar()
+
+    def _get_browser_current_url(self) -> str | None:
+        try:
+            current = self._driver.current_url
+        except Exception:
+            logger.debug("Could not get current URL for cookie scoping", exc_info=True)
+            return ""
+        if isinstance(current, str):
+            return current
+        return None
+
+    def _get_default_cookie_domain(self) -> str:
+        current = self._get_browser_current_url()
+        if not current:
+            return ""
+        return (urllib.parse.urlparse(current).hostname or "").lower().rstrip(".")
+
+    def _browser_domain_matches_cookie(self, cookie: Cookie, *, host_only: bool, request_host: str) -> bool | None:
+        current = self._get_browser_current_url()
+        if current is None:
+            return None
+        browser_host = (urllib.parse.urlparse(current).hostname or "").lower().rstrip(".")
+        if not browser_host:
+            return False
+        if host_only:
+            return browser_host == request_host
+        return _domain_matches(browser_host, cookie.get("domain") or "")
+
+    def _browser_can_delete_cookie(self, cookie: Cookie, *, host_only: bool, request_host: str) -> bool:
+        if self._browser_domain_matches_cookie(cookie, host_only=host_only, request_host=request_host) is not True:
+            return False
+        current = self._get_browser_current_url()
+        if not current:
+            return False
+        parsed_browser = urllib.parse.urlparse(current)
+        browser_host = (parsed_browser.hostname or "").lower().rstrip(".")
+        browser_path = parsed_browser.path or "/"
+        norm_path = cookie.get("path") or "/"
+        if not _path_matches(browser_path, norm_path):
+            return False
+        try:
+            browser_cookies = self._driver.get_cookies()
+        except Exception:
+            logger.debug("Could not inspect browser cookies before deletion", exc_info=True)
+            return False
+        if not isinstance(browser_cookies, list):
+            return True
+        same_name = [c for c in browser_cookies if isinstance(c, dict) and c.get("name") == cookie["name"]]
+        if not same_name:
+            return True
+        target_domain = (cookie.get("domain") or "").lower().removeprefix(".")
+        return any(
+            (c.get("domain") or browser_host).lower().removeprefix(".") == target_domain
+            and (c.get("path") or "/") == norm_path
+            for c in same_name
+        )
+
     def _get_cookies_for_request(self, url: str) -> list[Cookie]:
         """Get matching browser cookies for the request URL."""
         try:
@@ -618,31 +867,38 @@ class APIRequestContext(_BaseRequestContext):
         except Exception:
             logger.debug("Could not retrieve browser cookies", exc_info=True)
             return []
-        # Derive default domain from the browser's current page for host-only cookies
-        default_domain = ""
-        try:
-            current = self._driver.current_url
-            if current:
-                default_domain = urllib.parse.urlparse(current).hostname or ""
-        except Exception:
-            logger.debug("Could not get current URL for host-only cookie matching", exc_info=True)
+        default_domain = self._get_default_cookie_domain()
         return [c for c in browser_cookies if _cookie_matches(c, url, default_domain)]
 
     def _handle_response_cookies(self, set_cookie_headers: list[str], url: str) -> None:
-        """Sync Set-Cookie headers back to the browser."""
-        parsed_url = urllib.parse.urlparse(url)
+        """Sync validated Set-Cookie headers back to the browser when origin matches."""
+        request_host = (urllib.parse.urlparse(url).hostname or "").lower().rstrip(".")
+        now = int(time.time())
         for sc_header in set_cookie_headers:
-            cookie = _parse_set_cookie(sc_header)
-            if cookie is None or not cookie["name"]:
+            parsed = _parse_response_cookie(sc_header, url)
+            if parsed is None:
                 continue
-            cookie.setdefault("domain", parsed_url.hostname or "")
-            cookie.setdefault("path", "/")
+            cookie, host_only = parsed
             expiry = cookie.get("expiry")
-            if expiry is not None and expiry <= int(time.time()):
+            if expiry is not None and expiry <= now:
+                if not self._browser_can_delete_cookie(cookie, host_only=host_only, request_host=request_host):
+                    logger.debug(
+                        "Skipping browser delete_cookie('%s') for out-of-scope response from '%s'",
+                        cookie["name"],
+                        request_host,
+                    )
+                    continue
                 try:
                     self._driver.delete_cookie(cookie["name"])
                 except Exception:
                     pass
+                continue
+            if self._browser_domain_matches_cookie(cookie, host_only=host_only, request_host=request_host) is False:
+                logger.debug(
+                    "Skipping browser add_cookie('%s') for non-current domain '%s'",
+                    cookie["name"],
+                    cookie.get("domain"),
+                )
                 continue
             try:
                 self._driver.add_cookie(cookie)
@@ -689,20 +945,20 @@ class _IsolatedAPIRequestContext(_BaseRequestContext):
         return [c for c in self._cookies if _cookie_matches(c, url, default_domain)]
 
     def _handle_response_cookies(self, set_cookie_headers: list[str], url: str) -> None:
-        """Store Set-Cookie headers in the internal jar."""
-        parsed_url = urllib.parse.urlparse(url)
+        """Store validated Set-Cookie headers in the internal jar."""
         now = int(time.time())
         for sc_header in set_cookie_headers:
-            cookie = _parse_set_cookie(sc_header)
-            if cookie is None or not cookie["name"]:
+            parsed = _parse_response_cookie(sc_header, url)
+            if parsed is None:
                 continue
-            cookie.setdefault("domain", parsed_url.hostname or "")
-            cookie.setdefault("path", "/")
-            # Cookies are unique by (name, domain, path)
-            key = (cookie["name"], cookie.get("domain", ""), cookie.get("path", "/"))
+            cookie, _ = parsed
+            # Cookies are unique by (name, normalized domain, path)
+            key = (cookie["name"], (cookie.get("domain") or "").lower().removeprefix("."), cookie.get("path") or "/")
             # Remove existing cookie with same key
             self._cookies = [
-                c for c in self._cookies if (c.get("name"), c.get("domain", ""), c.get("path", "/")) != key
+                c
+                for c in self._cookies
+                if (c.get("name"), (c.get("domain") or "").lower().removeprefix("."), c.get("path") or "/") != key
             ]
             # Only store if not expired (Max-Age=0 or negative means delete)
             expiry = cookie.get("expiry")

@@ -29,6 +29,7 @@ Tests cover:
 """
 
 import json
+import logging
 import tempfile
 import threading
 import time
@@ -45,6 +46,7 @@ from selenium.webdriver.common.api_request_context import (
     _BaseRequestContext,
     _cookie_matches,
     _get_set_cookie_headers,
+    _is_same_origin,
     _IsolatedAPIRequestContext,
     _parse_set_cookie,
 )
@@ -102,6 +104,51 @@ class _TestHandler(BaseHTTPRequestHandler):
             self.send_response(302)
             self.send_header("Location", "/set_cookie?name=redirected&value=yes")
             self.end_headers()
+        elif path == "/logout_redirect":
+            self.send_response(302)
+            self.send_header("Set-Cookie", "sid=; Max-Age=0; Path=/")
+            self.send_header("Location", "/echo_headers")
+            self.end_headers()
+        elif path == "/hop_cookie_1":
+            self.send_response(302)
+            self.send_header("Set-Cookie", "c1=one; Path=/")
+            self.send_header("Location", "/hop_cookie_2")
+            self.end_headers()
+        elif path == "/hop_cookie_2":
+            self.send_response(302)
+            self.send_header("Set-Cookie", "c2=two; Path=/")
+            self.send_header("Location", "/echo_headers")
+            self.end_headers()
+        elif path == "/login/start":
+            self.send_response(302)
+            self.send_header("Location", "/dashboard/home")
+            self.end_headers()
+        elif path == "/dashboard/home":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            lines = [f"{k}: {v}" for k, v in self.headers.items()]
+            self.wfile.write("\n".join(lines).encode())
+        elif path == "/redirect_to":
+            import urllib.parse
+
+            qs = urllib.parse.urlparse(self.path).query
+            target = urllib.parse.parse_qs(qs)["target"][0]
+            self.send_response(302)
+            self.send_header("Location", target)
+            self.end_headers()
+        elif path == "/echo_request":
+            payload = json.dumps(
+                {
+                    "method": self.command,
+                    "headers": {k.lower(): v for k, v in self.headers.items()},
+                    "body": "",
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(payload)
         elif path == "/redirect_chain":
             import urllib.parse
 
@@ -140,6 +187,28 @@ class _TestHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/plain")
             self.end_headers()
             self.wfile.write(f"{ct}\n{body}".encode())
+        elif path == "/login_redirect":
+            self.send_response(302)
+            self.send_header("Set-Cookie", "sid=secret123; Path=/")
+            self.send_header("Location", "/echo_request")
+            self.end_headers()
+        elif path in ("/redirect_301", "/redirect_302", "/redirect_303", "/redirect_307", "/redirect_308"):
+            status = int(path.rsplit("_", 1)[1])
+            self.send_response(status)
+            self.send_header("Location", "/echo_request")
+            self.end_headers()
+        elif path == "/echo_request":
+            payload = json.dumps(
+                {
+                    "method": self.command,
+                    "headers": {k.lower(): v for k, v in self.headers.items()},
+                    "body": body,
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(payload)
         else:
             self.send_error(404)
 
@@ -168,6 +237,17 @@ class _TestHandler(BaseHTTPRequestHandler):
 @pytest.fixture(scope="module")
 def server():
     """Start a local HTTP server for the test module."""
+    srv = HTTPServer(("127.0.0.1", 0), _TestHandler)
+    port = srv.server_address[1]
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{port}"
+    srv.shutdown()
+
+
+@pytest.fixture(scope="module")
+def second_server():
+    """Start a second local HTTP server on a distinct port (different origin)."""
     srv = HTTPServer(("127.0.0.1", 0), _TestHandler)
     port = srv.server_address[1]
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
@@ -1217,6 +1297,7 @@ def test_host_only_cookie_skipped_when_current_url_about_blank():
 def test_handle_response_cookies_skips_expired_in_browser_context():
     """Set-Cookie with Max-Age=0 should delete, not add, in browser context."""
     driver = _make_mock_driver()
+    driver.current_url = "http://example.com/"
     ctx = APIRequestContext(driver)
     # Max-Age=0 means expired immediately
     ctx._handle_response_cookies(["sess=; Max-Age=0; Path=/"], "http://example.com/")
@@ -1252,6 +1333,7 @@ def test_handle_response_cookies_multiple_headers():
 def test_handle_response_cookies_expired_delete_failure_swallowed():
     """delete_cookie failure on expired cookie should be silently swallowed."""
     driver = _make_mock_driver()
+    driver.current_url = "http://example.com/"
     driver.delete_cookie.side_effect = Exception("no such cookie")
     ctx = APIRequestContext(driver)
     ctx._handle_response_cookies(["sess=; Max-Age=0; Path=/"], "http://example.com/")
@@ -1686,3 +1768,523 @@ def test_quit_cleanup():
         driver._request = None
 
     assert driver._request is None
+
+
+# ===========================================================================
+# 10. Hop-by-hop redirect cookie handling, RFC 9110 methods, cross-origin safety
+# ===========================================================================
+
+
+def test_e2e_login_302_redirect_stores_and_sends_cookie(base_url):
+    """Set-Cookie on a 302 login redirect must be stored and sent on the redirected GET."""
+    ctx = _IsolatedAPIRequestContext(base_url=base_url)
+    try:
+        r = ctx.post("/login_redirect", json_data={"user": "alice"})
+        assert r.status == 200
+        assert r.url.endswith("/echo_request")
+        data = r.json()
+        assert data["method"] == "GET"
+        assert "sid=secret123" in data["headers"].get("cookie", "")
+        assert data["body"] == ""
+        assert "content-type" not in data["headers"]
+        cookies = ctx.get_storage_state()["cookies"]
+        assert any(c["name"] == "sid" and c["value"] == "secret123" for c in cookies)
+    finally:
+        ctx.dispose()
+
+
+def test_e2e_browser_context_syncs_cookie_on_302_redirect(base_url):
+    """APIRequestContext must sync Set-Cookie from intermediate 302 responses to the driver."""
+    stored: list[dict] = []
+    driver = mock.MagicMock()
+    driver.current_url = base_url
+    driver.get_cookies.side_effect = lambda: list(stored)
+    driver.add_cookie.side_effect = stored.append
+
+    ctx = APIRequestContext(driver, base_url=base_url)
+    try:
+        r = ctx.post("/login_redirect", json_data={"user": "alice"})
+        assert r.status == 200
+        data = r.json()
+        assert data["method"] == "GET"
+        assert "sid=secret123" in data["headers"].get("cookie", "")
+        driver.add_cookie.assert_called_once()
+        assert stored[0]["name"] == "sid"
+        assert stored[0]["value"] == "secret123"
+    finally:
+        ctx.dispose()
+
+
+def test_e2e_logout_302_redirect_deletes_cookie_before_next_hop(base_url):
+    """Max-Age=0 on a 302 logout redirect must delete the cookie before following the redirect."""
+    cookies = [{"name": "sid", "value": "old", "domain": "127.0.0.1", "path": "/"}]
+    ctx = _IsolatedAPIRequestContext(base_url=base_url, cookies=cookies)
+    try:
+        r = ctx.get("/logout_redirect")
+        assert r.status == 200
+        assert "sid=old" not in r.text()
+        assert ctx.get_storage_state()["cookies"] == []
+    finally:
+        ctx.dispose()
+
+
+def test_e2e_multi_hop_redirect_accumulates_cookies(base_url):
+    """Cookies set on each hop of a multi-hop redirect chain must accumulate and be sent."""
+    ctx = _IsolatedAPIRequestContext(base_url=base_url)
+    try:
+        r = ctx.get("/hop_cookie_1")
+        assert r.status == 200
+        text = r.text()
+        assert "c1=one" in text
+        assert "c2=two" in text
+        names = {c["name"] for c in ctx.get_storage_state()["cookies"]}
+        assert {"c1", "c2"} <= names
+    finally:
+        ctx.dispose()
+
+
+def test_e2e_path_scoped_cookies_reevaluated_on_redirect(base_url):
+    """Path-scoped cookies must be re-evaluated for the redirect target URL."""
+    cookies = [
+        {"name": "login_only", "value": "1", "domain": "127.0.0.1", "path": "/login"},
+        {"name": "dash_only", "value": "2", "domain": "127.0.0.1", "path": "/dashboard"},
+    ]
+    ctx = _IsolatedAPIRequestContext(base_url=base_url, cookies=cookies)
+    try:
+        r = ctx.get("/login/start")
+        assert r.status == 200
+        text = r.text()
+        assert "dash_only=2" in text
+        assert "login_only=1" not in text
+    finally:
+        ctx.dispose()
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "expected_method", "expects_body"),
+    [
+        ("POST", "/redirect_301", "GET", False),
+        ("POST", "/redirect_302", "GET", False),
+        ("PUT", "/redirect_303", "GET", False),
+        ("POST", "/redirect_307", "POST", True),
+        ("POST", "/redirect_308", "POST", True),
+    ],
+)
+def test_e2e_redirect_method_and_body_semantics(base_url, method, path, expected_method, expects_body):
+    """Redirect method and body handling must follow RFC 9110 section 15.4."""
+    ctx = _IsolatedAPIRequestContext(base_url=base_url)
+    try:
+        r = ctx.fetch(path, method=method, json_data={"key": "value"})
+        assert r.status == 200
+        data = r.json()
+        assert data["method"] == expected_method
+        if expects_body:
+            assert json.loads(data["body"]) == {"key": "value"}
+            assert "application/json" in data["headers"].get("content-type", "")
+        else:
+            assert data["body"] == ""
+            assert "content-type" not in data["headers"]
+    finally:
+        ctx.dispose()
+
+
+def test_e2e_cross_origin_redirect_strips_sensitive_headers(base_url, second_server):
+    """Cross-origin redirects must strip Authorization, Proxy-Authorization, and explicit Cookie."""
+    import urllib.parse
+
+    target = urllib.parse.quote(f"{second_server}/echo_request", safe="")
+    ctx = _IsolatedAPIRequestContext(base_url=base_url)
+    try:
+        r = ctx.get(
+            f"/redirect_to?target={target}",
+            headers={
+                "Authorization": "Bearer secret",
+                "Proxy-Authorization": "Basic abc",
+                "Cookie": "manual=1",
+                "X-Safe": "keep",
+            },
+        )
+        assert r.status == 200
+        headers = r.json()["headers"]
+        assert "authorization" not in headers
+        assert "proxy-authorization" not in headers
+        assert "manual=1" not in headers.get("cookie", "")
+        assert headers.get("x-safe") == "keep"
+    finally:
+        ctx.dispose()
+
+
+def test_e2e_same_origin_redirect_preserves_authorization(base_url):
+    """Same-origin redirects must keep the Authorization header."""
+    import urllib.parse
+
+    target = urllib.parse.quote(f"{base_url}/echo_request", safe="")
+    ctx = _IsolatedAPIRequestContext(base_url=base_url)
+    try:
+        r = ctx.get(
+            f"/redirect_to?target={target}",
+            headers={"Authorization": "Bearer secret"},
+        )
+        assert r.status == 200
+        assert r.json()["headers"].get("authorization") == "Bearer secret"
+    finally:
+        ctx.dispose()
+
+
+def test_cross_host_redirect_sends_only_destination_jar_cookies():
+    """Cross-host redirects must not send source-host jar cookies to the destination host."""
+    cookies = [
+        {"name": "src", "value": "1", "domain": "source.example", "path": "/"},
+        {"name": "dst", "value": "2", "domain": "other.example", "path": "/"},
+    ]
+    ctx = _IsolatedAPIRequestContext(cookies=cookies)
+    recorded_headers: list[dict[str, str]] = []
+
+    hop1 = mock.MagicMock()
+    hop1.status = 302
+    hop1.headers = {}
+    hop1.data = b""
+    hop1.get_redirect_location.return_value = "http://other.example/final"
+
+    hop2 = mock.MagicMock()
+    hop2.status = 200
+    hop2.headers = {}
+    hop2.data = b"ok"
+    hop2.get_redirect_location.return_value = None
+
+    def fake_execute(method, url, headers, body, kwargs):
+        recorded_headers.append(dict(headers))
+        return hop1 if len(recorded_headers) == 1 else hop2
+
+    try:
+        with mock.patch.object(ctx, "_execute_request", side_effect=fake_execute):
+            r = ctx.get("http://source.example/start", headers={"Authorization": "Bearer s"})
+        assert r.status == 200
+        assert r.url == "http://other.example/final"
+        assert "src=1" in recorded_headers[0].get("Cookie", "")
+        assert "dst=2" not in recorded_headers[0].get("Cookie", "")
+        assert "dst=2" in recorded_headers[1].get("Cookie", "")
+        assert "src=1" not in recorded_headers[1].get("Cookie", "")
+        assert "Authorization" not in recorded_headers[1]
+    finally:
+        ctx.dispose()
+
+
+def test_e2e_max_redirects_zero_stores_set_cookie(base_url):
+    """max_redirects=0 must return the 302 response while still storing its Set-Cookie header."""
+    ctx = _IsolatedAPIRequestContext(base_url=base_url, max_redirects=0)
+    try:
+        r = ctx.post("/login_redirect", json_data={"user": "alice"})
+        assert r.status == 302
+        cookies = ctx.get_storage_state()["cookies"]
+        assert any(c["name"] == "sid" and c["value"] == "secret123" for c in cookies)
+    finally:
+        ctx.dispose()
+
+
+def test_e2e_explicit_lowercase_cookie_header_merged(base_url):
+    """A lowercase explicit 'cookie' header must be merged with jar cookies into one header."""
+    cookies = [{"name": "jar", "value": "fromjar", "domain": "127.0.0.1", "path": "/"}]
+    ctx = _IsolatedAPIRequestContext(base_url=base_url, cookies=cookies)
+    try:
+        r = ctx.get("/echo_request", headers={"cookie": "explicit=fromuser"})
+        cookie_hdr = r.json()["headers"].get("cookie", "")
+        assert "explicit=fromuser" in cookie_hdr
+        assert "jar=fromjar" in cookie_hdr
+    finally:
+        ctx.dispose()
+
+
+@pytest.mark.parametrize(
+    ("url1", "url2", "expected"),
+    [
+        ("http://example.com/a", "http://example.com:80/b", True),
+        ("https://example.com/a", "https://example.com:443/b", True),
+        ("https://Example.COM/a", "https://example.com/b", True),
+        ("https://example.com/a", "http://example.com/b", False),
+        ("http://example.com:8000/a", "http://example.com:8001/b", False),
+        ("http://a.example.com/", "http://b.example.com/", False),
+    ],
+)
+def test_is_same_origin(url1, url2, expected):
+    assert _is_same_origin(url1, url2) is expected
+
+
+def _make_mock_hop_response(status, location=None, set_cookies=None, data=b""):
+    resp = mock.MagicMock()
+    resp.status = status
+    resp.data = data
+    resp.get_redirect_location.return_value = location
+    headers = mock.MagicMock()
+    headers.getlist.return_value = list(set_cookies or [])
+    headers.get.return_value = None
+    headers.items.return_value = []
+    resp.headers = headers
+    return resp
+
+
+def test_isolated_redirect_rejects_cookie_for_unrelated_domain():
+    """An intermediate host must not plant cookies for another domain or bare TLD."""
+    ctx = _IsolatedAPIRequestContext()
+    recorded_headers: list[dict[str, str]] = []
+    responses = [
+        _make_mock_hop_response(302, location="http://evil.example/bounce"),
+        _make_mock_hop_response(
+            302,
+            location="http://trusted.example/final",
+            set_cookies=[
+                "sid=poisoned; Domain=trusted.example; Path=/",
+                "bad_tld=1; Domain=example; Path=/",
+            ],
+        ),
+        _make_mock_hop_response(200, data=b"ok"),
+    ]
+
+    def fake_execute(method, url, headers, body, kwargs):
+        recorded_headers.append(dict(headers))
+        return responses[len(recorded_headers) - 1]
+
+    try:
+        with mock.patch.object(ctx, "_execute_request", side_effect=fake_execute):
+            r = ctx.get("http://trusted.example/start")
+        assert r.status == 200
+        assert ctx.get_storage_state()["cookies"] == []
+        assert "sid=poisoned" not in recorded_headers[2].get("Cookie", "")
+        assert "bad_tld=1" not in recorded_headers[2].get("Cookie", "")
+    finally:
+        ctx.dispose()
+
+
+def test_browser_redirect_rejects_cookie_for_unrelated_domain():
+    """Browser-backed redirects must discard cookies whose Domain mismatches the responding host."""
+    stored: list[dict] = []
+    driver = mock.MagicMock()
+    driver.current_url = "http://trusted.example/home"
+    driver.get_cookies.side_effect = lambda: list(stored)
+    driver.add_cookie.side_effect = stored.append
+    ctx = APIRequestContext(driver)
+    recorded_headers: list[dict[str, str]] = []
+    responses = [
+        _make_mock_hop_response(302, location="http://evil.example/bounce"),
+        _make_mock_hop_response(
+            302,
+            location="http://trusted.example/final",
+            set_cookies=["sid=poisoned; Domain=trusted.example; Path=/"],
+        ),
+        _make_mock_hop_response(200, data=b"ok"),
+    ]
+
+    def fake_execute(method, url, headers, body, kwargs):
+        recorded_headers.append(dict(headers))
+        return responses[len(recorded_headers) - 1]
+
+    try:
+        with mock.patch.object(ctx, "_execute_request", side_effect=fake_execute):
+            r = ctx.get("http://trusted.example/start")
+        assert r.status == 200
+        driver.add_cookie.assert_not_called()
+        assert "sid=poisoned" not in recorded_headers[2].get("Cookie", "")
+    finally:
+        ctx.dispose()
+
+
+@pytest.mark.parametrize(
+    ("header", "url", "expected_domain", "expected_host_only"),
+    [
+        ("a=1; Domain=.example.com; Path=/", "http://sub.example.com/", "example.com", False),
+        ("a=1; Domain=sub.example.com; Path=/", "http://example.com/", None, None),
+        ("a=1; Domain=0.1; Path=/", "http://127.0.0.1/", None, None),
+        ("a=1; Domain=..example.com; Path=/", "http://sub.example.com/", None, None),
+        ("a=1; Domain=com; Path=/", "http://a.example.com/", None, None),
+        ("a=1; Domain=127.0.0.1; Path=/", "http://127.0.0.1/", "127.0.0.1", False),
+    ],
+)
+def test_response_cookie_domain_validation_rules(header, url, expected_domain, expected_host_only):
+    from selenium.webdriver.common.api_request_context import _parse_response_cookie
+
+    parsed = _parse_response_cookie(header, url)
+    if expected_domain is None:
+        assert parsed is None
+    else:
+        assert parsed is not None
+        cookie, host_only = parsed
+        assert cookie["domain"] == expected_domain
+        assert host_only is expected_host_only
+
+
+def test_browser_context_foreign_redirect_cannot_delete_current_site_cookie():
+    """An expired cookie from another host must not delete the browser's current-site cookie."""
+    stored = [{"name": "sid", "value": "keep", "domain": "site-a.example", "path": "/"}]
+    driver = mock.MagicMock()
+    driver.current_url = "http://site-a.example/dashboard"
+    driver.get_cookies.side_effect = lambda: list(stored)
+    driver.delete_cookie.side_effect = lambda name: stored[:]
+    ctx = APIRequestContext(driver)
+    recorded_headers: list[dict[str, str]] = []
+    responses = [
+        _make_mock_hop_response(302, location="http://other.example/bounce"),
+        _make_mock_hop_response(
+            302,
+            location="http://site-a.example/final",
+            set_cookies=["sid=; Max-Age=0; Path=/"],
+        ),
+        _make_mock_hop_response(200, data=b"ok"),
+    ]
+
+    def fake_execute(method, url, headers, body, kwargs):
+        recorded_headers.append(dict(headers))
+        return responses[len(recorded_headers) - 1]
+
+    try:
+        with mock.patch.object(ctx, "_execute_request", side_effect=fake_execute):
+            r = ctx.get("http://site-a.example/go")
+        assert r.status == 200
+        driver.delete_cookie.assert_not_called()
+        assert stored[0]["value"] == "keep"
+        assert "sid=keep" in recorded_headers[2].get("Cookie", "")
+    finally:
+        ctx.dispose()
+
+
+def test_browser_context_mismatched_path_cannot_delete_current_page_cookie():
+    """An expired cookie for a narrower path must not delete a broader browser cookie."""
+    stored = [{"name": "sid", "value": "keep", "domain": "site-a.example", "path": "/"}]
+    driver = mock.MagicMock()
+    driver.current_url = "http://site-a.example/dashboard"
+    driver.get_cookies.side_effect = lambda: list(stored)
+    ctx = APIRequestContext(driver)
+    try:
+        ctx._handle_response_cookies(["sid=; Path=/admin; Max-Age=0"], "http://site-a.example/admin/logout")
+        driver.delete_cookie.assert_not_called()
+    finally:
+        ctx.dispose()
+
+
+def test_browser_context_same_host_matching_path_deletes_cookie():
+    """An expired cookie matching the browser's host and path should be deleted."""
+    stored = [{"name": "sid", "value": "old", "domain": "site-a.example", "path": "/"}]
+    driver = mock.MagicMock()
+    driver.current_url = "http://site-a.example/dashboard"
+    driver.get_cookies.side_effect = lambda: list(stored)
+    ctx = APIRequestContext(driver)
+    try:
+        ctx._handle_response_cookies(["sid=; Path=/; Max-Age=0"], "http://site-a.example/logout")
+        driver.delete_cookie.assert_called_once_with("sid")
+    finally:
+        ctx.dispose()
+
+
+def test_browser_context_retains_cross_site_hop_cookies_across_redirect_chain():
+    """Cross-site redirect hops must retain and expire cookies in a request-scoped jar."""
+    stored: list[dict] = []
+    driver = mock.MagicMock()
+    driver.current_url = "http://site-a.example/home"
+    driver.get_cookies.side_effect = lambda: list(stored)
+
+    def add_cookie(cookie):
+        if (cookie.get("domain") or "").removeprefix(".") != "site-a.example":
+            raise Exception("domain mismatch")
+        stored.append(cookie)
+
+    driver.add_cookie.side_effect = add_cookie
+    ctx = APIRequestContext(driver)
+    recorded_headers: list[dict[str, str]] = []
+    responses = [
+        _make_mock_hop_response(302, location="http://auth.example/step1"),
+        _make_mock_hop_response(
+            302,
+            location="http://auth.example/step2",
+            set_cookies=["oauth_state=xyz; Path=/"],
+        ),
+        _make_mock_hop_response(
+            302,
+            location="http://auth.example/step3",
+            set_cookies=["oauth_state=; Max-Age=0; Path=/", "auth_done=1; Path=/"],
+        ),
+        _make_mock_hop_response(302, location="http://site-a.example/callback"),
+        _make_mock_hop_response(200, set_cookies=["app_sid=ok; Path=/"], data=b"ok"),
+    ]
+
+    def fake_execute(method, url, headers, body, kwargs):
+        recorded_headers.append(dict(headers))
+        return responses[len(recorded_headers) - 1]
+
+    try:
+        with mock.patch.object(ctx, "_execute_request", side_effect=fake_execute):
+            r = ctx.get("http://site-a.example/login")
+        assert r.status == 200
+        assert "oauth_state=xyz" in recorded_headers[2].get("Cookie", "")
+        assert "auth_done=1" in recorded_headers[3].get("Cookie", "")
+        assert "oauth_state=xyz" not in recorded_headers[3].get("Cookie", "")
+        assert "auth_done=1" not in recorded_headers[4].get("Cookie", "")
+        assert any(c["name"] == "app_sid" and c["value"] == "ok" for c in stored)
+    finally:
+        ctx.dispose()
+
+
+def test_browser_context_cross_site_host_only_hop_cookie_not_sent_to_subdomain():
+    """Host-only hop cookies set on auth.example must not leak to sub.auth.example."""
+    driver = mock.MagicMock()
+    driver.current_url = "http://site-a.example/home"
+    driver.get_cookies.return_value = []
+    driver.add_cookie.side_effect = Exception("domain mismatch")
+    ctx = APIRequestContext(driver)
+    recorded_headers: list[dict[str, str]] = []
+    responses = [
+        _make_mock_hop_response(302, location="http://auth.example/step1"),
+        _make_mock_hop_response(
+            302,
+            location="http://sub.auth.example/step2",
+            set_cookies=["hop=1; Path=/"],
+        ),
+        _make_mock_hop_response(200, data=b"ok"),
+    ]
+
+    def fake_execute(method, url, headers, body, kwargs):
+        recorded_headers.append(dict(headers))
+        return responses[len(recorded_headers) - 1]
+
+    try:
+        with mock.patch.object(ctx, "_execute_request", side_effect=fake_execute):
+            r = ctx.get("http://site-a.example/login")
+        assert r.status == 200
+        assert "hop=1" not in recorded_headers[2].get("Cookie", "")
+    finally:
+        ctx.dispose()
+
+
+def test_redirect_logs_method_rewrite_and_cross_origin_stripping_without_secret_values(caplog):
+    """Redirect debug logs must describe state changes without leaking header values."""
+    ctx = _IsolatedAPIRequestContext()
+    responses = [
+        _make_mock_hop_response(302, location="http://other.example/final"),
+        _make_mock_hop_response(200, data=b"ok"),
+    ]
+    call_idx = 0
+
+    def fake_execute(method, url, headers, body, kwargs):
+        nonlocal call_idx
+        resp = responses[call_idx]
+        call_idx += 1
+        return resp
+
+    try:
+        with (
+            caplog.at_level(logging.DEBUG, logger="selenium.webdriver.common.api_request_context"),
+            mock.patch.object(ctx, "_execute_request", side_effect=fake_execute),
+        ):
+            r = ctx.post(
+                "http://source.example/login",
+                headers={"Authorization": "Bearer super-secret-token"},
+                json_data={"a": 1},
+            )
+        assert r.status == 200
+        text = caplog.text
+        assert "302" in text
+        assert "http://source.example" in text
+        assert "http://other.example" in text
+        assert "POST -> GET" in text
+        assert "Authorization" in text
+        assert "super-secret-token" not in text
+    finally:
+        ctx.dispose()
