@@ -97,7 +97,7 @@ class _Wire:
     ref: str | None = None
     is_list: bool = False
     enum: str | None = None
-    primitive: str | None = None
+    primitive: str | list[str] | None = None
     scalar: str | list[str] | None = None
     fixed: Any = UNSET
     min: float | None = None
@@ -117,7 +117,7 @@ def meta(
     ref: str | None = None,
     is_list: bool = False,
     enum: str | None = None,
-    primitive: str | None = None,
+    primitive: str | list[str] | None = None,
     scalar: str | list[str] | None = None,
     fixed: Any = UNSET,
     min: float | None = None,
@@ -445,6 +445,24 @@ _PRIMITIVE_CHECKS = {
 }
 
 
+def _primitive_label(primitive: str | list[str]) -> str:
+    return primitive if isinstance(primitive, str) else " or ".join(primitive)
+
+
+def _check_primitive(owner: str, name: str, w: _Wire, value: Any) -> None:
+    if w.primitive is None:
+        return
+    primitives = w.primitive if isinstance(w.primitive, list) else [w.primitive]
+    checks = [_PRIMITIVE_CHECKS[p] for p in primitives if p in _PRIMITIVE_CHECKS]
+    if checks and not any(check(value) for check in checks):
+        got = type(value).__name__
+        raise BiDiSerializationError(f"{owner}.{name}: expected {_primitive_label(w.primitive)}, got {got} {value!r}")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        bound = _out_of_bounds(w, value)
+        if bound:
+            raise BiDiSerializationError(f"{owner}.{name}: {value!r} is out of range (must be {bound})")
+
+
 def _out_of_bounds(w: _Wire, value: Any) -> str | None:
     """The bound a numeric value violates (e.g. ``">= 1"``), or None when it is in range."""
     if w.min is None and w.max is None:
@@ -488,14 +506,9 @@ def _read_scalar(cls: type, name: str, w: _Wire, raw: Any) -> Any:
             raise BiDiSerializationError(f"{cls.__name__}.{name}: expected an object, got {got} {raw!r}")
         return klass.from_json(raw)  # type: ignore[attr-defined]
     if w.primitive is not None:
-        check = _PRIMITIVE_CHECKS.get(w.primitive)
-        if check and not check(raw):
-            got = type(raw).__name__
-            raise BiDiSerializationError(f"{cls.__name__}.{name}: expected {w.primitive}, got {got} {raw!r}")
-        bound = _out_of_bounds(w, raw)
-        if bound:
-            raise BiDiSerializationError(f"{cls.__name__}.{name}: {raw!r} is out of range (must be {bound})")
-        if w.primitive == "int" and isinstance(raw, float):
+        _check_primitive(cls.__name__, name, w, raw)
+        primitives = w.primitive if isinstance(w.primitive, list) else [w.primitive]
+        if "int" in primitives and isinstance(raw, float) and raw.is_integer():
             # A whole number is exact in both types, so the declared type is held with nothing lost.
             return int(raw)
     return raw
@@ -565,7 +578,9 @@ def _validate_outbound_scalar(owner: str, name: str, w: _Wire, value: Any) -> No
     if value is None:
         got = type(value).__name__
         if w.primitive is not None:
-            raise BiDiSerializationError(f"{owner}.{name}: expected {w.primitive}, got {got} {value!r}")
+            raise BiDiSerializationError(
+                f"{owner}.{name}: expected {_primitive_label(w.primitive)}, got {got} {value!r}"
+            )
         if w.ref is not None:
             klass = resolve(w.ref)
             target = klass.__name__ if isinstance(klass, type) else str(klass)
@@ -581,14 +596,7 @@ def _validate_outbound_scalar(owner: str, name: str, w: _Wire, value: Any) -> No
         _validate_ref_value(owner, name, resolve(w.ref), value)
         return
     if w.primitive is not None:
-        check = _PRIMITIVE_CHECKS.get(w.primitive)
-        if check and not check(value):
-            raise BiDiSerializationError(
-                f"{owner}.{name}: expected {w.primitive}, got {type(value).__name__} {value!r}"
-            )
-        bound = _out_of_bounds(w, value)
-        if bound:
-            raise BiDiSerializationError(f"{owner}.{name}: {value!r} is out of range (must be {bound})")
+        _check_primitive(owner, name, w, value)
 
 
 class Union:

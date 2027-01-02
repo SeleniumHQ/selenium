@@ -28,6 +28,7 @@ UNSET omit-vs-null, and union dispatch.
 import json
 import logging
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
@@ -228,6 +229,28 @@ class UnionField(Record):
 class Loose(Record):
     # A field the schema leaves untyped carries no wire descriptor, so its parsed JSON passes through.
     data: Any = field(default=UNSET, metadata=meta("data"))
+
+
+@register("test.PageRanges")
+@dataclass(frozen=True)
+class PageRanges(Record):
+    page_ranges: Sequence[int | str] = field(
+        metadata=meta("pageRanges", required=True, is_list=True, primitive=["int", "str"], min=0, max=9007199254740991)
+    )
+
+
+@register("test.ScalarUnionField")
+@dataclass(frozen=True)
+class ScalarUnionField(Record):
+    value: int | str = field(metadata=meta("value", required=True, primitive=["int", "str"]))
+
+
+@register("test.IntOrFloat")
+@dataclass(frozen=True)
+class IntOrFloat(Record):
+    values: Sequence[int | float] = field(
+        metadata=meta("values", required=True, is_list=True, primitive=["int", "float"])
+    )
 
 
 # --- UNSET sentinel ---
@@ -900,3 +923,63 @@ def test_an_outbound_tuple_where_a_list_is_expected_is_still_validated():
         Tags(tags=("a", 1)).as_json()
     with pytest.raises(BiDiSerializationError, match=r"expected a \[key, value\] pair"):
         StringMap(value=(("k",),)).as_json()
+
+
+# --- scalar-union primitives ---
+
+
+def test_scalar_union_list_accepts_valid_outbound_mix_and_empty_list():
+    values = [0, 1, 5.0, 9007199254740991, "1-3"]
+    assert PageRanges(page_ranges=values).as_json() == {"pageRanges": values}
+    assert PageRanges(page_ranges=[]).as_json() == {"pageRanges": []}
+
+
+@pytest.mark.parametrize("bad", [True, 1.5, float("nan"), float("inf"), [1], {"a": 1}, None])
+def test_scalar_union_list_rejects_wrong_typed_outbound_elements(bad):
+    with pytest.raises(BiDiSerializationError, match=r"PageRanges\.page_ranges: expected int or str"):
+        PageRanges(page_ranges=[1, bad]).as_json()
+
+
+@pytest.mark.parametrize("bad", [-1, 9007199254740992])
+def test_scalar_union_list_rejects_out_of_range_outbound_elements(bad):
+    with pytest.raises(BiDiSerializationError, match=r"PageRanges\.page_ranges: .* is out of range"):
+        PageRanges(page_ranges=[1, bad]).as_json()
+
+
+def test_scalar_union_list_inbound_coerces_whole_float_and_preserves_str():
+    parsed = PageRanges.from_json({"pageRanges": [0, 5.0, 9007199254740991, "1-3"]})
+    assert parsed.page_ranges == (0, 5, 9007199254740991, "1-3")
+    assert isinstance(parsed.page_ranges[1], int)
+    assert isinstance(parsed.page_ranges[3], str)
+
+
+@pytest.mark.parametrize("bad", [True, 1.5, float("nan"), float("inf"), [1], {}, None])
+def test_scalar_union_list_rejects_wrong_typed_inbound_elements(bad):
+    with pytest.raises(BiDiSerializationError, match=r"PageRanges\.page_ranges: expected int or str"):
+        PageRanges.from_json({"pageRanges": [1, bad]})
+
+
+@pytest.mark.parametrize("bad", [-1, 9007199254740992])
+def test_scalar_union_list_rejects_out_of_range_inbound_elements(bad):
+    with pytest.raises(BiDiSerializationError, match=r"PageRanges\.page_ranges: .* is out of range"):
+        PageRanges.from_json({"pageRanges": [1, bad]})
+
+
+def test_scalar_union_non_list_field_validates_both_directions():
+    assert ScalarUnionField(value=7).as_json() == {"value": 7}
+    assert ScalarUnionField(value="abc").as_json() == {"value": "abc"}
+    assert ScalarUnionField.from_json({"value": 5.0}).value == 5
+    assert isinstance(ScalarUnionField.from_json({"value": 5.0}).value, int)
+    assert ScalarUnionField.from_json({"value": "abc"}).value == "abc"
+
+    with pytest.raises(BiDiSerializationError, match=r"ScalarUnionField\.value: expected int or str"):
+        ScalarUnionField(value=True).as_json()
+    with pytest.raises(BiDiSerializationError, match=r"ScalarUnionField\.value: expected int or str"):
+        ScalarUnionField.from_json({"value": False})
+
+
+def test_scalar_union_int_or_float_does_not_truncate_fractional_float():
+    parsed = IntOrFloat.from_json({"values": [1, 2.0, 2.5]})
+    assert parsed.values == (1, 2, 2.5)
+    assert isinstance(parsed.values[1], int)
+    assert isinstance(parsed.values[2], float)
