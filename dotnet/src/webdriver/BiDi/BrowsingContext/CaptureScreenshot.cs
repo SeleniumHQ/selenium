@@ -42,7 +42,7 @@ public enum ScreenshotOrigin
     Document
 }
 
-public record struct ImageFormat(string Type)
+public sealed record ImageFormat(string Type)
 {
     public double? Quality { get; init; }
 }

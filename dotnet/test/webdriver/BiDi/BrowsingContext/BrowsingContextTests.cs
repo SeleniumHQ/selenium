@@ -322,7 +322,7 @@ internal class BrowsingContextTests : BiDiTestFixture
         Assert.That(await GetHeightAsync(), Is.EqualTo(300));
 
         await context.SetViewportAsync(new() { Viewport = new Viewport(250, 300) });
-        await context.SetViewportAsync(new() { Viewport = default(Viewport?) }); // Explicitly sends "null", resetting to default
+        await context.SetViewportAsync(new() { Viewport = (Viewport)null }); // Explicitly sends "null", resetting to default
 
         Assert.That(await GetWidthAsync(), Is.EqualTo(defaultWidth));
         Assert.That(await GetHeightAsync(), Is.EqualTo(defaultHeight));

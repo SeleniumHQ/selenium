@@ -32,7 +32,7 @@ public sealed record StartScreencastOptions : CommandOptions
     public bool? Audio { get; init; }
 }
 
-public record struct MediaTrackConstraints
+public sealed record MediaTrackConstraints
 {
     public long? Width { get; init; }
 
