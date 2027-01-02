@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
+import static org.openqa.selenium.remote.CapabilityType.ENABLE_DOWNLOADS;
 
 import java.util.Base64;
 import java.util.Collections;
@@ -32,6 +33,81 @@ import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.ImmutableCapabilities;
 
 public class SessionCapabilitiesMutatorTest {
+  @Test
+  void shouldNotInheritManagedDownloadsForChrome() {
+    assertManagedDownloadsNotInherited("chrome", "goog:chromeOptions");
+  }
+
+  @Test
+  void shouldNotInheritManagedDownloadsForFirefox() {
+    assertManagedDownloadsNotInherited("firefox", "moz:firefoxOptions");
+  }
+
+  @Test
+  void shouldNotInheritManagedDownloadsForEdge() {
+    assertManagedDownloadsNotInherited("MicrosoftEdge", "ms:edgeOptions");
+  }
+
+  private void assertManagedDownloadsNotInherited(String browser, String options) {
+    Capabilities stereotype =
+        new ImmutableCapabilities(
+            "browserName",
+            browser,
+            ENABLE_DOWNLOADS,
+            true,
+            options,
+            Map.of("args", List.of("--headless")));
+    SessionCapabilitiesMutator mutator = new SessionCapabilitiesMutator(stereotype);
+
+    assertThat(mutator.apply(new ImmutableCapabilities("browserName", browser)).asMap())
+        .doesNotContainKey(ENABLE_DOWNLOADS);
+    assertThat(
+            mutator
+                .apply(new ImmutableCapabilities("browserName", browser, options, Map.of()))
+                .asMap())
+        .doesNotContainKey(ENABLE_DOWNLOADS);
+    assertThat(stereotype.getCapability(ENABLE_DOWNLOADS)).isEqualTo(true);
+  }
+
+  @Test
+  void shouldPreserveExplicitManagedDownloadsForChrome() {
+    assertExplicitManagedDownloadsPreserved("chrome", "goog:chromeOptions");
+  }
+
+  @Test
+  void shouldPreserveExplicitManagedDownloadsForFirefox() {
+    assertExplicitManagedDownloadsPreserved("firefox", "moz:firefoxOptions");
+  }
+
+  @Test
+  void shouldPreserveExplicitManagedDownloadsForEdge() {
+    assertExplicitManagedDownloadsPreserved("MicrosoftEdge", "ms:edgeOptions");
+  }
+
+  private void assertExplicitManagedDownloadsPreserved(String browser, String options) {
+    Capabilities stereotype =
+        new ImmutableCapabilities(
+            "browserName", browser, ENABLE_DOWNLOADS, true, options, Map.of());
+    SessionCapabilitiesMutator mutator = new SessionCapabilitiesMutator(stereotype);
+
+    for (boolean requested : new boolean[] {false, true}) {
+      assertThat(
+              mutator
+                  .apply(
+                      new ImmutableCapabilities(
+                          "browserName", browser, ENABLE_DOWNLOADS, requested))
+                  .getCapability(ENABLE_DOWNLOADS))
+          .isEqualTo(requested);
+      assertThat(
+              mutator
+                  .apply(
+                      new ImmutableCapabilities(
+                          "browserName", browser, ENABLE_DOWNLOADS, requested, options, Map.of()))
+                  .getCapability(ENABLE_DOWNLOADS))
+          .isEqualTo(requested);
+    }
+  }
+
   @Test
   void shouldMergeStereotypeWithoutOptionsWithCapsWithOptions() {
     Capabilities stereotype =

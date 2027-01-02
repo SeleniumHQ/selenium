@@ -17,6 +17,8 @@
 
 package org.openqa.selenium.grid.node.config;
 
+import static org.openqa.selenium.remote.CapabilityType.ENABLE_DOWNLOADS;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -86,7 +88,7 @@ public class SessionCapabilitiesMutator implements Function<Capabilities, Capabi
       // Merge top level capabilities, excluding browser specific options.
       // This will overwrite the browser options too, but it does not matter since we tackle it
       // separately just after this.
-      Map<String, Object> toReturn = new HashMap<>(slotStereotype.merge(capabilities).asMap());
+      Map<String, Object> toReturn = mergeSessionCapabilities(capabilities);
 
       // Merge browser specific stereotype and capabilities options
       switch (browserName.toLowerCase(Locale.ENGLISH)) {
@@ -105,7 +107,17 @@ public class SessionCapabilitiesMutator implements Function<Capabilities, Capabi
       return new ImmutableCapabilities(toReturn);
     }
 
-    return slotStereotype.merge(capabilities);
+    return new ImmutableCapabilities(mergeSessionCapabilities(capabilities));
+  }
+
+  private Map<String, Object> mergeSessionCapabilities(Capabilities capabilities) {
+    Map<String, Object> merged = new HashMap<>(slotStereotype.merge(capabilities).asMap());
+    // The stereotype advertises download support for slot matching. Only the session request
+    // determines whether the node provisions a downloads directory.
+    if (capabilities.getCapability(ENABLE_DOWNLOADS) == null) {
+      merged.remove(ENABLE_DOWNLOADS);
+    }
+    return merged;
   }
 
   private Map<String, Object> removeUnknownExtensionsForIE(Capabilities capabilities) {
