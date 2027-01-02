@@ -12,11 +12,8 @@ build:
   tools:
     python: "3.12"
   commands:
-    - pip install -r py/requirements_lock.txt
-    - python3 py/generate_version_module.py
-    - cd py && python3 generate_api_module_listing.py && cd
-    - PYTHONPATH=py sphinx-autogen -o $READTHEDOCS_OUTPUT/html py/docs/source/api.rst
-    - PYTHONPATH=py sphinx-build -b html -d build/docs/doctrees py/docs/source $READTHEDOCS_OUTPUT/html
-
-sphinx:
-  configuration: py/docs/source/conf.py
+    - curl --fail --silent --show-error --location "https://releases.bazel.build/$(cat .bazelversion)/release/bazel-$(cat .bazelversion)-linux-x86_64" -o "$HOME/bazel"
+    - chmod +x "$HOME/bazel"
+    - '"$HOME/bazel" build //py:docs'
+    - mkdir -p "$READTHEDOCS_OUTPUT/html"
+    - cp -R bazel-bin/py/docs/_build/html/. "$READTHEDOCS_OUTPUT/html"

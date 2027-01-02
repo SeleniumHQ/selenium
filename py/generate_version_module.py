@@ -17,8 +17,7 @@
 
 """Writes `selenium/_version.py` from the root `version.bzl` for docs builds outside Bazel.
 
-Bazel generates this module during the build; Read the Docs and the tox `docs` env import
-`selenium` straight from the source tree, so they run this first.
+The standard docs build uses Bazel, which generates this module automatically.
 """
 
 import re

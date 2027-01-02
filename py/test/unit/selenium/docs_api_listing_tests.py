@@ -15,17 +15,20 @@
 # specific language governing permissions and limitations
 # under the License.
 
-"""Wrapper to run sphinx-autogen for generating autodoc stub pages."""
+"""API documentation includes modules generated while building Selenium."""
 
-import os
-import sys
+from pathlib import Path
 
-from sphinx.ext.autosummary.generate import main as autogen_main
+from generate_api_module_listing import generate_listing
 
-if __name__ == "__main__":
-    # Support running via bazel run (uses BUILD_WORKSPACE_DIRECTORY)
-    workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY", "")
-    base_dir = os.path.join(workspace, "py") if workspace else "."
-    os.chdir(base_dir)
 
-    sys.exit(autogen_main(["docs/source/api.rst"]))
+def test_api_listing_includes_generated_bidi_modules(tmp_path: Path) -> None:
+    listing = tmp_path / "api.rst"
+    generate_listing(listing)
+    content = listing.read_text(encoding="utf-8")
+
+    assert ":toctree: selenium_webdriver_common_bidi" in content
+    assert "   selenium.webdriver.common.bidi.network\n" in content
+    assert ":toctree: selenium_webdriver_common__bidi" in content
+    assert "   selenium.webdriver.common._bidi.network\n" in content
+    assert "selenium.webdriver.common.devtools." not in content
