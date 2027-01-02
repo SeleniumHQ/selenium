@@ -44,6 +44,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Tag;
@@ -55,6 +56,8 @@ import org.openqa.selenium.Platform;
 import org.openqa.selenium.SessionNotCreatedException;
 import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.bidi.BiDiException;
+import org.openqa.selenium.devtools.DevTools;
+import org.openqa.selenium.devtools.HasDevTools;
 import org.openqa.selenium.remote.http.ClientConfig;
 import org.openqa.selenium.remote.http.ConnectionFailedException;
 import org.openqa.selenium.remote.http.Contents;
@@ -257,6 +260,38 @@ class RemoteWebDriverInitializationTest {
         .withMessageContaining("Could not connect to the webSocketUrl");
   }
 
+  @Test
+  void endsTheSessionIfADevToolsDriverFailsTheBiDiCheckInItsConstructor()
+      throws MalformedURLException {
+    List<String> requests = new ArrayList<>();
+    HttpClient client =
+        new HttpClient() {
+          @Override
+          public HttpResponse execute(HttpRequest request) {
+            requests.add(request.getMethod().name());
+            return newSessionResponse(Map.of());
+          }
+
+          @Override
+          public WebSocket openSocket(HttpRequest request, WebSocket.Listener listener) {
+            throw new UnsupportedOperationException("openSocket");
+          }
+
+          @Override
+          public void close() {
+            requests.add("close");
+          }
+        };
+
+    assertThatExceptionOfType(SessionNotCreatedException.class)
+        .isThrownBy(() ->
+            new DevToolsRemoteWebDriver(
+                new HttpCommandExecutor(client, new URL("http://localhost:4444/")),
+                new ImmutableCapabilities("webSocketUrl", true)));
+
+    assertThat(requests).startsWith("POST", "DELETE", "close");
+  }
+
   private static RemoteWebDriver startSession(
       List<String> requests, Object requested, Object returned) throws MalformedURLException {
     HttpClient client =
@@ -298,6 +333,22 @@ class RemoteWebDriverInitializationTest {
             : new ImmutableCapabilities("webSocketUrl", requested),
         webSocketClientFactory,
         ClientConfig.defaultConfig());
+  }
+
+  // Like ChromiumDriver, sets its DevTools only after the RemoteWebDriver constructor returns
+  private static final class DevToolsRemoteWebDriver extends RemoteWebDriver
+      implements HasDevTools {
+    private final Optional<DevTools> devTools;
+
+    private DevToolsRemoteWebDriver(CommandExecutor executor, Capabilities capabilities) {
+      super(executor, capabilities);
+      this.devTools = Optional.empty();
+    }
+
+    @Override
+    public Optional<DevTools> maybeGetDevTools() {
+      return devTools;
+    }
   }
 
   private static HttpClient unreachableRemoteEnd() {

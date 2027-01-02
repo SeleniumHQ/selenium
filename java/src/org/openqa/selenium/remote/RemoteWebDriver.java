@@ -624,7 +624,11 @@ public class RemoteWebDriver
 
     try {
       if (this instanceof HasDevTools) {
-        ((HasDevTools) this).maybeGetDevTools().ifPresent(DevTools::close);
+        // Null while a subclass constructor has not finished, e.g. when startSession fails
+        Optional<DevTools> devTools = ((HasDevTools) this).maybeGetDevTools();
+        if (devTools != null) {
+          devTools.ifPresent(DevTools::close);
+        }
       }
 
       biDi.ifPresent(BiDi::close);
