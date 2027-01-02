@@ -48,6 +48,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import org.openqa.selenium.grid.distributor.Distributor;
 import org.openqa.selenium.grid.sessionqueue.NewSessionQueue;
@@ -135,7 +136,10 @@ public class GraphqlHandler implements HttpHandler, AutoCloseable {
     }
     try (Span span = newSpanAsChildOf(tracer, req, "grid.status")) {
       HttpResponse response;
-      Map<String, Object> inputs = JSON.toType(Contents.string(req), MAP_TYPE);
+      // A body of JSON `null` decodes to null; treat it as an empty object so it is reported as a
+      // missing query rather than failing with a NullPointerException.
+      Map<String, Object> inputs =
+          Objects.requireNonNullElse(JSON.toType(Contents.string(req), MAP_TYPE), Map.of());
 
       AttributeMap attributeMap = tracer.createAttributeMap();
       attributeMap.put(AttributeKey.LOGGER_CLASS.getKey(), getClass().getName());

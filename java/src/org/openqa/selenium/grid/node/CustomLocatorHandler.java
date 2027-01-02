@@ -23,6 +23,7 @@ import static org.openqa.selenium.json.Json.MAP_TYPE;
 import com.google.common.annotations.VisibleForTesting;
 import java.io.UncheckedIOException;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.logging.Logger;
@@ -116,7 +117,10 @@ class CustomLocatorHandler implements Routable {
     String originalContents = Contents.string(req);
 
     // There has to be a nicer way of doing this.
-    Map<String, Object> contents = JSON.toType(originalContents, MAP_TYPE);
+    // A body of JSON `null` decodes to null; treat it as an empty object so it gets the same
+    // "invalid argument" response as a body that lacks the locator fields.
+    Map<String, Object> contents =
+        Objects.requireNonNullElse(JSON.toType(originalContents, MAP_TYPE), Map.of());
 
     Object using = contents.get("using");
     if (!(using instanceof String)) {

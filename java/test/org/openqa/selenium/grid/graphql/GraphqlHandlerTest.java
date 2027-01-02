@@ -17,6 +17,7 @@
 
 package org.openqa.selenium.grid.graphql;
 
+import static java.net.HttpURLConnection.HTTP_INTERNAL_ERROR;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -235,6 +236,17 @@ class GraphqlHandlerTest {
                 singletonMap(
                     "sessionsInfo",
                     singletonMap("sessionQueueRequests", Collections.emptyList()))));
+  }
+
+  @Test
+  void shouldReportAMissingQueryWhenTheRequestBodyIsJsonNull() {
+    GraphqlHandler handler = new GraphqlHandler(tracer, distributor, queue, publicUri, version);
+
+    HttpResponse res =
+        handler.execute(new HttpRequest(GET, "/graphql").setContent(Contents.utf8String("null")));
+
+    assertThat(res.getStatus()).isEqualTo(HTTP_INTERNAL_ERROR);
+    assertThat(Contents.string(res)).isEqualTo("Unable to find query");
   }
 
   @Test
