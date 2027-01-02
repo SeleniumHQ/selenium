@@ -22,7 +22,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use crate::files::{create_parent_path_if_not_exists, create_path_if_not_exists};
-use std::fs;
+use std::{fs, io};
 
 thread_local!(static LOCK_PATH: RefCell<Option<PathBuf>> = const { RefCell::new(None) });
 
@@ -58,6 +58,21 @@ impl Lock {
             file: Some(file),
             path,
         })
+    }
+
+    /// Wait for an installer that already holds the target directory's lock.
+    /// A cache hit does not create a lock file or require write access.
+    pub fn wait_for_existing(log: &Logger, target: &Path) -> Result<(), Error> {
+        let path = target.join(LOCK_FILE);
+        let file = match File::open(&path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e.into()),
+        };
+
+        log.debug(format!("Waiting for installation lock: {}", path.display()));
+        file.lock_shared()?;
+        Ok(())
     }
 
     pub fn release(&mut self) {
