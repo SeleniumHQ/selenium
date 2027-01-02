@@ -40,15 +40,18 @@ const connections = new WeakMap()
  */
 const clientConfigs = new WeakMap()
 
-// A failed connection only warns, so that classic commands keep working.
-async function openBidiConnection(session, clientConfig) {
+// A failed connection only warns unless BiDi was explicitly requested.
+async function openBidiConnection(session, clientConfig, required = false) {
   clientConfigs.set(session, clientConfig)
-  if (!session.getCapabilities().get('webSocketUrl')) {
+  if (!required && !session.getCapabilities().get('webSocketUrl')) {
     return
   }
   try {
     await connectionFor(session)
   } catch (err) {
+    if (required) {
+      throw err
+    }
     process.emitWarning(`Could not open the BiDi connection: ${err.message}`, 'BiDiConnectionWarning')
   }
 }
@@ -76,7 +79,7 @@ async function createConnection(session) {
   }
   // A browser without BiDi support can echo back the requested `true` instead of a URL.
   // The value is left out of the message because a URL can contain credentials.
-  if (!/^wss?:\/\//i.test(webSocketUrl) || !URL.canParse(webSocketUrl)) {
+  if (typeof webSocketUrl !== 'string' || !/^wss?:\/\//i.test(webSocketUrl) || !URL.canParse(webSocketUrl)) {
     throw new Error('the remote end did not return a valid webSocketUrl')
   }
   const bidi = new BiDi(webSocketUrl.replace('localhost', '127.0.0.1'), clientConfigs.get(session))
