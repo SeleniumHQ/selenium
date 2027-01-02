@@ -58,8 +58,12 @@ interface Traversal {
   readonly skip: Element | null
 }
 
+function collapse(text: string): string {
+  return text.replace(/\s+/g, ' ')
+}
+
 function normalize(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
+  return collapse(text).trim()
 }
 
 function attribute(element: Element, name: string): string | null {
@@ -348,12 +352,13 @@ function computeContentText(element: Element, t: Traversal): string {
     if (childElement === t.skip || isCollapsedDetailsContent(childElement, childElement.parentElement || element)) {
       continue
     }
-    if (childElement.localName === 'br') {
-      text += ' '
-      continue
-    }
     const childState = t.includeHidden ? 'rendered' : hiddenState(childElement, t.context)
     if (childState === 'subtree' || childState === 'contents') {
+      continue
+    }
+    // After the hidden check: a br that is not rendered breaks no line.
+    if (childElement.localName === 'br') {
+      text += ' '
       continue
     }
     // An invisible child has no text alternative of its own (2A); only what
@@ -534,11 +539,19 @@ function computeTextAlternative(element: Element, t: Traversal): NameResult {
   if (native !== null && normalize(native) !== '') {
     return { text: normalize(native), source: 'native' }
   }
-  // 2F, 2H
+  // 2F, 2H. A descendant's content is joined into its parent's, where the
+  // white space at its edges still separates words ("Change<span> plan</span>"),
+  // so it keeps them and only the finished name is trimmed. Runs are still
+  // collapsed here, so an enclosing element does not scan them again.
+  let unjoined = ''
   if (NAME_FROM_CONTENT.has(role) || t.recursive || t.inReference) {
-    const content = normalize(fromContent(element, t))
+    const collapsed = collapse(fromContent(element, t))
+    const content = collapsed.trim()
     if (content !== '') {
-      return { text: content, source: 'content' }
+      return { text: t.recursive ? collapsed : content, source: 'content' }
+    }
+    if (t.recursive) {
+      unjoined = collapsed
     }
   }
   // 2I
@@ -550,7 +563,9 @@ function computeTextAlternative(element: Element, t: Traversal): NameResult {
   if (hint !== null) {
     return { text: normalize(hint), source: 'placeholder' }
   }
-  return { text: '', source: 'none' }
+  // A descendant holding only white space names nothing, but still separates
+  // the words on either side of it ("Pay<span> </span>now").
+  return { text: unjoined, source: 'none' }
 }
 
 function traversal(context: SnapshotContext, describing: boolean): Traversal {
